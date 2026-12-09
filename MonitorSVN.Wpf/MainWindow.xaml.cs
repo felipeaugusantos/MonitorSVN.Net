@@ -262,6 +262,7 @@ public partial class MainWindow : Window
         Title = readOnly ? "Monitor SVN — somente leitura" : "Monitor SVN";
         btnRun.IsEnabled = !readOnly && !_running;
         if (readOnly) lblInfo.Text = _role.Status;
+        RefreshFolderStates(force: true);   // botoes Fechar Local/Cloud acompanham o papel da instancia
     }
 
     private bool BlockedByRole()
@@ -663,8 +664,8 @@ public partial class MainWindow : Window
             entry.LocalState = VersionFolders.StateOf(local, localActive);
             entry.CloudState = VersionFolders.StateOf(cloud, cloudActive);
             var generated = entry.Status == BuildStatus.Generated;
-            entry.CanCloseLocal = VersionFolders.CanClose(generated, entry.LocalState, localActive);
-            entry.CanCloseCloud = VersionFolders.CanClose(generated, entry.CloudState, cloudActive);
+            entry.CanCloseLocal = VersionFolders.CanClose(generated, entry.LocalState, localActive, _role.IsMonitor);
+            entry.CanCloseCloud = VersionFolders.CanClose(generated, entry.CloudState, cloudActive, _role.IsMonitor);
         }
     }
 
@@ -742,6 +743,7 @@ public partial class MainWindow : Window
 
     private void CloseVersion(LogEntry entry, bool cloud)
     {
+        if (BlockedByRole()) return;
         if (entry.Status != BuildStatus.Generated)
         {
             MessageDialog.Info(this, "Monitor SVN", "O fechamento só pode ser feito em versões com status Gerado.");

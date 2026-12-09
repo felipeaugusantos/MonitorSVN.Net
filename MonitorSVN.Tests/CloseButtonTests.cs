@@ -21,6 +21,10 @@ public class CloseButtonTests
         Assert.False(VersionFolders.CanClose(generated: false, FolderState.Open, closingActive: false));
 
     [Fact]
+    public void Desabilita_na_instancia_somente_leitura() =>
+        Assert.False(VersionFolders.CanClose(generated: true, FolderState.Open, closingActive: false, isMonitor: false));
+
+    [Fact]
     public void Desabilita_com_fechamento_na_fila_ou_rodando() =>
         Assert.False(VersionFolders.CanClose(generated: true, FolderState.Open, closingActive: true));
 }

@@ -48,10 +48,11 @@ public static class VersionFolders
 
     /// <summary>
     /// Botao "Fechar Local/Cloud" habilitado: a versao ja foi gerada (o Jenkins escreveu o concluido.txt, que o Monitor consome),
-    /// a pasta tem .exe/.dll/.bpl por compactar e nenhum fechamento esta na fila ou rodando nela.
+    /// a pasta tem .exe/.dll/.bpl por compactar, nenhum fechamento esta na fila ou rodando nela e esta instancia e a
+    /// que monitora (a de somente leitura nao fecha: com varios operadores so o monitor age).
     /// </summary>
-    public static bool CanClose(bool generated, FolderState state, bool closingActive) =>
-        generated && !closingActive && state == FolderState.Open;
+    public static bool CanClose(bool generated, FolderState state, bool closingActive, bool isMonitor = true) =>
+        isMonitor && generated && !closingActive && state == FolderState.Open;
 
     public static string StateText(FolderState state) => state switch
     {
