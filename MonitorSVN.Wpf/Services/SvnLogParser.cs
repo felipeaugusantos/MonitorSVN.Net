@@ -19,6 +19,17 @@ public static class SvnLogParser
         return d;
     }
 
+    /// <summary>"^/Plugin-Reforma" (saida do svn info) -> "/Plugin-Reforma/"; "^/" -> "/". Decodifica %XX.</summary>
+    public static string NormalizeRepoPath(string relativeUrl)
+    {
+        var p = relativeUrl.Trim();
+        if (p.StartsWith('^')) p = p[1..];
+        try { p = Uri.UnescapeDataString(p); } catch (UriFormatException) { }
+        if (!p.StartsWith('/')) p = "/" + p;
+        if (!p.EndsWith('/')) p += "/";
+        return p;
+    }
+
     /// <summary>
     /// Nome de pasta de versao: numeros separados por ponto, com sufixo opcional
     /// (ex.: 379.48.2.30.74.150 ou 379.48.2.30.74.111_VALPEMEC). "src", "trunk" e "379.48.02.REV.FECHADAS" nao sao.
@@ -48,7 +59,7 @@ public static class SvnLogParser
     /// direto no diretorio monitorado nao sao versoes.
     /// </summary>
     public static IReadOnlyList<SvnChange> Parse(string xml, string dir, DateOnly from, DateOnly to,
-        IEnumerable<string> ignoredUsers)
+        IEnumerable<string> ignoredUsers, ICollection<string>? skipped = null)
     {
         var ignored = new HashSet<string>(ignoredUsers, StringComparer.OrdinalIgnoreCase);
         var dirName = dir.TrimEnd('/').Split('/')[^1];
@@ -78,7 +89,7 @@ public static class SvnLogParser
 
                 var text = path.Value;
                 var idx = text.IndexOf(dir, StringComparison.OrdinalIgnoreCase);
-                if (idx < 0) continue;
+                if (idx < 0) { skipped?.Add("fora do diretorio: " + text); continue; }
 
                 var rest = text[(idx + dir.Length)..];
                 var segment = rest.Split('/')[0];
@@ -95,6 +106,7 @@ public static class SvnLogParser
 
                 // pasta que nao tem nome de versao (src, trunk, backup...) nunca vira versao
                 if (IsVersionName(segment)) versions.Add(segment);
+                else skipped?.Add("pasta sem nome de versao: " + segment);
             }
 
             foreach (var v in versions)

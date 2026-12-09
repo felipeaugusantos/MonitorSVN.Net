@@ -21,6 +21,21 @@ public sealed class SvnClient
         return output;
     }
 
+    /// <summary>
+    /// Caminho do diretorio dentro do repositorio ("svn info --show-item relative-url"), como "/Plugin-Reforma/".
+    /// O svn log traz os caminhos a partir da raiz do repositorio: se a URL ja e a raiz de um repositorio proprio, o
+    /// caminho informado ("/Plugin-Reforma/") nao aparece no log e nenhum commit seria reconhecido.
+    /// </summary>
+    public async Task<string> RepoPathAsync(string baseUrl, string dir, CancellationToken ct)
+    {
+        var url = baseUrl.Trim().TrimEnd('/') + dir;
+        var args = new[] { "info", "--show-item", "relative-url", "--non-interactive", url };
+        var (code, output, error) = await ProcessRunner.RunAsync(_exe, args, _timeout, ct);
+        if (code != 0)
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"svn terminou com codigo {code}." : error.Trim());
+        return SvnLogParser.NormalizeRepoPath(output);
+    }
+
     /// <summary>svn log -r {AAAA-MM-DD}:HEAD -v -q --xml --non-interactive URL</summary>
     public async Task<string> LogAsync(string baseUrl, string dir, DateOnly day, CancellationToken ct)
     {

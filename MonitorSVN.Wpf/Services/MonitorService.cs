@@ -60,7 +60,13 @@ public sealed class MonitorService
             try
             {
                 var xml = await svn.LogAsync(settings.SvnUrl, dir, since, ct);
-                foreach (var c in SvnLogParser.Parse(xml, dir, since, today, settings.IgnoredUsers))
+                var repoPath = await ResolveRepoPathAsync(svn, settings.SvnUrl, dir, ct);
+                var skipped = new List<string>();
+                var found = SvnLogParser.Parse(xml, repoPath, since, today, settings.IgnoredUsers, skipped);
+                if (found.Count == 0 && skipped.Count > 0)
+                    AppLog.Warn($"SVN ({dir}): {skipped.Count} caminho(s) de commits recentes ignorado(s), nenhuma versao reconhecida. " +
+                                "Exemplos: " + string.Join(" | ", skipped.Distinct().Take(5)));
+                foreach (var c in found)
                 {
                     if (_entries.Any(e => e.Revision == c.Revision && e.Version == c.Version)) continue;
                     AppLog.Info($"Novo commit: r{c.Revision} {c.Author} {c.Version} ({c.Timestamp:dd/MM HH:mm}).");
@@ -85,6 +91,31 @@ public sealed class MonitorService
         MarkSuperseded(_entries, today);
         messages.AddRange(await TriggerPendingAsync(settings, progress, ct));
         return messages;
+    }
+
+    private readonly Dictionary<string, string> _repoPaths = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Caminho do diretorio dentro do repositorio (guardado: nao muda entre varreduras). Se o svn info falhar, usa o
+    /// que o operador digitou e registra o motivo, sem derrubar a varredura.
+    /// </summary>
+    private async Task<string> ResolveRepoPathAsync(SvnClient svn, string baseUrl, string dir, CancellationToken ct)
+    {
+        var key = baseUrl.Trim().TrimEnd('/') + dir;
+        if (_repoPaths.TryGetValue(key, out var cached)) return cached;
+        try
+        {
+            var path = await svn.RepoPathAsync(baseUrl, dir, ct);
+            _repoPaths[key] = path;
+            if (!string.Equals(path, dir, StringComparison.OrdinalIgnoreCase))
+                AppLog.Info($"Diretorio {dir}: caminho dentro do repositorio e {path}.");
+            return path;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            AppLog.Warn($"Nao foi possivel descobrir o caminho de {dir} no repositorio; usando o informado.", ex);
+            return dir;
+        }
     }
 
     /// <summary>
