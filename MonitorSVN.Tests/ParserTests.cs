@@ -37,6 +37,68 @@ public class ParserTests
         return (local.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.000000Z"), DateOnly.FromDateTime(local));
     }
 
+    private static string XmlWith(string utcDate, params string[] paths) =>
+        "<log><logentry revision=\"510734\"><author>matheus</author><date>" + utcDate + "</date><paths>" +
+        string.Concat(paths.Select(p => $"<path action=\"M\" kind=\"file\">{p}</path>")) + "</paths></logentry></log>";
+
+    [Theory]
+    [InlineData("379.48.2.30.74.150", true)]
+    [InlineData("379.48.2.30.74.111_VALPEMEC", true)]
+    [InlineData("379.48.2.30.74.111-VALPEMEC", true)]
+    [InlineData("379.48.02.30", true)]
+    [InlineData("src", false)]
+    [InlineData("padra_atualizado", false)]
+    [InlineData("trunk", false)]
+    [InlineData("379.48.02.REV.FECHADAs", false)]
+    [InlineData("379", false)]
+    [InlineData("", false)]
+    public void Version_names_are_numbers_with_dots_and_an_optional_suffix(string name, bool expected) =>
+        Assert.Equal(expected, SvnLogParser.IsVersionName(name));
+
+    [Theory]
+    [InlineData("379.48.2.30.74.111_VALPEMEC", true)]
+    [InlineData("379.48.2.30.74.150", true)]
+    [InlineData("27.18.379", false)]       // pasta de nivel acima, nao uma versao
+    [InlineData("379.48.02.REV.FECHADAs", false)]
+    [InlineData("versoes", false)]
+    public void Only_long_version_names_make_the_monitored_dir_a_version(string name, bool expected) =>
+        Assert.Equal(expected, SvnLogParser.IsVersionDirName(name));
+
+    [Fact]
+    public void Folders_that_are_not_versions_never_become_versions()
+    {
+        var (utc, day) = Now();
+        var xml = XmlWith(utc, Dir + "src/untMain.pas", Dir + "padra_atualizado/x.pas", Dir + "trunk", Dir + "379.48.2.30.74.150/src/a.pas");
+
+        var changes = SvnLogParser.Parse(xml, Dir, day, Array.Empty<string>());
+
+        Assert.Equal("379.48.2.30.74.150", Assert.Single(changes).Version);
+    }
+
+    [Fact]
+    public void A_monitored_dir_that_is_itself_a_version_uses_its_own_name()
+    {
+        var (utc, day) = Now();
+        const string versionDir = "/Padrao/027.18/27.18.379/379.48.2.30.74.111_VALPEMEC/";
+        var xml = XmlWith(utc, versionDir + "src/untMain.pas", versionDir + "padra_atualizado/x.pas", versionDir + "leiame.txt");
+
+        var changes = SvnLogParser.Parse(xml, versionDir, day, Array.Empty<string>());
+
+        var change = Assert.Single(changes);   // varios arquivos do mesmo commit = uma versao so
+        Assert.Equal("379.48.2.30.74.111_VALPEMEC", change.Version);
+        Assert.Equal("510734", change.Revision);
+    }
+
+    [Fact]
+    public void A_version_named_dir_that_holds_version_subfolders_still_lists_them()
+    {
+        var (utc, day) = Now();
+        const string parent = "/Padrao/379.48.2.30.74/";
+        var xml = XmlWith(utc, parent + "379.48.2.30.74.150/src/a.pas");
+
+        Assert.Equal("379.48.2.30.74.150", Assert.Single(SvnLogParser.Parse(xml, parent, day, Array.Empty<string>())).Version);
+    }
+
     [Fact]
     public void Parse_returns_one_change_per_version_and_skips_copies_and_other_paths()
     {

@@ -244,8 +244,13 @@ public sealed class EmailWindow : Window
                 "Mensagem de teste. Assim vai aparecer cada aviso:" + Environment.NewLine + Environment.NewLine +
                 "• " + AlertTemplate.Preview(d.EmailLineTemplate, d));
             Show("Teste enviado para " + string.Join(", ", EmailNotifier.ParseRecipients(d.EmailTo)) + ".", false);
+            AppLog.Info($"Teste de e-mail enviado ({EmailNotifier.ParseRecipients(d.EmailTo).Count} destinatario(s), servidor {d.SmtpHost}:{d.SmtpPort}).");
         }
-        catch (Exception ex) { Show("Falhou: " + (ex.InnerException?.Message ?? ex.Message), true); }
+        catch (Exception ex)
+        {
+            Show("Falhou: " + (ex.InnerException?.Message ?? ex.Message), true);
+            AppLog.Warn($"Teste de e-mail falhou (servidor {d.SmtpHost}:{d.SmtpPort}).", ex);
+        }
         finally { _test.IsEnabled = true; }
     }
 
@@ -261,8 +266,14 @@ public sealed class EmailWindow : Window
             await ChatNotifier.SendAsync(d, "*Monitor SVN: mensagem de teste*" + Environment.NewLine +
                 "• " + AlertTemplate.Preview(d.ChatLineTemplate, d));
             Show("Teste enviado ao espaço do Chat. Confira se a mensagem apareceu lá.", false);
+            AppLog.Info("Teste do Google Chat enviado.");
         }
-        catch (Exception ex) { Show("Falhou: " + (ex.InnerException?.Message ?? ex.Message), true); }
+        catch (Exception ex)
+        {
+            Show("Falhou: " + (ex.InnerException?.Message ?? ex.Message), true);
+            // sem a excecao completa: a mensagem de HttpRequestException pode trazer o endereco do webhook
+            AppLog.Warn("Teste do Google Chat falhou: " + (ex is System.Net.Http.HttpRequestException h && h.StatusCode is { } code ? $"HTTP {(int)code}" : ex.GetType().Name));
+        }
         finally { _testChat.IsEnabled = true; }
     }
 

@@ -77,8 +77,10 @@ public partial class MainWindow : Window
         lstIgnored.ItemsSource = _ignored;
         lstExtraTargets.ItemsSource = _extraTargets;
         ApplySettingsToControls();
+        _auditBase = SettingsAudit.Snapshot(_settings);
+        AppLog.Info(SettingsAudit.Summary(_settings));
 
-        _view = CollectionViewSource.GetDefaultView(_entries);
+        _view =CollectionViewSource.GetDefaultView(_entries);
         ((ListCollectionView)_view).CustomSort = _grouping;
         _view.Filter = o =>
         {
@@ -105,7 +107,9 @@ public partial class MainWindow : Window
         {
             if (_store.LoadWarnings.Count > 0) ShowWarning(string.Join(Environment.NewLine, _store.LoadWarnings));
             await UpdateRoleAsync();
-            if (_dirs.Count > 0 && _role.IsMonitor) await RunNowAsync();
+            AppLog.Info("Papel desta instancia: " + (!_role.Enabled ? "unico (sem pasta de controle)"
+                : _role.IsMonitor ? "monitor" : "somente leitura") + ".");
+            if (_dirs.Count > 0 && _role.IsMonitor) await RunNowAsync("ao abrir o app");
         };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) HideToTray(); };
         Closing += OnClosing;
@@ -145,9 +149,24 @@ public partial class MainWindow : Window
         _settings.ExtraCopyTargets = _extraTargets.ToList();
     }
 
+    private SettingsSnapshot _auditBase = new();
+
+    /// <summary>Grava no log o que mudou nas configuracoes desde o ultimo registro (segredos aparecem so como "alterada").</summary>
+    private void LogSettingsChanges()
+    {
+        try
+        {
+            var now = SettingsAudit.Snapshot(_settings);
+            foreach (var line in SettingsAudit.Changes(_auditBase, now)) AppLog.Info("Configuracao alterada: " + line);
+            _auditBase = now;
+        }
+        catch (Exception ex) { AppLog.Warn("Nao foi possivel registrar a alteracao das configuracoes.", ex); }
+    }
+
     private void SaveAll()
     {
         CollectSettings();
+        LogSettingsChanges();
         try
         {
             _store.Save(_settings);
@@ -365,7 +384,7 @@ public partial class MainWindow : Window
     private async void BtnRun_Click(object sender, RoutedEventArgs e)
     {
         if (BlockedByRole()) return;
-        await RunNowAsync();
+        await RunNowAsync("pedida pelo operador");
     }
 
     private async Task OnSchedulerTickAsync()
@@ -377,10 +396,10 @@ public partial class MainWindow : Window
         var now = DateTime.Now;
         var due = _lastRun is not { } last ||
                   now >= new DateTime(last.Year, last.Month, last.Day, last.Hour, 0, 0).AddHours(1);
-        if (due) await RunNowAsync();
+        if (due) await RunNowAsync("agendada (hora cheia)");
     }
 
-    private async Task RunNowAsync()
+    private async Task RunNowAsync(string origin)
     {
         if (_running || !_role.IsMonitor) return;
         _running = true;
@@ -390,7 +409,7 @@ public partial class MainWindow : Window
         SaveAll();
 
         var started = DateTime.Now;
-        AppLog.Info($"Varredura iniciada ({_dirs.Count} diretorios).");
+        AppLog.Info($"Varredura iniciada: {origin} ({_dirs.Count} diretorios).");
         try
         {
             var messages = await _service.RunAsync(_settings, new Progress<string>(m => lblInfo.Text = m), CancellationToken.None);

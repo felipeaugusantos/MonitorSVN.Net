@@ -19,6 +19,24 @@ public static class SvnLogParser
         return d;
     }
 
+    /// <summary>
+    /// Nome de pasta de versao: numeros separados por ponto, com sufixo opcional
+    /// (ex.: 379.48.2.30.74.150 ou 379.48.2.30.74.111_VALPEMEC). "src", "trunk" e "379.48.02.REV.FECHADAS" nao sao.
+    /// </summary>
+    public static bool IsVersionName(string name) => VersionName.IsMatch(name);
+
+    /// <summary>
+    /// O diretorio monitorado e, ele mesmo, uma pasta de versao (4 grupos de numeros ou mais, como 379.48.2.30.74.111_VALPEMEC).
+    /// Exige mais grupos que IsVersionName para nao confundir pastas de nivel acima (ex.: 27.18.379) com uma versao.
+    /// </summary>
+    public static bool IsVersionDirName(string name) => VersionDirName.IsMatch(name);
+
+    private static readonly System.Text.RegularExpressions.Regex VersionName =
+        new(@"^\d+(\.\d+)+([_-][A-Za-z0-9_-]+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static readonly System.Text.RegularExpressions.Regex VersionDirName =
+        new(@"^\d+(\.\d+){3,}([_-][A-Za-z0-9_-]+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     /// <summary>Commits de um unico dia.</summary>
     public static IReadOnlyList<SvnChange> Parse(string xml, string dir, DateOnly day, IEnumerable<string> ignoredUsers) =>
         Parse(xml, dir, day, day, ignoredUsers);
@@ -33,6 +51,8 @@ public static class SvnLogParser
         IEnumerable<string> ignoredUsers)
     {
         var ignored = new HashSet<string>(ignoredUsers, StringComparer.OrdinalIgnoreCase);
+        var dirName = dir.TrimEnd('/').Split('/')[^1];
+        var dirIsVersion = IsVersionDirName(dirName);
         var result = new List<SvnChange>();
         if (string.IsNullOrWhiteSpace(xml)) return result;
 
@@ -62,10 +82,19 @@ public static class SvnLogParser
 
                 var rest = text[(idx + dir.Length)..];
                 var segment = rest.Split('/')[0];
+                if (segment.Length == 0) continue;
+
+                // o proprio diretorio monitorado pode ser uma pasta de versao (ex.: .../379.48.2.30.74.111_VALPEMEC/):
+                // o que esta dentro dela (src, padrao_atualizado, arquivos soltos) e da versao, nao e outra versao
+                if (dirIsVersion && !IsVersionName(segment)) { versions.Add(dirName); continue; }
+
                 // arquivo solto no diretorio monitorado (ex.: leiame.txt): nao e uma pasta de versao
                 var isLooseFile = !rest.Contains('/') &&
                                   string.Equals((string?)path.Attribute("kind"), "file", StringComparison.OrdinalIgnoreCase);
-                if (segment.Length > 0 && !isLooseFile) versions.Add(segment);
+                if (isLooseFile) continue;
+
+                // pasta que nao tem nome de versao (src, trunk, backup...) nunca vira versao
+                if (IsVersionName(segment)) versions.Add(segment);
             }
 
             foreach (var v in versions)
