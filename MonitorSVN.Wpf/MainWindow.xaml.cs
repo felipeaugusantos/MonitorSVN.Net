@@ -80,6 +80,12 @@ public partial class MainWindow : Window
         _auditBase = SettingsAudit.Snapshot(_settings);
         AppLog.Info(SettingsAudit.Summary(_settings));
 
+        // historico de versoes antigas do programa: some com os erros de "versoes" que nao sao versoes (src, padra_atualizado...)
+        var cleaned = HistoryCleanup.DismissInvalidVersions(_entries);
+        foreach (var c in cleaned)
+            AppLog.Info($"Registro antigo descartado (versao invalida): r{c.Revision} ('{c.Version}', {c.Author}).");
+        if (cleaned.Count > 0) SaveEntriesSafe();
+
         _view =CollectionViewSource.GetDefaultView(_entries);
         ((ListCollectionView)_view).CustomSort = _grouping;
         _view.Filter = o =>
@@ -652,8 +658,13 @@ public partial class MainWindow : Window
         {
             var local = FolderFor(entry, false);
             var cloud = FolderFor(entry, true);
-            entry.LocalState = VersionFolders.StateOf(local, _closing.IsActive(local));
-            entry.CloudState = VersionFolders.StateOf(cloud, _closing.IsActive(cloud));
+            var localActive = _closing.IsActive(local);
+            var cloudActive = _closing.IsActive(cloud);
+            entry.LocalState = VersionFolders.StateOf(local, localActive);
+            entry.CloudState = VersionFolders.StateOf(cloud, cloudActive);
+            var generated = entry.Status == BuildStatus.Generated;
+            entry.CanCloseLocal = VersionFolders.CanClose(generated, entry.LocalState, localActive);
+            entry.CanCloseCloud = VersionFolders.CanClose(generated, entry.CloudState, cloudActive);
         }
     }
 
@@ -716,9 +727,21 @@ public partial class MainWindow : Window
     private void MnuCopyLocal_Click(object sender, RoutedEventArgs e) => CopyVersion(cloud: false);
     private void MnuCopyCloud_Click(object sender, RoutedEventArgs e) => CopyVersion(cloud: true);
 
+    /// <summary>Botoes "Fechar Local" / "Fechar Cloud" da linha (so habilitados quando ha o que fechar).</summary>
+    private void BtnCloseRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LogEntry entry, Tag: string kind }) return;
+        CloseVersion(entry, cloud: kind == "Cloud");
+    }
+
     private void CloseVersion(bool cloud)
     {
         if (grid.SelectedItem is not LogEntry entry) return;
+        CloseVersion(entry, cloud);
+    }
+
+    private void CloseVersion(LogEntry entry, bool cloud)
+    {
         if (entry.Status != BuildStatus.Generated)
         {
             MessageDialog.Info(this, "Monitor SVN", "O fechamento só pode ser feito em versões com status Gerado.");
@@ -743,6 +766,8 @@ public partial class MainWindow : Window
             MessageDialog.Info(this, "Fechamento não iniciado", reason);
             return;
         }
+        AppLog.Info($"Fechamento {KindName(cloud)} iniciado pelo operador: {entry.Version}.");
+        RefreshFolderStates(force: true);   // desabilita o botao na hora
         RefreshClosingTexts();
     }
 

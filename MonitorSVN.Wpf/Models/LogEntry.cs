@@ -79,6 +79,25 @@ public sealed class LogEntry : INotifyPropertyChanged
     [JsonIgnore] public bool LocalOpen => _localState == MonitorSVN.Services.FolderState.Open;
     [JsonIgnore] public bool CloudOpen => _cloudState == MonitorSVN.Services.FolderState.Open;
 
+    private bool _canCloseLocal;
+    private bool _canCloseCloud;
+
+    /// <summary>Botao "Fechar Local" habilitado: versao gerada, pasta com os arquivos e nenhum fechamento rodando. Nao e gravado.</summary>
+    [JsonIgnore]
+    public bool CanCloseLocal
+    {
+        get => _canCloseLocal;
+        set { if (_canCloseLocal == value) return; _canCloseLocal = value; OnChanged(); }
+    }
+
+    /// <summary>Idem para o botao "Fechar Cloud".</summary>
+    [JsonIgnore]
+    public bool CanCloseCloud
+    {
+        get => _canCloseCloud;
+        set { if (_canCloseCloud == value) return; _canCloseCloud = value; OnChanged(); }
+    }
+
     [JsonIgnore]
     public string FoldersTip =>
         $"Local: {MonitorSVN.Services.VersionFolders.StateText(_localState)}{Environment.NewLine}" +

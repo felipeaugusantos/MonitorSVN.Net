@@ -46,6 +46,13 @@ public static class VersionFolders
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FolderState.Open; }
     }
 
+    /// <summary>
+    /// Botao "Fechar Local/Cloud" habilitado: a versao ja foi gerada (o Jenkins escreveu o concluido.txt, que o Monitor consome),
+    /// a pasta tem .exe/.dll/.bpl por compactar e nenhum fechamento esta na fila ou rodando nela.
+    /// </summary>
+    public static bool CanClose(bool generated, FolderState state, bool closingActive) =>
+        generated && !closingActive && state == FolderState.Open;
+
     public static string StateText(FolderState state) => state switch
     {
         FolderState.Closed => "fechada: tudo em ZIP",

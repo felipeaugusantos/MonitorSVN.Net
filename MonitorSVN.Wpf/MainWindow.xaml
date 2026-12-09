@@ -487,6 +487,22 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Fechar" Width="188" HeaderStyle="{StaticResource HeaderCenter}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource SuccessButton}" Content="Fechar Local" Tag="Local"
+                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11" Margin="0,0,4,0"
+                                                    IsEnabled="{Binding CanCloseLocal}" Click="BtnCloseRow_Click"
+                                                    ToolTip="Compacta os arquivos da pasta Local (habilita quando a versão foi gerada e ainda não foi fechada)"/>
+                                            <Button Style="{StaticResource SuccessButton}" Content="Fechar Cloud" Tag="Cloud"
+                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11"
+                                                    IsEnabled="{Binding CanCloseCloud}" Click="BtnCloseRow_Click"
+                                                    ToolTip="Compacta os arquivos da pasta Cloud (habilita quando ela tem os arquivos e ainda não foi fechada)"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Fechamento" Binding="{Binding ClosingText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}" Width="*" MinWidth="175">
                                 <DataGridTextColumn.ElementStyle>
