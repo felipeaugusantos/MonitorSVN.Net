@@ -37,7 +37,7 @@
 
         <Style x:Key="CellText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="12,0"/>
+            <Setter Property="Margin" Value="6,0"/>
         </Style>
         <Style x:Key="CellCenter" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
             <Setter Property="HorizontalAlignment" Value="Center"/>
@@ -158,7 +158,7 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MinWidth="440"/>
             <ColumnDefinition Width="16"/>
-            <ColumnDefinition Width="2.2*" MinWidth="960"/>
+            <ColumnDefinition Width="3*" MinWidth="960"/>
         </Grid.ColumnDefinitions>
 
         <!-- ================= Cabecalho ================= -->
@@ -394,7 +394,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="" Width="58">
+                            <DataGridTemplateColumn Header="" Width="54">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -420,26 +420,26 @@
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Revisão" Binding="{Binding RevisionText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="96"/>
+                                                ElementStyle="{StaticResource CellCenter}" Width="112"/>
                             <DataGridTextColumn Header="Autor" Binding="{Binding Author}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="110"/>
+                                                ElementStyle="{StaticResource CellCenter}" Width="112"/>
                             <DataGridTextColumn Header="Versão" Binding="{Binding Version}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="*" MinWidth="175"/>
+                                                ElementStyle="{StaticResource CellCenter}" Width="*" MinWidth="165"/>
                             <DataGridTextColumn Header="Data" Binding="{Binding Timestamp, StringFormat=dd/MM/yyyy}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="96"/>
+                                                ElementStyle="{StaticResource CellCenter}" Width="92"/>
                             <DataGridTextColumn Header="Hora" Binding="{Binding Timestamp, StringFormat=HH:mm}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="52"/>
+                                                ElementStyle="{StaticResource CellCenter}" Width="56"/>
                             <DataGridTextColumn Header="Início" Binding="{Binding StartedText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
                                                 ElementStyle="{StaticResource CellCenter}" Width="56"/>
                             <DataGridTextColumn Header="Término" Binding="{Binding FinishedText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="76"/>
-                            <DataGridTemplateColumn Header="Pastas" Width="146" HeaderStyle="{StaticResource HeaderCenter}">
+                                                ElementStyle="{StaticResource CellCenter}" Width="70"/>
+                            <DataGridTemplateColumn Header="Pastas" Width="136" HeaderStyle="{StaticResource HeaderCenter}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -487,15 +487,15 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Fechar" Width="188" HeaderStyle="{StaticResource HeaderCenter}">
+                            <DataGridTemplateColumn Header="Fechar" Width="124" HeaderStyle="{StaticResource HeaderCenter}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Button Style="{StaticResource SuccessButton}" Content="Fechar Local" Tag="Local"
+                                            <Button Style="{StaticResource SuccessButton}" Content="Local" Tag="Local"
                                                     MinHeight="0" Height="26" Padding="8,0" FontSize="11" Margin="0,0,4,0"
                                                     IsEnabled="{Binding CanCloseLocal}" Click="BtnCloseRow_Click"
                                                     ToolTip="Compacta os arquivos da pasta Local (habilita quando a versão foi gerada e ainda não foi fechada)"/>
-                                            <Button Style="{StaticResource SuccessButton}" Content="Fechar Cloud" Tag="Cloud"
+                                            <Button Style="{StaticResource SuccessButton}" Content="Cloud" Tag="Cloud"
                                                     MinHeight="0" Height="26" Padding="8,0" FontSize="11"
                                                     IsEnabled="{Binding CanCloseCloud}" Click="BtnCloseRow_Click"
                                                     ToolTip="Compacta os arquivos da pasta Cloud (habilita quando ela tem os arquivos e ainda não foi fechada)"/>
@@ -504,7 +504,7 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Fechamento" Binding="{Binding ClosingText}"
-                                                HeaderStyle="{StaticResource HeaderCenter}" Width="*" MinWidth="175">
+                                                HeaderStyle="{StaticResource HeaderCenter}" Width="*" MinWidth="110">
                                 <DataGridTextColumn.ElementStyle>
                                     <!-- Local e Cloud ficam em duas linhas; o texto completo aparece no tooltip -->
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource CellCenter}">
@@ -515,7 +515,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Status" Width="116" HeaderStyle="{StaticResource HeaderCenter}"
+                            <DataGridTemplateColumn Header="Status" Width="112" HeaderStyle="{StaticResource HeaderCenter}"
                                                     CellTemplate="{StaticResource StatusTemplate}"/>
                         </DataGrid.Columns>
                     </DataGrid>
