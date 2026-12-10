@@ -137,6 +137,11 @@ public class ParserTests
     [InlineData("Padrao/x", "svn://srv", "/Padrao/x/")]
     [InlineData("svn://srv/Padrao/x/", "svn://srv", "/Padrao/x/")]
     [InlineData("/Padrao/x", "svn://srv", "/Padrao/x/")]
+    // URL completa com outro endereco do mesmo servidor (IP no lugar do nome): fica so o caminho
+    [InlineData("svn://10.0.0.205/Plugin-Reforma", "svn://srvprg1.citelsoftware.com.br", "/Plugin-Reforma/")]
+    [InlineData("svn://10.0.0.205:3690/Plugin-Reforma/", "svn://srvprg1.citelsoftware.com.br", "/Plugin-Reforma/")]
+    [InlineData("  SVN://srv/Padrao/x  ", "", "/Padrao/x/")]
+    [InlineData("svn://srv", "", "/")]
     public void NormalizeDir_adds_slashes_and_strips_base_url(string input, string baseUrl, string expected)
     {
         Assert.Equal(expected, SvnLogParser.NormalizeDir(input, baseUrl));

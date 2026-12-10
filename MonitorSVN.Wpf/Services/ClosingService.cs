@@ -297,6 +297,10 @@ public sealed class ClosingService
 
     private static void Complete(ClosingJob job, ClosingState state, string message, Exception? ex = null)
     {
+        // a trava do projeto solta ANTES de o estado virar final: quem ve "nao esta ativo" (ex.: a copia) nao pode
+        // encontrar a trava ainda presa
+        job.Lock?.Release();
+        job.Lock = null;
         job.FinishedAt = DateTime.Now;
         job.Message = message;
         job.State = state;

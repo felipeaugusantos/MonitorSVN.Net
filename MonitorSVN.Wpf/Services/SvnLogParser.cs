@@ -8,12 +8,17 @@ public sealed record SvnChange(string Revision, string Author, DateTime Timestam
 
 public static class SvnLogParser
 {
+    private static readonly System.Text.RegularExpressions.Regex SchemeAndHost =
+        new(@"^[A-Za-z][A-Za-z0-9+.\-]*://[^/]*", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     /// <summary>Garante o formato "/caminho/" e remove a URL base caso o usuario tenha colado o endereco completo.</summary>
     public static string NormalizeDir(string dir, string baseUrl)
     {
         var d = dir.Trim();
         if (!string.IsNullOrEmpty(baseUrl))
             d = d.Replace(baseUrl.Trim(), "", StringComparison.OrdinalIgnoreCase).Trim();
+        // URL completa colada com outro endereco do mesmo servidor (IP em vez do nome, porta...): fica so o caminho
+        d = SchemeAndHost.Replace(d, "", 1);
         if (!d.StartsWith('/')) d = "/" + d;
         if (!d.EndsWith('/')) d += "/";
         return d;
