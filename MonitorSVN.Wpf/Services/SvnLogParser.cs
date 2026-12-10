@@ -73,6 +73,16 @@ public static class SvnLogParser
         if (string.IsNullOrWhiteSpace(xml)) return result;
 
         var doc = XDocument.Parse(xml);
+
+        // diretorio de projeto unico (ex.: /Plugin-Reforma/ com View, Calculo...): se nenhum commit do log
+        // mexe em pasta com nome de versao, o proprio diretorio e a versao
+        var dirIsProject = !dirIsVersion && !IsVersionName(dirName) && !doc.Descendants("path").Any(p =>
+        {
+            var t = p.Value;
+            var i = t.IndexOf(dir, StringComparison.OrdinalIgnoreCase);
+            return i >= 0 && IsVersionName(t[(i + dir.Length)..].Split('/')[0]);
+        });
+
         foreach (var entry in doc.Descendants("logentry"))
         {
             var revision = (string?)entry.Attribute("revision") ?? "";
@@ -108,6 +118,8 @@ public static class SvnLogParser
                 var isLooseFile = !rest.Contains('/') &&
                                   string.Equals((string?)path.Attribute("kind"), "file", StringComparison.OrdinalIgnoreCase);
                 if (isLooseFile) continue;
+
+                if (dirIsProject && !IsVersionName(segment)) { versions.Add(dirName); continue; }
 
                 // pasta que nao tem nome de versao (src, trunk, backup...) nunca vira versao
                 if (IsVersionName(segment)) versions.Add(segment);

@@ -81,7 +81,7 @@ public partial class MainWindow : Window
         AppLog.Info(SettingsAudit.Summary(_settings));
 
         // historico de versoes antigas do programa: some com os erros de "versoes" que nao sao versoes (src, padra_atualizado...)
-        var cleaned = HistoryCleanup.DismissInvalidVersions(_entries);
+        var cleaned = HistoryCleanup.DismissInvalidVersions(_entries, _settings.Directories);
         foreach (var c in cleaned)
             AppLog.Info($"Registro antigo descartado (versao invalida): r{c.Revision} ('{c.Version}', {c.Author}).");
         if (cleaned.Count > 0) SaveEntriesSafe();
