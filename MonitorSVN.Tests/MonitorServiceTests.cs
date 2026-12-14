@@ -36,10 +36,17 @@ public class MonitorServiceTests : IDisposable
     }
 
     [Fact]
-    public void ScanStart_never_goes_further_back_than_yesterday()
+    public void ScanStart_covers_the_weekend_when_the_monitor_was_closed()
     {
-        var lastScan = Today.AddDays(-10).ToDateTime(new TimeOnly(9, 0));
-        Assert.Equal(Today.AddDays(-1), MonitorService.ScanStart(lastScan, Today));
+        var friday = Today.AddDays(-3);
+        Assert.Equal(friday, MonitorService.ScanStart(friday.ToDateTime(new TimeOnly(18, 0)), Today));
+    }
+
+    [Fact]
+    public void ScanStart_never_goes_further_back_than_the_catch_up_limit()
+    {
+        var lastScan = Today.AddDays(-30).ToDateTime(new TimeOnly(9, 0));
+        Assert.Equal(Today.AddDays(-MonitorService.CatchUpDays), MonitorService.ScanStart(lastScan, Today));
     }
 
     // ------------------------------------------------------------------ commits substituidos

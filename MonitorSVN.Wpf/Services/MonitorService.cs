@@ -22,23 +22,26 @@ public sealed class MonitorService
     public MonitorService(ObservableCollection<LogEntry> entries, Func<JenkinsClient> jenkinsFactory) : this(entries) =>
         _jenkinsFactory = _ => jenkinsFactory();
 
+    /// <summary>Maximo de dias que a varredura volta no tempo (cobre fins de semana, feriados e ferias curtas).</summary>
+    public const int CatchUpDays = 7;
+
     /// <summary>
-    /// Primeiro dia a consultar no SVN: o dia da ultima varredura completa, limitado a ontem.
-    /// Assim os commits entre a ultima verificacao do dia (ex.: 23:00) e a meia-noite nao se perdem.
-    /// Sem varredura anterior (primeira execucao), so hoje.
+    /// Primeiro dia a consultar no SVN: o dia da ultima varredura completa, limitado a <see cref="CatchUpDays"/>.
+    /// Assim os commits feitos com o monitor fechado (ex.: sabado e domingo) sao pegos na proxima varredura, e os
+    /// entre a ultima verificacao do dia e a meia-noite nao se perdem. Sem varredura anterior, so hoje.
     /// </summary>
     public static DateOnly ScanStart(DateTime? lastScan, DateOnly today)
     {
         if (lastScan is not { } last) return today;
         var day = DateOnly.FromDateTime(last);
-        var yesterday = today.AddDays(-1);
-        if (day < yesterday) return yesterday;
+        var oldest = today.AddDays(-CatchUpDays);
+        if (day < oldest) return oldest;
         return day > today ? today : day;
     }
 
-    /// <summary>Commits recentes o bastante para ainda gerar build (hoje e ontem).</summary>
+    /// <summary>Commits recentes o bastante para ainda gerar build (ate <see cref="CatchUpDays"/> dias).</summary>
     public static bool IsRecent(LogEntry e, DateOnly today) =>
-        DateOnly.FromDateTime(e.Timestamp) >= today.AddDays(-1);
+        DateOnly.FromDateTime(e.Timestamp) >= today.AddDays(-CatchUpDays);
 
     /// <returns>Mensagens de problemas ocorridos (vazio quando tudo correu bem).</returns>
     public async Task<List<string>> RunAsync(AppSettings settings, IProgress<string>? progress, CancellationToken ct)
