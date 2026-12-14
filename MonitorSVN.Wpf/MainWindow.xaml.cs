@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         _ignored = new ObservableCollection<string>(_settings.IgnoredUsers);
         _extraTargets = new ObservableCollection<string>(_settings.ExtraCopyTargets);
         _service = new MonitorService(_entries);
+        _outbox = new AlertOutbox(SendOutboxItemAsync);
         _role = new MonitorRole(_settings.ControlFolder);
 
         // padrao de arquivos de cada versao: na pasta de controle (compartilhado entre operadores) quando houver
@@ -471,6 +472,7 @@ public partial class MainWindow : Window
         var resolving = ResolveSuspectsOnceAsync();
         await Task.WhenAny(resolving, Task.Delay(TimeSpan.FromSeconds(15)));
         NotifyAlerts();
+        _ = FlushOutboxAsync();   // reenvia o que falhou antes
         SaveEntriesSafe();
         await resolving;
     }
@@ -509,39 +511,35 @@ public partial class MainWindow : Window
 
         if (IsVisible && alerts.Any(a => a.Kind != AlertKind.Success)) ShowWarning(title + Environment.NewLine + text);   // boa noticia nao vira faixa de alerta
 
-        if (_settings.EmailEnabled) _ = SendEmailAsync(alerts);
-        if (_settings.ChatEnabled) _ = SendChatAsync(alerts);
+        var now = DateTime.Now;
+        if (_settings.EmailEnabled)
+        {
+            var (subject, body) = EmailNotifier.Compose(alerts, _settings, now);
+            _outbox.Enqueue(OutboxChannel.Email, subject, body, null, now);
+        }
+        if (_settings.ChatEnabled)
+            foreach (var (threadKey, message) in ChatNotifier.ComposeByVersion(alerts, _settings, now))
+                _outbox.Enqueue(OutboxChannel.Chat, "", message, threadKey, now);
+        _ = FlushOutboxAsync();
     }
 
-    private async Task SendChatAsync(IReadOnlyList<BuildAlert> alerts)
+    private readonly AlertOutbox _outbox;
+
+    private Task SendOutboxItemAsync(OutboxItem item, CancellationToken ct) => item.Channel switch
+    {
+        OutboxChannel.Email => EmailNotifier.SendAsync(_settings, item.Subject, item.Text, ct),
+        _ => ChatNotifier.SendAsync(_settings, item.Text, ct, threadKey: item.ThreadKey)
+    };
+
+    /// <summary>Envia o que esta na fila (inclusive as tentativas que ja venceram). So o que foi desistido vira faixa de alerta.</summary>
+    private async Task FlushOutboxAsync()
     {
         try
         {
-            await ChatNotifier.SendAsync(_settings, ChatNotifier.Compose(alerts, _settings, DateTime.Now));
-            AppLog.Info("Aviso enviado ao Google Chat.");
+            foreach (var problem in await _outbox.FlushAsync(DateTime.Now))
+                ShowWarning(problem);
         }
-        catch (Exception ex)
-        {
-            var reason = ex.InnerException?.Message ?? ex.Message;
-            AppLog.Warn("Nao foi possivel enviar o aviso ao Google Chat.", ex);
-            ShowWarning("Não foi possível enviar o aviso ao Google Chat: " + reason);
-        }
-    }
-
-    private async Task SendEmailAsync(IReadOnlyList<BuildAlert> alerts)
-    {
-        try
-        {
-            var (subject, body) = EmailNotifier.Compose(alerts, _settings, DateTime.Now);
-            await EmailNotifier.SendAsync(_settings, subject, body);
-            AppLog.Info("Aviso enviado por e-mail: " + subject);
-        }
-        catch (Exception ex)
-        {
-            var reason = ex.InnerException?.Message ?? ex.Message;
-            AppLog.Warn("Nao foi possivel enviar o aviso por e-mail.", ex);
-            ShowWarning("Não foi possível enviar o aviso por e-mail: " + reason);
-        }
+        catch (Exception ex) { AppLog.Warn("Fila de avisos falhou.", ex); }
     }
 
     private async Task TriggerWaitingAsync()

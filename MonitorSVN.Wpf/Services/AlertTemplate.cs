@@ -9,10 +9,10 @@ namespace MonitorSVN.Services;
 /// </summary>
 public static class AlertTemplate
 {
-    public const string DefaultLine = "{versao} {situacao} (Rev {revisao}, {autor}).[ Provável responsável: {responsavel}.]";
+    public const string DefaultLine = "{versao} {situacao} (Rev {revisao}, {autor}).[ Provável responsável: {responsavel}.][ Erro: {erro}][ {link}]";
 
     public static readonly string[] Fields =
-        { "versao", "revisao", "autor", "tipo", "situacao", "responsavel", "tempo", "hora", "maquina", "link" };
+        { "versao", "revisao", "autor", "tipo", "situacao", "responsavel", "tempo", "hora", "maquina", "link", "erro" };
 
     private static readonly Regex Field = new(@"\{(\w+)\}", RegexOptions.Compiled);
     private static readonly Regex Optional = new(@"\[([^\[\]]*)\]", RegexOptions.Compiled);
@@ -48,8 +48,16 @@ public static class AlertTemplate
             ["tempo"] = tempo,
             ["hora"] = (isSlow ? now : e.FinishedAt ?? now).ToString("HH:mm"),
             ["maquina"] = Environment.MachineName,
+            ["erro"] = isError ? ErrorText(e.ErrorDetail) : "",
             ["link"] = JenkinsClient.BuildUrl(settings.JenkinsUrl, e.Version, e.BuildNumber)?.ToString() ?? ""
         };
+    }
+
+    /// <summary>Trecho do erro em uma linha so (quebras viram espaco), no maximo 200 caracteres.</summary>
+    public static string ErrorText(string? detail)
+    {
+        var text = Regex.Replace(detail ?? "", @"\s+", " ").Trim();
+        return text.Length > 200 ? text[..200].TrimEnd() + "…" : text;
     }
 
     public static string Render(string? template, IReadOnlyDictionary<string, string> values)
@@ -77,6 +85,7 @@ public static class AlertTemplate
         {
             Version = "379.48.2.30.74.9", Revision = "507447", Author = "felipe.santos", Status = BuildStatus.Error,
             Suspect = "danilo (Rev 507440, uFrmPrincipal.pas)",
+            ErrorDetail = "Fatal: F2613 Unit 'uFrmPrincipal' not found.",
             StartedAt = DateTime.Now.AddMinutes(-23), FinishedAt = DateTime.Now
         };
         return Line(template, new BuildAlert(AlertKind.Error, entry, ""), settings, DateTime.Now);

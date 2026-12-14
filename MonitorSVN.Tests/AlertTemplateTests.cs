@@ -7,6 +7,7 @@ public class AlertTemplateTests
 {
     private static readonly DateTime Now = new(2026, 11, 25, 15, 0, 0);
     private static readonly AppSettings Settings = new() { JenkinsUrl = "http://jenkins.exemplo/" };
+    private static readonly AppSettings NoJenkins = new() { JenkinsUrl = "" };
 
     private static BuildAlert Error(string? suspect = "ana (Rev 9, uA.pas)") => new(AlertKind.Error,
         new LogEntry
@@ -55,7 +56,7 @@ public class AlertTemplateTests
     [Fact]
     public void Empty_template_uses_the_default_which_matches_the_old_text()
     {
-        var text = AlertTemplate.Line("", Error(suspect: null), Settings, Now);
+        var text = AlertTemplate.Line("", Error(suspect: null), NoJenkins, Now);
 
         Assert.Equal("379.48.2.30.74.9 terminou com erro (Rev 507447, bia).", text);
         Assert.Equal(AlertTemplate.DefaultLine, AlertTemplate.Or("  "));
@@ -64,9 +65,32 @@ public class AlertTemplateTests
     [Fact]
     public void Default_adds_the_suspect_when_known()
     {
-        var text = AlertTemplate.Line(null, Error(), Settings, Now);
+        var text = AlertTemplate.Line(null, Error(), NoJenkins, Now);
 
         Assert.Equal("379.48.2.30.74.9 terminou com erro (Rev 507447, bia). Provável responsável: ana (Rev 9, uA.pas).", text);
+    }
+
+    [Fact]
+    public void Default_line_adds_the_error_snippet_and_the_exact_build_link()
+    {
+        var alert = Error(suspect: null);
+        alert.Entry.ErrorDetail = "Fatal: F2613 Unit 'untX'\r\n   not found.";
+        alert.Entry.BuildNumber = 12;
+
+        var text = AlertTemplate.Line(null, alert, Settings, Now);
+
+        Assert.Equal("379.48.2.30.74.9 terminou com erro (Rev 507447, bia). Erro: Fatal: F2613 Unit 'untX' not found. " +
+                     "http://jenkins.exemplo/job/379.48.2.30.74.9/12/", text);
+    }
+
+    [Fact]
+    public void ErrorText_is_one_line_and_at_most_200_characters()
+    {
+        Assert.Equal("a b c", AlertTemplate.ErrorText("a\r\nb\n  c "));
+        Assert.Equal("", AlertTemplate.ErrorText(null));
+        var long200 = AlertTemplate.ErrorText(new string('x', 500));
+        Assert.Equal(201, long200.Length);
+        Assert.EndsWith("…", long200);
     }
 
     [Fact]
@@ -110,6 +134,6 @@ public class AlertTemplateTests
 
         Assert.Equal("v9 gerada: foi gerada com sucesso em 26 min às 14:56",
             AlertTemplate.Line("{versao} {tipo}: {situacao} em {tempo} às {hora}", alert, Settings, Now));
-        Assert.Equal("v9 foi gerada com sucesso (Rev 5, bia).", AlertTemplate.Line(null, alert, Settings, Now));
+        Assert.Equal("v9 foi gerada com sucesso (Rev 5, bia).", AlertTemplate.Line(null, alert, NoJenkins, Now));
     }
 }
