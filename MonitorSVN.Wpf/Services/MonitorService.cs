@@ -16,6 +16,9 @@ public sealed class MonitorService
 
     private readonly Func<AppSettings, JenkinsClient>? _jenkinsFactory;
 
+    /// <summary>Um build da versao foi disparado (novo commit ou reprocessar): o que se sabia do fechamento dela deixou de valer.</summary>
+    public event Action<LogEntry>? BuildTriggered;
+
     /// <param name="jenkinsFactory">Usado nos testes: devolve um JenkinsClient com Jenkins de mentira.</param>
     public MonitorService(ObservableCollection<LogEntry> entries) => _entries = entries;
 
@@ -161,6 +164,20 @@ public sealed class MonitorService
     public static List<LogEntry> RunningBuilds(IEnumerable<LogEntry> entries, LogEntry entry) =>
         entries.Where(e => !ReferenceEquals(e, entry) && e.Version == entry.Version && e.Status == BuildStatus.InProgress).ToList();
 
+    private DateTime _nextPendingTry = DateTime.MinValue;
+    private int _pendingFailures;
+
+    /// <summary>
+    /// Ha pendentes recentes e ja passou a espera depois da ultima falha de disparo (2, 4, 8, 16, 30 min)? Assim os
+    /// pendentes de um Jenkins que voltou nao esperam a proxima varredura.
+    /// </summary>
+    public bool CanRetryPending(DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+        return now >= _nextPendingTry &&
+               _entries.Any(e => e.Status == BuildStatus.Pending && !e.Dismissed && IsRecent(e, today));
+    }
+
     /// <summary>Dispara os pendentes recentes. Se a versao ja tem build em andamento, ele e abortado e o mais novo comeca.</summary>
     public async Task<List<string>> TriggerPendingAsync(AppSettings settings, IProgress<string>? progress, CancellationToken ct)
     {
@@ -169,7 +186,18 @@ public sealed class MonitorService
         var pending = _entries.Where(e => e.Status == BuildStatus.Pending && !e.Dismissed && IsRecent(e, today))
             .OrderBy(e => e.Timestamp).ToList();
         if (pending.Count == 0) return messages;
+        try { return await TriggerAllAsync(pending, settings, progress, messages, ct); }
+        finally
+        {
+            // falhou: espera um pouco mais a cada vez; deu certo (sem mensagens): volta a tentar sem espera
+            if (messages.Count > 0) _nextPendingTry = DateTime.Now + AlertOutbox.Backoff(++_pendingFailures);
+            else { _pendingFailures = 0; _nextPendingTry = DateTime.MinValue; }
+        }
+    }
 
+    private async Task<List<string>> TriggerAllAsync(List<LogEntry> pending, AppSettings settings,
+        IProgress<string>? progress, List<string> messages, CancellationToken ct)
+    {
         using var jenkins = CreateJenkins(settings, messages);
         if (jenkins is null) return messages;
 
@@ -248,9 +276,11 @@ public sealed class MonitorService
             entry.ErrorDetail = null;
             entry.StartedAt = DateTime.Now;
             entry.AlertedError = entry.AlertedSlow = entry.AlertedDone = false;   // novo disparo: novos avisos valem
+            entry.AutoClosed = false;                                              // e o fechamento automatico volta a valer
             entry.Suspect = null;
             entry.FinishedAt = null;   // reprocessado: o término anterior deixa de valer
             entry.Status = BuildStatus.InProgress;
+            BuildTriggered?.Invoke(entry);
             AppLog.Info($"Build disparado: r{entry.Revision} ({entry.Version})" +
                         (queueItem is { } q ? $", item {q} na fila." : "."));
             return true;

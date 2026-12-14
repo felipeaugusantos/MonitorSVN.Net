@@ -47,6 +47,9 @@ public sealed class AppSettings
     /// <summary>Minutos de build "Em andamento" a partir dos quais o app avisa que esta demorando.</summary>
     public int SlowAfterMinutes { get; set; } = 60;
 
+    /// <summary>De quantos em quantos minutos o SVN e consultado (alinhado ao relogio: 60 = hora cheia).</summary>
+    public int ScanIntervalMinutes { get; set; } = 60;
+
     // ---- aviso por e-mail (mesmos alertas do balao da bandeja)
     public bool EmailEnabled { get; set; }
     public string SmtpHost { get; set; } = "";

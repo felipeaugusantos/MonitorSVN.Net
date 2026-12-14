@@ -254,6 +254,12 @@
                     <TextBox x:Name="txtControl" LostFocus="TxtControl_LostFocus"
                              ToolTip="Pasta de rede compartilhada entre os operadores. Só um Monitor SVN por vez monitora; os outros ficam em somente leitura. Também guarda o padrão de arquivos e a memória de ZIPs. Vazio = desligado. Vale depois de reabrir o programa."/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Verificar o SVN a cada" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBox x:Name="txtScanMinutes" Width="60" MaxLength="4" HorizontalContentAlignment="Center"
+                                 ToolTip="Minutos (de 5 a 1440). 60 = toda hora cheia; 15 = :00, :15, :30 e :45. Vale na hora."/>
+                        <TextBlock Text="min" Style="{StaticResource Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <TextBlock Text="Avisar se um build passar de" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBox x:Name="txtSlowMinutes" Width="60" MaxLength="4" HorizontalContentAlignment="Center"
                                  ToolTip="Minutos (de 5 a 1440). Passado esse tempo em andamento, o app avisa uma vez."/>

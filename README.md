@@ -37,6 +37,7 @@ com usuário e **senha**. Não precisa instalar .NET nem Java.
    | JENKINS | URL de disparo do build | Modelo da URL de disparo (já vem preenchido). |
    | JENKINS | Usuário / Senha | Suas credenciais. Marque **Lembrar** para guardar a senha, protegida pelo Windows (só o seu usuário consegue ler). |
    | GERAÇÃO | Pasta raiz de geração | A pasta onde as versões são geradas e fechadas, por exemplo `C:\VERSOES_FECHADAS`. É a mesma pasta em que o Jenkins escreve e onde roda o fechamento. |
+   | GERAÇÃO | Verificar o SVN a cada | De quantos em quantos minutos (de 5 a 1440; padrão 60). Alinhado ao relógio: 60 = toda hora cheia, 15 = :00, :15, :30 e :45. Vale na hora. |
    | GERAÇÃO | Avisar se um build passar de | Minutos em andamento a partir dos quais o app avisa que está demorando. |
    | GERAÇÃO | Pasta de controle (vários operadores) | Opcional. Pasta de rede compartilhada entre os operadores. Veja [Vários operadores](#vários-operadores-no-mesmo-servidor). |
    | GERAÇÃO | Destinos de cópia extras | Opcional. Outras pastas de rede onde a cópia procura a pasta da versão, além das duas padrão. |
@@ -59,7 +60,7 @@ commit no SVN  →  Pendente  →  Em andamento (build no Jenkins)  →  Gerado 
                                                               ↘  Erro
 ```
 
-1. **Monitoramento.** O app consulta o SVN a cada hora cheia, ou na hora, em **Forçar monitoramento**. Cada versão
+1. **Monitoramento.** O app consulta o SVN no intervalo configurado (padrão: a cada hora cheia), ou na hora, em **Forçar monitoramento**. Cada versão
    tocada (a primeira pasta abaixo do diretório monitorado) vira uma linha na tabela *Últimos monitoramentos*.
    - A consulta parte da **última revisão lida de cada diretório**, então o que foi commitado com o app fechado (por
      exemplo, no fim de semana) aparece na próxima varredura. Sem revisão guardada (primeira vez), parte do dia da
@@ -71,7 +72,8 @@ commit no SVN  →  Pendente  →  Em andamento (build no Jenkins)  →  Gerado 
    versão teve vários commits no dia, só o mais novo gera build, e os mais antigos ficam como **Ignorado**.
    Se um build antigo da mesma versão ainda está rodando, ele é abortado e o mais novo começa.
    Se o Jenkins não responde (sem conexão ou tempo esgotado), o primeiro disparo que falha interrompe os demais: eles
-   ficam **Pendentes** e são tentados na próxima verificação, com um aviso único no log.
+   ficam **Pendentes**. A cada 2 minutos o app tenta de novo, esperando 2, 4, 8, 16 e até 30 minutos depois de cada
+   falha, sem aguardar a próxima verificação. Basta o Jenkins voltar.
 3. **Resultado.** A cada 2 minutos o app procura `concluido.txt` (vira **Gerado**) ou `erro.txt` (vira **Erro**, com
    o trecho do erro e o provável responsável) na pasta da versão ou na variante `<versão>_DESENV`. Em seguida
    pergunta ao **Jenkins** o que aconteceu com o build disparado, o que cobre o que os arquivos não mostram:
@@ -144,6 +146,10 @@ O fechamento roda o `comandosCMD\_FechamentoArquivos.bat` da pasta da versão. E
    | Cancelado | Você cancelou. |
 
 4. Ao terminar, aparece um aviso na bandeja (e uma faixa vermelha, se deu erro).
+
+**Build novo limpa o Fechamento.** Quando um novo build da versão é disparado (commit novo ou **Reprocessar**), o
+resultado do fechamento anterior (Local e Cloud) sai da coluna **Fechamento**, que fica vazia até o próximo
+fechamento. O fechamento automático também volta a valer para a linha. Um fechamento em andamento não é mexido.
 
 **Como o app decide se deu certo.** O fechamento só é considerado concluído quando **não sobra nenhum `.exe`, `.dll`
 ou `.bpl`** na raiz da pasta. O código de saída do BAT não é usado, porque ele não é confiável.
@@ -300,6 +306,9 @@ reabrir o app, e cada operador tem a sua lista.
     não é repetida. A fila fica só na memória: fechar o app com envios pendentes os descarta.
   - **Chat por versão.** Cada versão vira uma mensagem separada, na mesma conversa (*thread*) do espaço. Erro, demora
     e sucesso da mesma versão ficam juntos. Em espaço sem threads, chegam como mensagem normal.
+  - **Vigia do monitor.** Se, de segunda a sexta, das 7h às 19h, passar 2 horas (ou 2 intervalos, se maior) sem uma
+    varredura completa (SVN inacessível, rede caída), o app avisa uma vez pela faixa, pelo log, por e-mail e pelo
+    Chat. Uma varredura completa rearma o aviso. Ao abrir o app, a contagem começa na abertura.
   - **E-mail.** O envio usa STARTTLS (normalmente a porta 587). SSL implícito, como na porta 465, não é suportado.
 - **Modelos**: lista as libs de cada job-modelo do Jenkins e permite **incluir** ou **remover** uma lib nos modelos.
 - **Resumo**: totais, taxa de erro e tempos médios do histórico (guardado por 90 dias).
@@ -388,8 +397,8 @@ publicar.cmd              (duplo clique, ou no terminal)
 .\publicar.ps1 -SemTestes (pula os testes; não recomendado)
 ```
 
-Roda os testes (aborta se algum falhar), gera **um único `.exe` autocontido** (win-x64, não exige .NET no destino) e o
-coloca sempre em `publish\MonitorSVN.exe`. Outros arquivos da pasta `publish` (ex.: `.rar`) não são alterados. A versão
+Roda os testes (aborta se algum falhar), gera **um único `.exe` autocontido e comprimido** (win-x64, não exige .NET no
+destino; a compressão reduz o tamanho e deixa a primeira abertura um pouco mais lenta) e o coloca sempre em `publish\MonitorSVN.exe`. Outros arquivos da pasta `publish` (ex.: `.rar`) não são alterados. A versão
 exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador de destino basta copiar o `.exe`
 (o `.pdb` serve só para depuração).
 
@@ -397,6 +406,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
 
 - `MonitorSVN.Wpf/Services`
   - Monitoramento: `SvnClient`, `SvnLogParser`, `JenkinsClient`, `JobPreparer`, `MonitorService`, `MonitorRole`, `SettingsStore`.
+  - Agenda: `ScanSchedule` (intervalo das varreduras) e `ScanWatchdog` (aviso de monitor parado).
   - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
   - Fechamento: `ClosingRunner` (executa o BAT), `ClosingService` (fila, trava, aprendizado do padrão e memória de ZIPs), `AutoChain`.
   - Cópia: `CopyRules` (regras e validações), `DestinationFinder`, `CopyService` (cópia transacional).

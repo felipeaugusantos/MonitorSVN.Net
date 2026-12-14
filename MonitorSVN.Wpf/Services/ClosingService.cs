@@ -145,6 +145,22 @@ public sealed class ClosingService
         lock (_gate) return _jobs.TryGetValue(KeyOf(projectPath), out var job) ? job : null;
     }
 
+    /// <summary>
+    /// Esquece o resultado do ultimo fechamento da pasta (Concluido, Erro, Cancelado): um build novo da versao
+    /// recria os arquivos, entao aquele resultado nao vale mais e a coluna Fechamento deve voltar a ficar vazia.
+    /// Nao mexe num fechamento na fila ou em andamento.
+    /// </summary>
+    /// <returns>true se havia um resultado antigo e ele foi removido.</returns>
+    public bool Forget(string projectPath)
+    {
+        lock (_gate)
+        {
+            var key = KeyOf(projectPath);
+            if (!_jobs.TryGetValue(key, out var job) || IsActiveState(job.State)) return false;
+            return _jobs.Remove(key);
+        }
+    }
+
     /// <summary>Texto da coluna Fechamento ("Na fila", "Em andamento 42%", "Concluído 03:12", ...). Vazio se nunca fechou.</summary>
     public string ProgressText(string projectPath)
     {

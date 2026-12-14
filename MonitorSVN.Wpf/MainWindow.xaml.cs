@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         _extraTargets = new ObservableCollection<string>(_settings.ExtraCopyTargets);
         _service = new MonitorService(_entries);
         _outbox = new AlertOutbox(SendOutboxItemAsync);
+        _service.BuildTriggered += OnBuildTriggered;
         _role = new MonitorRole(_settings.ControlFolder);
 
         // padrao de arquivos de cada versao: na pasta de controle (compartilhado entre operadores) quando houver
@@ -102,8 +103,8 @@ public partial class MainWindow : Window
 
         InitTray();
 
-        _scheduler.Tick += async (_, _) => await OnSchedulerTickAsync();
-        _statusTimer.Tick += (_, _) => RefreshStatus();
+        _scheduler.Tick += async (_, _) => await SafeAsync(OnSchedulerTickAsync, "Agendamento da verificacao");
+        _statusTimer.Tick += async (_, _) => await SafeAsync(RefreshStatusAsync, "Atualizacao do status");
         _scheduler.Start();
         _statusTimer.Start();
         _closing.Finished += job => Dispatcher.BeginInvoke(() => OnClosingFinished(job));
@@ -139,6 +140,7 @@ public partial class MainWindow : Window
         txtRoot.Text = _settings.GenerationRoot;
         txtControl.Text = _settings.ControlFolder;
         txtSlowMinutes.Text = _settings.SlowAfterMinutes.ToString();
+        txtScanMinutes.Text = _settings.ScanIntervalMinutes.ToString();
         chkAutoClose.IsChecked = _settings.AutoClose;
         txtUser.Text = _settings.JenkinsUser;
         chkRemember.IsChecked = _settings.RememberCredentials;
@@ -154,6 +156,8 @@ public partial class MainWindow : Window
         _settings.ControlFolder = txtControl.Text.Trim();
         _settings.SlowAfterMinutes = AlertCollector.ParseMinutes(txtSlowMinutes.Text, _settings.SlowAfterMinutes);
         txtSlowMinutes.Text = _settings.SlowAfterMinutes.ToString();   // valor invalido volta ao anterior
+        _settings.ScanIntervalMinutes = AlertCollector.ParseMinutes(txtScanMinutes.Text, _settings.ScanIntervalMinutes);
+        txtScanMinutes.Text = _settings.ScanIntervalMinutes.ToString();
         _settings.AutoClose = chkAutoClose.IsChecked == true;
         _settings.JenkinsUser = txtUser.Text.Trim();
         _settings.RememberCredentials = chkRemember.IsChecked == true;
@@ -403,19 +407,52 @@ public partial class MainWindow : Window
     private async void BtnRun_Click(object sender, RoutedEventArgs e)
     {
         if (BlockedByRole()) return;
-        await RunNowAsync("pedida pelo operador");
+        await SafeAsync(() => RunNowAsync("pedida pelo operador"), "Verificacao");
     }
 
     private async Task OnSchedulerTickAsync()
     {
         await UpdateRoleAsync();
-        if (!_role.IsMonitor || _running || _dirs.Count == 0) return;
+        if (!_role.IsMonitor) return;
+        CheckWatchdog();
+        if (_running || _dirs.Count == 0) return;
 
-        // roda de hora em hora (hora cheia), como o app Delphi
+        // a cada N minutos alinhados ao relogio (60 = hora cheia, como no app Delphi)
+        if (ScanSchedule.IsDue(DateTime.Now, _lastRun, _settings.ScanIntervalMinutes))
+            await RunNowAsync($"agendada (a cada {_settings.ScanIntervalMinutes} min)");
+    }
+
+    private readonly DateTime _startedAt = DateTime.Now;
+    private DateTime? _staleAlertedFor;
+
+    /// <summary>Avisa (uma vez por periodo parado) se o proprio monitor ficou tempo demais sem uma varredura completa.</summary>
+    private void CheckWatchdog()
+    {
         var now = DateTime.Now;
-        var due = _lastRun is not { } last ||
-                  now >= new DateTime(last.Year, last.Month, last.Day, last.Hour, 0, 0).AddHours(1);
-        if (due) await RunNowAsync("agendada (hora cheia)");
+        if (!ScanWatchdog.IsStale(now, _settings.LastScan, _startedAt, _settings.ScanIntervalMinutes)) return;
+        var reference = ScanWatchdog.Reference(_settings.LastScan, _startedAt);
+        if (_staleAlertedFor == reference) return;   // ja avisou deste periodo; uma varredura completa rearma
+        _staleAlertedFor = reference;
+
+        var text = ScanWatchdog.Message(now, reference);
+        AppLog.Warn(text);
+        ShowWarning(text);
+        _outbox.EnqueueNotice("Monitor SVN: sem varredura completa", text, _settings, now);
+        _ = FlushOutboxAsync();
+    }
+
+    /// <summary>
+    /// Metodos async void e lambdas de timer nao tem quem capture a excecao: ela chegaria ao Windows e fecharia o
+    /// programa. Aqui ela vira registro no log e faixa de alerta.
+    /// </summary>
+    private async Task SafeAsync(Func<Task> action, string what)
+    {
+        try { await action(); }
+        catch (Exception ex)
+        {
+            AppLog.Error($"{what} falhou.", ex);
+            try { ShowWarning($"{what} falhou: {ex.Message}"); } catch (Exception) { /* janela ja fechando */ }
+        }
     }
 
     private async Task RunNowAsync(string origin)
@@ -448,7 +485,7 @@ public partial class MainWindow : Window
         finally
         {
             _lastRun = DateTime.Now;
-            var next = new DateTime(_lastRun.Value.Year, _lastRun.Value.Month, _lastRun.Value.Day, _lastRun.Value.Hour, 0, 0).AddHours(1);
+            var next = ScanSchedule.Next(_lastRun.Value, _settings.ScanIntervalMinutes);
             lblInfo.Text = $"Última verificação: {_lastRun:HH:mm} / Próxima verificação: {next:HH:mm}";
             progress.Visibility = Visibility.Collapsed;
             btnRun.IsEnabled = true;
@@ -460,7 +497,7 @@ public partial class MainWindow : Window
 
     private bool _resolvingSuspects;
 
-    private async void RefreshStatus()
+    private async Task RefreshStatusAsync()
     {
         // quem nao monitora nao consome concluido.txt/erro.txt nem avisa: o monitor faz isso (evita aviso em dobro)
         if (!_role.IsMonitor) return;
@@ -473,8 +510,9 @@ public partial class MainWindow : Window
         RefreshGrid();
         SaveEntriesSafe();
 
-        // um build terminou: commits da mesma versao que estavam esperando por ele ja podem ser disparados
-        if (finished && !_running) await TriggerWaitingAsync();
+        // um build terminou (os da mesma versao que esperavam ja podem sair) ou ja passou a espera depois de uma falha
+        // de disparo (Jenkins que voltou): dispara os pendentes sem esperar a proxima varredura
+        if (!_running && (finished || _service.CanRetryPending(DateTime.Now))) await TriggerWaitingAsync();
 
         // o provavel responsavel entra no aviso: espera a pesquisa no SVN, mas no maximo 15 s
         var resolving = ResolveSuspectsOnceAsync();
@@ -519,15 +557,7 @@ public partial class MainWindow : Window
 
         if (IsVisible && alerts.Any(a => a.Kind != AlertKind.Success)) ShowWarning(title + Environment.NewLine + text);   // boa noticia nao vira faixa de alerta
 
-        var now = DateTime.Now;
-        if (_settings.EmailEnabled)
-        {
-            var (subject, body) = EmailNotifier.Compose(alerts, _settings, now);
-            _outbox.Enqueue(OutboxChannel.Email, subject, body, null, now);
-        }
-        if (_settings.ChatEnabled)
-            foreach (var (threadKey, message) in ChatNotifier.ComposeByVersion(alerts, _settings, now))
-                _outbox.Enqueue(OutboxChannel.Chat, "", message, threadKey, now);
+        _outbox.EnqueueAlerts(alerts, _settings, DateTime.Now);
         _ = FlushOutboxAsync();
     }
 
@@ -680,6 +710,18 @@ public partial class MainWindow : Window
             entry.CanCloseLocal = VersionFolders.CanClose(generated, entry.LocalState, localActive, _role.IsMonitor);
             entry.CanCloseCloud = VersionFolders.CanClose(generated, entry.CloudState, cloudActive, _role.IsMonitor);
         }
+    }
+
+    /// <summary>
+    /// Build novo da versao: o resultado do fechamento anterior (Local e Cloud) sai da coluna, para a coluna
+    /// ficar limpa ate o proximo fechamento. Um fechamento em andamento nao e mexido.
+    /// </summary>
+    private void OnBuildTriggered(LogEntry entry)
+    {
+        var cleared = _closing.Forget(FolderFor(entry, cloud: false)) | _closing.Forget(FolderFor(entry, cloud: true));
+        if (!cleared) return;
+        AppLog.Info($"Fechamento anterior de {entry.Version} limpo: novo build disparado (r{entry.Revision}).");
+        Dispatcher.BeginInvoke(RefreshClosingTexts);
     }
 
     private void RefreshClosingTexts()
@@ -950,7 +992,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void MnuReprocess_Click(object sender, RoutedEventArgs e)
+    private async void MnuReprocess_Click(object sender, RoutedEventArgs e) =>
+        await SafeAsync(ReprocessSelectedAsync, "Reprocessar");
+
+    private async Task ReprocessSelectedAsync()
     {
         if (grid.SelectedItem is not LogEntry entry) return;
         if (BlockedByRole()) return;

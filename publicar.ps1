@@ -81,7 +81,7 @@ $staging = Join-Path ([System.IO.Path]::GetTempPath()) ('msvn-publish-' + [guid]
 try {
     Passo 'Gerando o executavel'
     & dotnet publish $projeto -c Release -r win-x64 --self-contained true `
-        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
         -o $staging --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { Falhar 'dotnet publish falhou.' }
 

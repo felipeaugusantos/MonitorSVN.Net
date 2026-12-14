@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Mail;
+using MonitorSVN.Models;
 
 namespace MonitorSVN.Services;
 
@@ -45,6 +46,30 @@ public sealed class AlertOutbox
     {
         lock (_gate)
             _items.Add(new OutboxItem { Channel = channel, Subject = subject, Text = text, ThreadKey = threadKey, Created = now, NextTry = now });
+    }
+
+    /// <summary>Monta e enfileira os avisos de versoes nos canais ligados (e-mail: um so; Chat: uma conversa por versao).</summary>
+    public void EnqueueAlerts(IReadOnlyList<BuildAlert> alerts, AppSettings settings, DateTime now)
+    {
+        if (alerts.Count == 0) return;
+        if (settings.EmailEnabled)
+        {
+            var (subject, body) = EmailNotifier.Compose(alerts, settings, now);
+            Enqueue(OutboxChannel.Email, subject, body, null, now);
+        }
+        if (settings.ChatEnabled)
+            foreach (var (threadKey, message) in ChatNotifier.ComposeByVersion(alerts, settings, now))
+                Enqueue(OutboxChannel.Chat, "", message, threadKey, now);
+    }
+
+    /// <summary>Aviso que nao e de uma versao (ex.: o proprio monitor parou de varrer). Vai pelos mesmos canais.</summary>
+    public void EnqueueNotice(string subject, string text, AppSettings settings, DateTime now)
+    {
+        if (settings.EmailEnabled)
+            Enqueue(OutboxChannel.Email, subject, text + Environment.NewLine + Environment.NewLine +
+                $"Enviado pelo Monitor SVN em {now:dd/MM/yyyy HH:mm} ({Environment.MachineName}).", null, now);
+        if (settings.ChatEnabled)
+            Enqueue(OutboxChannel.Chat, "", "*" + subject + "*" + Environment.NewLine + text, "msvn-monitor", now);
     }
 
     /// <summary>Intervalo ate a proxima tentativa depois de <paramref name="attempts"/> falhas: 2, 4, 8, 16, 30 min.</summary>
