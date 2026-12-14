@@ -78,4 +78,87 @@ public class VarreduraNotifierTests : IDisposable
 
         Assert.Null(ex);
     }
+
+    [Fact]
+    public void Events_say_where_the_result_came_from()
+    {
+        VarreduraNotifier.Notify(Settings(), Entry(BuildStatus.Error, "Fatal: x"));
+        VarreduraNotifier.Notify(Settings(), Entry(BuildStatus.Error, "Jenkins: build #3 terminou como FAILURE"), VarreduraNotifier.FromJenkins);
+
+        var lines = Lines();
+        Assert.Equal("arquivo", JsonDocument.Parse(lines[0]).RootElement.GetProperty("origem").GetString());
+        Assert.Equal("jenkins", JsonDocument.Parse(lines[1]).RootElement.GetProperty("origem").GetString());
+    }
+
+    [Fact]
+    public void An_event_that_could_not_be_written_is_kept_and_written_on_the_next_flush()
+    {
+        // um arquivo no lugar da pasta raiz impede a gravacao
+        Directory.CreateDirectory(_root);
+        var blocked = Path.Combine(_root, "rede");
+        File.WriteAllText(blocked, "x");
+        var settings = new AppSettings { GenerationRoot = blocked };
+
+        VarreduraNotifier.Notify(settings, Entry(BuildStatus.Generated));
+        Assert.Equal(1, VarreduraNotifier.PendingCount(settings));
+
+        File.Delete(blocked);                       // a pasta "volta"
+        VarreduraNotifier.Flush(settings);
+
+        Assert.Equal(0, VarreduraNotifier.PendingCount(settings));
+        var line = Assert.Single(File.ReadAllLines(Path.Combine(blocked, VarreduraNotifier.FileName)));
+        Assert.Contains("gerado", line);
+    }
+
+    [Fact]
+    public void Pending_events_are_written_before_the_new_one_and_keep_their_order()
+    {
+        Directory.CreateDirectory(_root);
+        var blocked = Path.Combine(_root, "rede");
+        File.WriteAllText(blocked, "x");
+        var settings = new AppSettings { GenerationRoot = blocked };
+        var first = Entry(BuildStatus.Generated); first.Revision = "1";
+        var second = Entry(BuildStatus.Generated); second.Revision = "2";
+
+        VarreduraNotifier.Notify(settings, first);
+        File.Delete(blocked);
+        VarreduraNotifier.Notify(settings, second);
+
+        var revisions = File.ReadAllLines(Path.Combine(blocked, VarreduraNotifier.FileName))
+            .Select(l => JsonDocument.Parse(l).RootElement.GetProperty("revisao").GetString()).ToArray();
+        Assert.Equal(new[] { "1", "2" }, revisions);
+    }
+
+    [Fact]
+    public void Trim_removes_only_events_older_than_the_limit()
+    {
+        Directory.CreateDirectory(_root);
+        var path = Path.Combine(_root, VarreduraNotifier.FileName);
+        var now = new DateTime(2026, 12, 14, 10, 0, 0);
+        File.WriteAllLines(path, new[]
+        {
+            "{\"quando\":\"2026-08-01T10:00:00\",\"versao\":\"velho\"}",
+            "{\"quando\":\"2026-12-01T10:00:00\",\"versao\":\"novo\"}",
+            "linha que nao e json",
+            "{\"versao\":\"sem data\"}"
+        });
+
+        var removed = VarreduraNotifier.Trim(Settings(), now);
+
+        Assert.Equal(1, removed);
+        var left = File.ReadAllLines(path);
+        Assert.Equal(3, left.Length);
+        Assert.DoesNotContain(left, l => l.Contains("velho"));
+        Assert.Contains("linha que nao e json", left);
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void Trim_does_nothing_when_there_is_no_file_or_nothing_is_old()
+    {
+        Assert.Equal(0, VarreduraNotifier.Trim(Settings()));
+        VarreduraNotifier.Notify(Settings(), Entry(BuildStatus.Generated));
+        Assert.Equal(0, VarreduraNotifier.Trim(Settings()));
+        Assert.Single(Lines());
+    }
 }

@@ -459,7 +459,7 @@ public sealed class MonitorService
         entry.Status = BuildStatus.Error;
         _finishedSeen.Remove(entry);
         AppLog.Warn($"Versao com erro: {entry.Version} (r{entry.Revision}). {detail}");
-        VarreduraNotifier.Notify(settings, entry);
+        VarreduraNotifier.Notify(settings, entry, VarreduraNotifier.FromJenkins);
         return true;
     }
 

@@ -116,6 +116,13 @@ public partial class MainWindow : Window
             await UpdateRoleAsync();
             AppLog.Info("Papel desta instancia: " + (!_role.Enabled ? "unico (sem pasta de controle)"
                 : _role.IsMonitor ? "monitor" : "somente leitura") + ".");
+            if (_role.IsMonitor && !string.IsNullOrWhiteSpace(_settings.GenerationRoot))
+            {
+                // so o monitor grava os eventos da Varredura, entao so ele os limpa (sem corrida entre instancias)
+                var root = _settings.GenerationRoot;
+                var removed = await Task.Run(() => VarreduraNotifier.Trim(_settings));
+                if (removed > 0) AppLog.Info($"Eventos da Varredura: {removed} linha(s) com mais de {VarreduraNotifier.KeepDays} dias removida(s) de {root}.");
+            }
             if (_dirs.Count > 0 && _role.IsMonitor) await RunNowAsync("ao abrir o app");
         };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) HideToTray(); };
@@ -458,6 +465,7 @@ public partial class MainWindow : Window
         // quem nao monitora nao consome concluido.txt/erro.txt nem avisa: o monitor faz isso (evita aviso em dobro)
         if (!_role.IsMonitor) return;
         var finished = _service.RefreshStatus(_settings);
+        VarreduraNotifier.Flush(_settings);   // eventos que nao puderam ser gravados antes (pasta de rede fora do ar)
         // o Jenkins e a segunda fonte: pega build abortado/falho sem arquivo e job parado na fila
         try { finished |= await _service.RefreshJenkinsAsync(_settings, CancellationToken.None); }
         catch (Exception ex) { AppLog.Warn("Consulta ao Jenkins falhou.", ex); }
