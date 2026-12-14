@@ -35,7 +35,7 @@ com usuário e **senha**. Não precisa instalar .NET nem Java.
    | REPOSITÓRIO | Lista de diretórios | Os diretórios monitorados. Use o botão verde **+** para incluir e o vermelho para remover. |
    | JENKINS | URL raiz do Jenkins | Endereço do Jenkins. |
    | JENKINS | URL de disparo do build | Modelo da URL de disparo (já vem preenchido). |
-   | JENKINS | Usuário / Senha | Suas credenciais. Marque **Lembrar** para guardar a senha, protegida pelo Windows (só o seu usuário consegue ler). |
+   | JENKINS | Usuário / Senha ou token de API | Suas credenciais. Versões novas do Jenkins recusam a senha em chamadas de API e pedem um **token** (no Jenkins: seu usuário → Configurar → Token de API); nesse caso cole o token no campo da senha. Marque **Lembrar** para guardar a senha, protegida pelo Windows (só o seu usuário consegue ler). |
    | GERAÇÃO | Pasta raiz de geração | A pasta onde as versões são geradas e fechadas, por exemplo `C:\VERSOES_FECHADAS`. É a mesma pasta em que o Jenkins escreve e onde roda o fechamento. |
    | GERAÇÃO | Verificar o SVN a cada | De quantos em quantos minutos (de 5 a 1440; padrão 60). Alinhado ao relógio: 60 = toda hora cheia, 15 = :00, :15, :30 e :45. Vale na hora. |
    | GERAÇÃO | Avisar se um build passar de | Minutos em andamento a partir dos quais o app avisa que está demorando. |
@@ -80,7 +80,9 @@ commit no SVN  →  Pendente  →  Em andamento (build no Jenkins)  →  Gerado 
    - **na fila:** o motivo aparece ao passar o mouse no status (*Na fila do Jenkins: …*) e some quando o build começa;
    - **cancelado na fila:** vira **Erro** na hora;
    - **terminou como FAILURE, ABORTED etc. sem `erro.txt`:** vira **Erro** (*Jenkins: build #N terminou como …*),
-     depois de duas consultas seguidas, para dar tempo de o arquivo aparecer;
+     depois de duas consultas seguidas, para dar tempo de o arquivo aparecer. O app lê só o fim do console do build
+     e acrescenta o motivo (a primeira linha `Fatal`, senão a última linha de erro). Assim o aviso, o provável
+     responsável e o evento da Varredura já saem com o motivo. Se o console não puder ser lido, vale só a frase acima;
    - **terminou com sucesso, mas sem `concluido.txt`:** continua **Em andamento**, com a explicação no status. O
      arquivo pode vir de outra etapa.
 
@@ -334,7 +336,7 @@ reabrir o app, e cada operador tem a sua lista.
 | Linha **amarela** | Menos ZIPs que o normal. Confira se não falta arquivo. |
 | *Jenkins inacessível: N disparo(s) adiado(s)…* | O app não alcançou o Jenkins (sem conexão ou tempo esgotado). Os disparos ficam Pendentes e são tentados na próxima verificação. Confira a URL e a rede. |
 | Linha **Em andamento** com *Na fila do Jenkins: …* | O build ainda não começou. O motivo (por exemplo, aguardando agente livre) vem do Jenkins. |
-| Erro *Jenkins: build #N terminou como FAILURE (sem erro.txt)* | O build falhou antes de escrever o `erro.txt`. Abra o build no Jenkins (menu **Abrir no Jenkins**) e veja o console. |
+| Erro *Jenkins: build #N terminou como FAILURE (sem erro.txt)…* | O build falhou antes de escrever o `erro.txt`. O motivo, tirado do console, vem depois da frase. Para ver o console inteiro, use **Abrir no Jenkins**. |
 | Aviso por e-mail ou Chat não chegou | Veja o log do dia: cada tentativa falha é registrada, com a hora da próxima. Use **Testar e-mail** / **Testar Chat** em **Avisos**. Se o app foi fechado com envio pendente, o aviso se perdeu. |
 | Nada acontece / mensagem estranha | Veja o log do dia (próxima seção). |
 

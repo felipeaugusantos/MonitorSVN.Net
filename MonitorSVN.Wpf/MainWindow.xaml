@@ -237,8 +237,9 @@
                             <TextBox x:Name="txtUser"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="0,0,14,0">
-                            <TextBlock Text="Senha" Style="{StaticResource Label}" Margin="0,6,0,4"/>
-                            <PasswordBox x:Name="pwdPassword"/>
+                            <TextBlock Text="Senha ou token de API" Style="{StaticResource Label}" Margin="0,6,0,4"/>
+                            <PasswordBox x:Name="pwdPassword"
+                                         ToolTip="Versões novas do Jenkins recusam a senha em chamadas de API e pedem um token (Jenkins → seu usuário → Configurar → Token de API). Cole o token aqui no lugar da senha."/>
                         </StackPanel>
                         <CheckBox x:Name="chkRemember" Grid.Column="2" Content="Lembrar" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
                     </Grid>

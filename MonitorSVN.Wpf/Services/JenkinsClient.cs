@@ -80,23 +80,15 @@ public sealed class JenkinsClient : IDisposable
     /// <summary>Substitui o config.xml de um job existente (usado para atualizar o job-modelo).</summary>
     public async Task UpdateJobConfigAsync(string name, string configXml, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"job/{Uri.EscapeDataString(name)}/config.xml")
-        {
-            Content = new StringContent(configXml, Encoding.UTF8, "application/xml")
-        };
-        await AddCrumbAsync(request, ct);
-        using var response = await _http.SendAsync(request, ct);
+        using var response = await PostWithCrumbAsync($"job/{Uri.EscapeDataString(name)}/config.xml",
+            () => new StringContent(configXml, Encoding.UTF8, "application/xml"), ct);
         response.EnsureSuccessStatusCode();
     }
 
     public async Task CreateJobAsync(string name, string configXml, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"createItem?name={Uri.EscapeDataString(name)}")
-        {
-            Content = new StringContent(configXml, Encoding.UTF8, "application/xml")
-        };
-        await AddCrumbAsync(request, ct);
-        using var response = await _http.SendAsync(request, ct);
+        using var response = await PostWithCrumbAsync($"createItem?name={Uri.EscapeDataString(name)}",
+            () => new StringContent(configXml, Encoding.UTF8, "application/xml"), ct);
         response.EnsureSuccessStatusCode();
     }
 
@@ -110,9 +102,7 @@ public sealed class JenkinsClient : IDisposable
     public async Task<long?> TriggerBuildAsync(string urlTemplate, string version, CancellationToken ct)
     {
         var url = urlTemplate.Replace("%token%", Uri.EscapeDataString(version));
-        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent("") };
-        await AddCrumbAsync(request, ct);
-        using var response = await _http.SendAsync(request, ct);
+        using var response = await PostWithCrumbAsync(url, () => new StringContent(""), ct);
         response.EnsureSuccessStatusCode();
 
         var location = response.Headers.Location?.ToString();
@@ -204,32 +194,104 @@ public sealed class JenkinsClient : IDisposable
         return aborted;
     }
 
+    private const int ConsoleTailBytes = 16000;
+
+    /// <summary>
+    /// Fim do console do build (ultimos ~16 KB), sem baixar o log inteiro: o primeiro pedido, com um inicio alem
+    /// do fim, so devolve o tamanho (X-Text-Size); o segundo traz o final. Null se o Jenkins nao informar.
+    /// </summary>
+    public async Task<string?> GetConsoleTailAsync(string name, int buildNumber, CancellationToken ct)
+    {
+        var path = $"job/{Uri.EscapeDataString(name)}/{buildNumber}/logText/progressiveText";
+        using (var probe = await _http.GetAsync($"{path}?start=999999999999", ct))
+        {
+            if (!probe.IsSuccessStatusCode) return null;
+            if (!probe.Headers.TryGetValues("X-Text-Size", out var values) || !long.TryParse(values.FirstOrDefault(), out var size))
+                return null;
+            var start = Math.Max(0, size - ConsoleTailBytes);
+            using var tail = await _http.GetAsync($"{path}?start={start}", ct);
+            if (!tail.IsSuccessStatusCode) return null;
+            return await tail.Content.ReadAsStringAsync(ct);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex FatalLine =
+        new(@"\bFatal\b", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex ErrorLine =
+        new(@"\b(error|exception|failed|erro)\b", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Motivo da falha a partir do fim do console, em uma linha: a primeira linha "Fatal" (compilador Delphi),
+    /// senao a ultima que cita erro ou falha, senao as ultimas linhas. Vazio se nao houver texto.
+    /// </summary>
+    public static string ErrorFromConsole(string? console)
+    {
+        var lines = (console ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("Finished:", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (lines.Count == 0) return "";
+        var pick = lines.FirstOrDefault(l => FatalLine.IsMatch(l))
+                   ?? lines.LastOrDefault(l => ErrorLine.IsMatch(l))
+                   ?? string.Join(" ", lines.TakeLast(2));
+        return AlertTemplate.ErrorText(pick);
+    }
+
     private async Task PostAsync(string url, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent("") };
-        await AddCrumbAsync(request, ct);
-        using var response = await _http.SendAsync(request, ct);
+        using var response = await PostWithCrumbAsync(url, () => new StringContent(""), ct);
         response.EnsureSuccessStatusCode();
     }
 
-    /// <summary>Jenkins com protecao CSRF exige o "crumb". Se o servidor nao usa, segue sem ele.</summary>
-    private async Task AddCrumbAsync(HttpRequestMessage request, CancellationToken ct)
-    {
-        try
-        {
-            using var response = await _http.GetAsync("crumbIssuer/api/json", ct);
-            if (!response.IsSuccessStatusCode) return;
+    // crumb em uso: valido por pouco tempo e refeito se o Jenkins o recusar (HTTP 403)
+    private (string Field, string Value)? _crumb;
+    private DateTime _crumbAt;
+    private static readonly TimeSpan CrumbLife = TimeSpan.FromMinutes(5);
 
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            var field = doc.RootElement.GetProperty("crumbRequestField").GetString();
-            var crumb = doc.RootElement.GetProperty("crumb").GetString();
-            if (!string.IsNullOrEmpty(field) && !string.IsNullOrEmpty(crumb))
-                request.Headers.TryAddWithoutValidation(field, crumb);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException)
+    /// <summary>
+    /// POST com o crumb. O crumb e guardado por alguns minutos (evita um GET extra em cada POST); se o Jenkins
+    /// responder 403 com um crumb guardado, pede outro e repete a chamada uma unica vez.
+    /// </summary>
+    private async Task<HttpResponseMessage> PostWithCrumbAsync(string url, Func<HttpContent> content, CancellationToken ct)
+    {
+        var cached = _crumb is not null && DateTime.UtcNow - _crumbAt < CrumbLife;
+        var response = await SendPostAsync(url, content, ct, forceNew: false);
+        if (response.StatusCode == HttpStatusCode.Forbidden && cached)
         {
-            // sem crumb: a requisicao segue e o servidor decide
+            response.Dispose();
+            response = await SendPostAsync(url, content, ct, forceNew: true);
         }
+        return response;
+    }
+
+    private async Task<HttpResponseMessage> SendPostAsync(string url, Func<HttpContent> content, CancellationToken ct, bool forceNew)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content() };
+        await AddCrumbAsync(request, ct, forceNew);
+        return await _http.SendAsync(request, ct);
+    }
+
+    /// <summary>Jenkins com protecao CSRF exige o "crumb". Se o servidor nao usa, segue sem ele.</summary>
+    private async Task AddCrumbAsync(HttpRequestMessage request, CancellationToken ct, bool forceNew = false)
+    {
+        if (forceNew || _crumb is null || DateTime.UtcNow - _crumbAt >= CrumbLife)
+        {
+            _crumb = null;
+            try
+            {
+                using var response = await _http.GetAsync("crumbIssuer/api/json", ct);
+                if (!response.IsSuccessStatusCode) return;
+
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                var field = doc.RootElement.GetProperty("crumbRequestField").GetString();
+                var crumb = doc.RootElement.GetProperty("crumb").GetString();
+                if (string.IsNullOrEmpty(field) || string.IsNullOrEmpty(crumb)) return;
+                _crumb = (field, crumb);
+                _crumbAt = DateTime.UtcNow;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException)
+            {
+                return;   // sem crumb: a requisicao segue e o servidor decide
+            }
+        }
+        if (_crumb is { } c) request.Headers.TryAddWithoutValidation(c.Field, c.Value);
     }
 
     public void Dispose() => _http.Dispose();

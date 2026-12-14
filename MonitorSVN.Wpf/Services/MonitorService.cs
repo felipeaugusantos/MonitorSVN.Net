@@ -424,7 +424,15 @@ public sealed class MonitorService
                 try
                 {
                     var state = await jenkins.GetBuildStateAsync(entry.Version, entry.QueueItemId, entry.BuildNumber, ct);
-                    if (ApplyJenkinsState(entry, state, settings)) finished = true;
+                    string? reason = null;
+                    if (WillFailFromJenkins(entry, state) && state.Number is { } number)
+                    {
+                        // vai virar Erro sem erro.txt: busca o fim do console para dizer o motivo (se nao der, segue sem ele)
+                        try { reason = JenkinsClient.ErrorFromConsole(await jenkins.GetConsoleTailAsync(entry.Version, number, ct)); }
+                        catch (Exception ex) when (!ct.IsCancellationRequested && ex is System.Net.Http.HttpRequestException or TaskCanceledException)
+                        { AppLog.Warn($"Jenkins ({entry.Version}): nao foi possivel ler o console do build #{number}.", ex); }
+                    }
+                    if (ApplyJenkinsState(entry, state, settings, reason)) finished = true;
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
@@ -442,7 +450,7 @@ public sealed class MonitorService
     /// e continua sem arquivo de resultado numa segunda consulta seguida (da tempo de o arquivo aparecer).
     /// </summary>
     /// <returns>true se a linha virou Erro.</returns>
-    public bool ApplyJenkinsState(LogEntry entry, JenkinsBuildState state, AppSettings settings)
+    public bool ApplyJenkinsState(LogEntry entry, JenkinsBuildState state, AppSettings settings, string? consoleReason = null)
     {
         if (entry.Status != BuildStatus.InProgress) return false;
         if (state.Number is { } n) entry.BuildNumber = n;
@@ -463,7 +471,7 @@ public sealed class MonitorService
 
             case JenkinsPhase.Finished:
                 if (_finishedSeen.Add(entry)) return false;   // primeira vez: espera mais uma consulta pelo arquivo
-                return FinishedWithoutFile(entry, state, settings);
+                return FinishedWithoutFile(entry, state, settings, consoleReason);
 
             default:
                 _finishedSeen.Remove(entry);
@@ -471,7 +479,12 @@ public sealed class MonitorService
         }
     }
 
-    private bool FinishedWithoutFile(LogEntry entry, JenkinsBuildState state, AppSettings settings)
+    /// <summary>A proxima consulta vai marcar esta linha como Erro (build ruim, ja visto uma vez, sem arquivo de resultado).</summary>
+    private bool WillFailFromJenkins(LogEntry entry, JenkinsBuildState state) =>
+        entry.Status == BuildStatus.InProgress && state.Phase == JenkinsPhase.Finished &&
+        !string.Equals(state.Result, "SUCCESS", StringComparison.OrdinalIgnoreCase) && _finishedSeen.Contains(entry);
+
+    private bool FinishedWithoutFile(LogEntry entry, JenkinsBuildState state, AppSettings settings, string? consoleReason)
     {
         if (string.Equals(state.Result, "SUCCESS", StringComparison.OrdinalIgnoreCase))
         {
@@ -479,7 +492,9 @@ public sealed class MonitorService
             entry.ErrorDetail = $"Jenkins: build #{state.Number} terminou com sucesso, mas o {DoneFile} nao apareceu.";
             return false;
         }
-        return FailFromJenkins(entry, $"Jenkins: build #{state.Number} terminou como {state.Result} (sem {ErrorFile}).", settings);
+        var detail = $"Jenkins: build #{state.Number} terminou como {state.Result} (sem {ErrorFile}).";
+        if (!string.IsNullOrWhiteSpace(consoleReason)) detail += " " + consoleReason;
+        return FailFromJenkins(entry, detail, settings);
     }
 
     private bool FailFromJenkins(LogEntry entry, string detail, AppSettings settings)
