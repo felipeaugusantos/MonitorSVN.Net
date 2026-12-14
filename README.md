@@ -61,11 +61,29 @@ commit no SVN  →  Pendente  →  Em andamento (build no Jenkins)  →  Gerado 
 
 1. **Monitoramento.** O app consulta o SVN a cada hora cheia, ou na hora, em **Forçar monitoramento**. Cada versão
    tocada (a primeira pasta abaixo do diretório monitorado) vira uma linha na tabela *Últimos monitoramentos*.
+   - A consulta parte da **última revisão lida de cada diretório**, então o que foi commitado com o app fechado (por
+     exemplo, no fim de semana) aparece na próxima varredura. Sem revisão guardada (primeira vez), parte do dia da
+     última varredura. Só commits dos **últimos 7 dias** geram build.
+   - Commit que apenas **apaga a pasta de uma versão** não gera build. Apagar arquivos dentro dela gera.
+   - Se o diretório monitorado é um projeto único, sem pastas de versão (por exemplo `/Plugin-Reforma/`), o próprio
+     diretório vira a versão.
 2. **Geração.** O app cria o job no Jenkins a partir do modelo (se ainda não existir) e dispara o build. Se a mesma
    versão teve vários commits no dia, só o mais novo gera build, e os mais antigos ficam como **Ignorado**.
    Se um build antigo da mesma versão ainda está rodando, ele é abortado e o mais novo começa.
+   Se o Jenkins não responde (sem conexão ou tempo esgotado), o primeiro disparo que falha interrompe os demais: eles
+   ficam **Pendentes** e são tentados na próxima verificação, com um aviso único no log.
 3. **Resultado.** A cada 2 minutos o app procura `concluido.txt` (vira **Gerado**) ou `erro.txt` (vira **Erro**, com
-   o trecho do erro e o provável responsável) na pasta da versão.
+   o trecho do erro e o provável responsável) na pasta da versão ou na variante `<versão>_DESENV`. Em seguida
+   pergunta ao **Jenkins** o que aconteceu com o build disparado, o que cobre o que os arquivos não mostram:
+   - **na fila:** o motivo aparece ao passar o mouse no status (*Na fila do Jenkins: …*) e some quando o build começa;
+   - **cancelado na fila:** vira **Erro** na hora;
+   - **terminou como FAILURE, ABORTED etc. sem `erro.txt`:** vira **Erro** (*Jenkins: build #N terminou como …*),
+     depois de duas consultas seguidas, para dar tempo de o arquivo aparecer;
+   - **terminou com sucesso, mas sem `concluido.txt`:** continua **Em andamento**, com a explicação no status. O
+     arquivo pode vir de outra etapa.
+
+   O arquivo de resultado sempre tem prioridade. Linhas já em andamento de antes dessa consulta existir (sem item na
+   fila registrado) só dependem dos arquivos.
 4. **Depois de Gerado**, a versão é fechada e copiada. Veja as duas próximas seções.
 
 ### Status
@@ -73,9 +91,9 @@ commit no SVN  →  Pendente  →  Em andamento (build no Jenkins)  →  Gerado 
 | Status | Significado |
 |---|---|
 | Pendente | Commit detectado, build ainda não disparado. |
-| Em andamento | Build disparado no Jenkins. |
+| Em andamento | Build disparado no Jenkins (na fila ou rodando). |
 | Gerado | Build concluído com sucesso. Já pode ser fechado e copiado. |
-| Erro | Build com erro. Passe o mouse no status para ver o detalhe e o provável responsável. |
+| Erro | Build com erro (pelo `erro.txt` ou pelo resultado do Jenkins). Passe o mouse no status para ver o detalhe e o provável responsável. |
 | Ignorado | Existe um commit mais novo da mesma versão. |
 
 Uma linha **amarela** indica que o último fechamento gerou **menos ZIPs** do que essa pasta já gerou. Veja
@@ -91,7 +109,7 @@ Uma linha **amarela** indica que o último fechamento gerou **menos ZIPs** do qu
 
 | Item | O que faz |
 |---|---|
-| Abrir no Jenkins | Abre o job da versão no navegador. |
+| Abrir no Jenkins | Abre no navegador o build exato (`.../job/<versão>/<nº>/`) quando o número é conhecido; senão, a página do job. |
 | Copiar nº da revisão | Copia o número da revisão para a área de transferência. |
 | **Ver pastas da versão** | Abre uma janela com uma linha para a pasta Local e outra para a Cloud: FileVersion, ProductVersion, Autcom MB, Origem (ZIP OK ou Somente EXE), Status e Fechamento. Pasta que não existe aparece como *Pasta não encontrada*. |
 | **Fechar versão: Local** / **Fechar versão: Cloud** | Inicia o fechamento da pasta Local ou da pasta Cloud da versão (compacta os arquivos). Só em linhas **Gerado**. O item fica desligado se a pasta não existir. |
@@ -269,7 +287,20 @@ reabrir o app, e cada operador tem a sua lista.
 
 - **Avisos** (botão no topo): manda aviso por **e-mail** e/ou **Google Chat** quando uma versão termina com erro ou
   passa do tempo, com mensagem personalizável. Dá para incluir também as versões geradas com sucesso. Os mesmos avisos
-  aparecem no balão da bandeja.
+  aparecem no balão da bandeja. Os botões **Testar e-mail** e **Testar Chat** da janela enviam uma mensagem de
+  exemplo com a configuração da tela, antes de salvar.
+  - **Modelo da linha.** Cada aviso é uma linha montada por um modelo, com campos entre chaves: `{versao}`,
+    `{revisao}`, `{autor}`, `{tipo}`, `{situacao}`, `{responsavel}`, `{tempo}`, `{hora}`, `{maquina}`, `{link}` e
+    `{erro}` (o trecho do erro em uma linha, até 200 caracteres). Um trecho entre colchetes só aparece se todos os
+    seus campos tiverem valor. O modelo padrão inclui o erro e o link do build; quem já salvou um modelo próprio
+    continua com ele.
+  - **Reenvio.** Os avisos passam por uma fila: se o envio falhar (rede, SMTP fora, limite do Chat), o app tenta
+    de novo depois de 2, 4, 8, 16 e 30 minutos e desiste após 6 tentativas ou 6 horas, quando aparece uma faixa com o
+    motivo. Falha que repetir não resolve (configuração inválida, endereço recusado, webhook que não existe mais)
+    não é repetida. A fila fica só na memória: fechar o app com envios pendentes os descarta.
+  - **Chat por versão.** Cada versão vira uma mensagem separada, na mesma conversa (*thread*) do espaço. Erro, demora
+    e sucesso da mesma versão ficam juntos. Em espaço sem threads, chegam como mensagem normal.
+  - **E-mail.** O envio usa STARTTLS (normalmente a porta 587). SSL implícito, como na porta 465, não é suportado.
 - **Modelos**: lista as libs de cada job-modelo do Jenkins e permite **incluir** ou **remover** uma lib nos modelos.
 - **Resumo**: totais, taxa de erro e tempos médios do histórico (guardado por 90 dias).
 - **Sobre**: versão do programa (muda a cada publicação).
@@ -292,6 +323,10 @@ reabrir o app, e cada operador tem a sua lista.
 | Cópia: *Verificação pós-cópia… alterado na origem* | Um ZIP mudou enquanto era copiado (provavelmente um fechamento ainda rodando). Espere e tente de novo. Nada foi alterado no destino. |
 | Título *Monitor SVN — somente leitura* | Outra instância está monitorando. Veja a barra de status. Você ainda pode fechar e copiar. |
 | Linha **amarela** | Menos ZIPs que o normal. Confira se não falta arquivo. |
+| *Jenkins inacessível: N disparo(s) adiado(s)…* | O app não alcançou o Jenkins (sem conexão ou tempo esgotado). Os disparos ficam Pendentes e são tentados na próxima verificação. Confira a URL e a rede. |
+| Linha **Em andamento** com *Na fila do Jenkins: …* | O build ainda não começou. O motivo (por exemplo, aguardando agente livre) vem do Jenkins. |
+| Erro *Jenkins: build #N terminou como FAILURE (sem erro.txt)* | O build falhou antes de escrever o `erro.txt`. Abra o build no Jenkins (menu **Abrir no Jenkins**) e veja o console. |
+| Aviso por e-mail ou Chat não chegou | Veja o log do dia: cada tentativa falha é registrada, com a hora da próxima. Use **Testar e-mail** / **Testar Chat** em **Avisos**. Se o app foi fechado com envio pendente, o aviso se perdeu. |
 | Nada acontece / mensagem estranha | Veja o log do dia (próxima seção). |
 
 ---
@@ -302,8 +337,8 @@ Tudo fica em `%APPDATA%\MonitorSVN` (ou na pasta indicada pela variável de ambi
 
 | Arquivo | Para quê |
 |---|---|
-| `settings.json` | Configurações. Senhas (Jenkins, SMTP) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
-| `entries.json` | Histórico da tabela (90 dias). |
+| `settings.json` | Configurações e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
+| `entries.json` | Histórico da tabela (90 dias), com o item da fila e o número do build no Jenkins de cada linha. |
 | `logs\monitorsvn-AAAAMMDD.log` | Log do dia. Registra também cada fechamento e cópia (com usuário, origem, destino e SHA-256). Apagado após 30 dias. |
 | `logs\fechamentos_bat\<versão>_<data>.log` | Saída do BAT de cada fechamento. Apagado após 90 dias, ao abrir o app. |
 
@@ -312,7 +347,7 @@ Na **pasta de controle** (quando configurada), ficam os arquivos compartilhados:
 | Arquivo | Para quê |
 |---|---|
 | `monitor_svn.lock` | Quem está monitorando. |
-| `monitor_svn_estado.json` | Histórico publicado pelo monitor. |
+| `monitor_svn_estado.json` | Histórico publicado pelo monitor, com a última revisão lida de cada diretório (quem assume o papel continua dali). |
 | `project_pattern.json` | Padrão de arquivos de cada versão. |
 | `zip_memory.json` | Maior total de ZIPs de cada pasta. |
 
@@ -362,6 +397,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
 
 - `MonitorSVN.Wpf/Services`
   - Monitoramento: `SvnClient`, `SvnLogParser`, `JenkinsClient`, `JobPreparer`, `MonitorService`, `MonitorRole`, `SettingsStore`.
+  - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
   - Fechamento: `ClosingRunner` (executa o BAT), `ClosingService` (fila, trava, aprendizado do padrão e memória de ZIPs), `AutoChain`.
   - Cópia: `CopyRules` (regras e validações), `DestinationFinder`, `CopyService` (cópia transacional).
   - Compartilhados: `ProjectLock`, `ProjectPattern` e `ProjectAnalyzer` (padrão de arquivos), `ZipMemory`, `ZipNameValidator`, `VersionReader`.
