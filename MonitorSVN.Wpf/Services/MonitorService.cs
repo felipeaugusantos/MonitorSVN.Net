@@ -173,10 +173,20 @@ public sealed class MonitorService
         using var jenkins = CreateJenkins(settings, messages);
         if (jenkins is null) return messages;
 
-        foreach (var entry in pending)
+        for (var i = 0; i < pending.Count; i++)
         {
-            progress?.Report($"Disparando {entry.Version}");
-            await TriggerAsync(entry, settings, jenkins, messages, ct);
+            progress?.Report($"Disparando {pending[i].Version}");
+            if (!await TriggerAsync(pending[i], settings, jenkins, messages, ct))
+            {
+                // Jenkins fora do ar: cada disparo esperaria o timeout. Os demais ficam Pendentes para a proxima verificacao.
+                var left = pending.Count - i - 1;
+                if (left > 0)
+                {
+                    messages.Add($"Jenkins inacessivel: {left} disparo(s) adiado(s) para a proxima verificacao.");
+                    AppLog.Warn($"Jenkins inacessivel: {left} disparo(s) adiado(s).");
+                }
+                break;
+            }
         }
         return messages;
     }
@@ -187,7 +197,7 @@ public sealed class MonitorService
         var messages = new List<string>();
         using var jenkins = CreateJenkins(settings, messages);
         if (jenkins is null) return messages;
-        await TriggerAsync(entry, settings, jenkins, messages, ct);
+        _ = await TriggerAsync(entry, settings, jenkins, messages, ct);
         return messages;
     }
 
@@ -206,7 +216,8 @@ public sealed class MonitorService
         }
     }
 
-    private async Task TriggerAsync(LogEntry entry, AppSettings settings, JenkinsClient jenkins,
+    /// <summary>false quando o Jenkins nao foi alcancado (sem conexao ou timeout): nao adianta tentar os proximos.</summary>
+    private async Task<bool> TriggerAsync(LogEntry entry, AppSettings settings, JenkinsClient jenkins,
         List<string> messages, CancellationToken ct)
     {
         try
@@ -229,7 +240,10 @@ public sealed class MonitorService
             }
 
             await ClearResultFilesAsync(settings, entry, ct);
-            await jenkins.TriggerBuildAsync(settings.BuildUrlTemplate, entry.Version, ct);
+            var queueItem = await jenkins.TriggerBuildAsync(settings.BuildUrlTemplate, entry.Version, ct);
+            entry.QueueItemId = queueItem;
+            entry.BuildNumber = null;
+            _finishedSeen.Remove(entry);
 
             entry.ErrorDetail = null;
             entry.StartedAt = DateTime.Now;
@@ -237,7 +251,9 @@ public sealed class MonitorService
             entry.Suspect = null;
             entry.FinishedAt = null;   // reprocessado: o término anterior deixa de valer
             entry.Status = BuildStatus.InProgress;
-            AppLog.Info($"Build disparado: r{entry.Revision} ({entry.Version}).");
+            AppLog.Info($"Build disparado: r{entry.Revision} ({entry.Version})" +
+                        (queueItem is { } q ? $", item {q} na fila." : "."));
+            return true;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -246,8 +262,13 @@ public sealed class MonitorService
             var detail = ex is TaskCanceledException ? "tempo esgotado aguardando resposta do Jenkins." : ex.Message;
             AppLog.Warn($"Jenkins ({entry.Version}) falhou ao disparar r{entry.Revision}.", ex);
             messages.Add($"Jenkins ({entry.Version}): {detail}");
+            return !Unreachable(ex);
         }
     }
+
+    /// <summary>Falha de conexao ou timeout (nao e resposta de erro do Jenkins, que traz um codigo HTTP).</summary>
+    private static bool Unreachable(Exception ex) =>
+        ex is TaskCanceledException || ex is System.Net.Http.HttpRequestException { StatusCode: null };
 
     /// <summary>
     /// Apaga concluido.txt/erro.txt que tenham sobrado de um build anterior, para nao serem atribuidos ao novo.
@@ -344,6 +365,102 @@ public sealed class MonitorService
             }
         }
         return finished;
+    }
+
+    // ------------------------------------------------------------------ resultado segundo o Jenkins
+
+    /// <summary>Linhas cujo build o Jenkins ja deu por terminado e que seguem sem arquivo de resultado.</summary>
+    private readonly HashSet<LogEntry> _finishedSeen = new();
+    private int _polling;
+
+    /// <summary>
+    /// Segunda fonte para as linhas "Em andamento": pergunta ao Jenkins se o build ainda existe. Cobre o que os
+    /// arquivos nao mostram (build abortado, falha antes de escrever erro.txt, job parado na fila).
+    /// Roda depois de RefreshStatus: o arquivo de resultado sempre tem prioridade.
+    /// </summary>
+    /// <returns>true se alguma linha terminou (Erro) por causa disso.</returns>
+    public async Task<bool> RefreshJenkinsAsync(AppSettings settings, CancellationToken ct)
+    {
+        var watching = _entries.Where(e => e.Status == BuildStatus.InProgress && (e.QueueItemId != null || e.BuildNumber != null)).ToList();
+        if (watching.Count == 0 || Interlocked.Exchange(ref _polling, 1) == 1) return false;
+        try
+        {
+            using var jenkins = CreateJenkins(settings, new List<string>());
+            if (jenkins is null) return false;
+
+            var finished = false;
+            foreach (var entry in watching)
+            {
+                try
+                {
+                    var state = await jenkins.GetBuildStateAsync(entry.Version, entry.QueueItemId, entry.BuildNumber, ct);
+                    if (ApplyJenkinsState(entry, state, settings)) finished = true;
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    AppLog.Warn($"Jenkins ({entry.Version}): nao foi possivel consultar o build.", ex);
+                    if (Unreachable(ex)) break;
+                }
+            }
+            return finished;
+        }
+        finally { Volatile.Write(ref _polling, 0); }
+    }
+
+    /// <summary>
+    /// Aplica o estado informado pelo Jenkins a uma linha "Em andamento". So marca Erro quando o build terminou mal
+    /// e continua sem arquivo de resultado numa segunda consulta seguida (da tempo de o arquivo aparecer).
+    /// </summary>
+    /// <returns>true se a linha virou Erro.</returns>
+    public bool ApplyJenkinsState(LogEntry entry, JenkinsBuildState state, AppSettings settings)
+    {
+        if (entry.Status != BuildStatus.InProgress) return false;
+        if (state.Number is { } n) entry.BuildNumber = n;
+
+        const string queuedPrefix = "Na fila do Jenkins";
+        if (state.Phase != JenkinsPhase.Queued && entry.ErrorDetail?.StartsWith(queuedPrefix, StringComparison.Ordinal) == true)
+            entry.ErrorDetail = null;
+
+        switch (state.Phase)
+        {
+            case JenkinsPhase.Queued:
+                entry.ErrorDetail = string.IsNullOrWhiteSpace(state.Why) ? queuedPrefix + "." : $"{queuedPrefix}: {state.Why}";
+                _finishedSeen.Remove(entry);
+                return false;
+
+            case JenkinsPhase.Cancelled:
+                return FailFromJenkins(entry, "Build cancelado na fila do Jenkins (sem erro.txt).", settings);
+
+            case JenkinsPhase.Finished:
+                if (_finishedSeen.Add(entry)) return false;   // primeira vez: espera mais uma consulta pelo arquivo
+                return FinishedWithoutFile(entry, state, settings);
+
+            default:
+                _finishedSeen.Remove(entry);
+                return false;
+        }
+    }
+
+    private bool FinishedWithoutFile(LogEntry entry, JenkinsBuildState state, AppSettings settings)
+    {
+        if (string.Equals(state.Result, "SUCCESS", StringComparison.OrdinalIgnoreCase))
+        {
+            // nao vira Erro: o concluido.txt pode vir de outra etapa. So deixa o motivo visivel.
+            entry.ErrorDetail = $"Jenkins: build #{state.Number} terminou com sucesso, mas o {DoneFile} nao apareceu.";
+            return false;
+        }
+        return FailFromJenkins(entry, $"Jenkins: build #{state.Number} terminou como {state.Result} (sem {ErrorFile}).", settings);
+    }
+
+    private bool FailFromJenkins(LogEntry entry, string detail, AppSettings settings)
+    {
+        entry.ErrorDetail = detail;
+        entry.FinishedAt = DateTime.Now;
+        entry.Status = BuildStatus.Error;
+        _finishedSeen.Remove(entry);
+        AppLog.Warn($"Versao com erro: {entry.Version} (r{entry.Revision}). {detail}");
+        VarreduraNotifier.Notify(settings, entry);
+        return true;
     }
 
     private static void TryDelete(string path)

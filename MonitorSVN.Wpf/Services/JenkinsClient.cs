@@ -6,6 +6,14 @@ using System.Text.Json;
 
 namespace MonitorSVN.Services;
 
+/// <summary>Em que ponto esta o build disparado, segundo o proprio Jenkins.</summary>
+public enum JenkinsPhase { Unknown, Queued, Running, Finished, Cancelled }
+
+/// <param name="Number">Numero do build (conhecido quando saiu da fila).</param>
+/// <param name="Result">SUCCESS, FAILURE, ABORTED, UNSTABLE... (so em Finished).</param>
+/// <param name="Why">Motivo de estar na fila (so em Queued).</param>
+public sealed record JenkinsBuildState(JenkinsPhase Phase, int? Number = null, string? Result = null, string? Why = null);
+
 /// <summary>
 /// Acesso ao Jenkins pela API HTTP (usuario + senha, via HTTP Basic). Substitui o jenkins-cli.jar (Java)
 /// e o disparo abrindo o navegador do app Delphi.
@@ -38,6 +46,13 @@ public sealed class JenkinsClient : IDisposable
         if (!Uri.TryCreate(jenkinsUrl?.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var baseUri)) return null;
         if (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps) return null;
         return new Uri(baseUri, $"job/{Uri.EscapeDataString(version.Trim())}/");
+    }
+
+    /// <summary>Pagina do build exato (".../job/versao/12/") quando o numero e conhecido; senao a do job.</summary>
+    public static Uri? BuildUrl(string jenkinsUrl, string version, int? buildNumber)
+    {
+        var job = JobUrl(jenkinsUrl, version);
+        return job is null || buildNumber is not { } n ? job : new Uri(job, $"{n}/");
     }
 
     /// <summary>
@@ -85,14 +100,65 @@ public sealed class JenkinsClient : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
-    /// <summary>Dispara o build usando o modelo de URL configurado (ex.: .../job/%token%/build?token=%token%).</summary>
-    public async Task TriggerBuildAsync(string urlTemplate, string version, CancellationToken ct)
+    private static readonly System.Text.RegularExpressions.Regex QueueItemUrl =
+        new(@"/queue/item/(\d+)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Dispara o build usando o modelo de URL configurado (ex.: .../job/%token%/build?token=%token%).
+    /// Retorna o numero do item na fila (cabecalho Location da resposta), ou null se o Jenkins nao informou.
+    /// </summary>
+    public async Task<long?> TriggerBuildAsync(string urlTemplate, string version, CancellationToken ct)
     {
         var url = urlTemplate.Replace("%token%", Uri.EscapeDataString(version));
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent("") };
         await AddCrumbAsync(request, ct);
         using var response = await _http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
+
+        var location = response.Headers.Location?.ToString();
+        var m = location is null ? null : QueueItemUrl.Match(location);
+        return m is { Success: true } && long.TryParse(m.Groups[1].Value, out var id) ? id : null;
+    }
+
+    /// <summary>
+    /// Pergunta ao Jenkins o que aconteceu com o build disparado: primeiro pelo item da fila (descobre o numero do
+    /// build), depois pelo proprio build. Unknown quando nao ha como saber (sem item na fila, ou ele ja expirou).
+    /// </summary>
+    public async Task<JenkinsBuildState> GetBuildStateAsync(string name, long? queueItemId, int? buildNumber, CancellationToken ct)
+    {
+        if (buildNumber is null)
+        {
+            if (queueItemId is null) return new(JenkinsPhase.Unknown);
+            using var response = await _http.GetAsync($"queue/item/{queueItemId}/api/json", ct);
+            if (response.StatusCode == HttpStatusCode.NotFound) return new(JenkinsPhase.Unknown);
+            response.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("cancelled", out var cancelled) && cancelled.ValueKind == JsonValueKind.True)
+                return new(JenkinsPhase.Cancelled);
+            if (root.TryGetProperty("executable", out var exe) && exe.ValueKind == JsonValueKind.Object &&
+                exe.TryGetProperty("number", out var number))
+            {
+                buildNumber = number.GetInt32();
+            }
+            else
+            {
+                var why = root.TryGetProperty("why", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : null;
+                return new(JenkinsPhase.Queued, Why: why);
+            }
+        }
+
+        using var buildResponse = await _http.GetAsync(
+            $"job/{Uri.EscapeDataString(name)}/{buildNumber}/api/json?tree=building,result", ct);
+        if (buildResponse.StatusCode == HttpStatusCode.NotFound) return new(JenkinsPhase.Unknown, buildNumber);
+        buildResponse.EnsureSuccessStatusCode();
+        using var build = JsonDocument.Parse(await buildResponse.Content.ReadAsStringAsync(ct));
+        var b = build.RootElement;
+        var building = b.TryGetProperty("building", out var on) && on.ValueKind == JsonValueKind.True;
+        var result = b.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+        return building || result is null
+            ? new(JenkinsPhase.Running, buildNumber)
+            : new(JenkinsPhase.Finished, buildNumber, result);
     }
 
     /// <summary>

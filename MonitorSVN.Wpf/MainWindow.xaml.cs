@@ -457,6 +457,9 @@ public partial class MainWindow : Window
         // quem nao monitora nao consome concluido.txt/erro.txt nem avisa: o monitor faz isso (evita aviso em dobro)
         if (!_role.IsMonitor) return;
         var finished = _service.RefreshStatus(_settings);
+        // o Jenkins e a segunda fonte: pega build abortado/falho sem arquivo e job parado na fila
+        try { finished |= await _service.RefreshJenkinsAsync(_settings, CancellationToken.None); }
+        catch (Exception ex) { AppLog.Warn("Consulta ao Jenkins falhou.", ex); }
         if (finished) AutoCloseGenerated();
         RefreshGrid();
         SaveEntriesSafe();
@@ -908,7 +911,7 @@ public partial class MainWindow : Window
         }
 
         CollectSettings();
-        var url = JenkinsClient.JobUrl(_settings.JenkinsUrl, entry.Version);
+        var url = JenkinsClient.BuildUrl(_settings.JenkinsUrl, entry.Version, entry.BuildNumber);
         if (url is null)
         {
             MessageDialog.Info(this, "Monitor SVN", "A URL raiz do Jenkins não é um endereço http/https válido.");

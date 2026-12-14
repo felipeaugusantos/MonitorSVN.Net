@@ -40,6 +40,12 @@ public sealed class LogEntry : INotifyPropertyChanged
     public DateTime? StaleErrorStamp { get; set; }
     public DateTime? StaleDoneStamp { get; set; }
 
+    /// <summary>Item do build na fila do Jenkins (resposta do disparo). Serve para achar o numero do build.</summary>
+    public long? QueueItemId { get; set; }
+
+    /// <summary>Numero do build no Jenkins, descoberto depois que ele saiu da fila.</summary>
+    public int? BuildNumber { get; set; }
+
     /// <summary>O fechamento automatico desta linha ja foi tentado (nao repete ao reabrir o app).</summary>
     public bool AutoClosed { get; set; }
 

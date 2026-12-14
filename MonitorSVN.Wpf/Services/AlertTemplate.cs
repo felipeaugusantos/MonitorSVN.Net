@@ -48,7 +48,7 @@ public static class AlertTemplate
             ["tempo"] = tempo,
             ["hora"] = (isSlow ? now : e.FinishedAt ?? now).ToString("HH:mm"),
             ["maquina"] = Environment.MachineName,
-            ["link"] = JenkinsClient.JobUrl(settings.JenkinsUrl, e.Version)?.ToString() ?? ""
+            ["link"] = JenkinsClient.BuildUrl(settings.JenkinsUrl, e.Version, e.BuildNumber)?.ToString() ?? ""
         };
     }
 
