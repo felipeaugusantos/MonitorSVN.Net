@@ -62,10 +62,24 @@ public sealed class MonitorService
             progress?.Report($"Consultando {dir}");
             try
             {
-                var xml = await svn.LogAsync(settings.SvnUrl, dir, since, ct);
+                var key = SvnLogParser.RevisionKey(settings.SvnUrl, dir);
+                var floor = today.AddDays(-CatchUpDays);
+                string xml;
+                DateOnly from;
+                if (settings.LastRevisions.TryGetValue(key, out var lastRev))
+                {
+                    xml = await svn.LogFromRevisionAsync(settings.SvnUrl, dir, lastRev, ct);
+                    from = floor; // o que for mais antigo que a janela nao gera build mesmo
+                }
+                else
+                {
+                    xml = await svn.LogAsync(settings.SvnUrl, dir, since, ct);
+                    from = since;
+                }
+                var maxRev = SvnLogParser.MaxRevision(xml);
                 var repoPath = await ResolveRepoPathAsync(svn, settings.SvnUrl, dir, ct);
                 var skipped = new List<string>();
-                var found = SvnLogParser.Parse(xml, repoPath, since, today, settings.IgnoredUsers, skipped);
+                var found = SvnLogParser.Parse(xml, repoPath, from, today, settings.IgnoredUsers, skipped);
                 if (found.Count == 0 && skipped.Count > 0)
                     AppLog.Warn($"SVN ({dir}): {skipped.Count} caminho(s) de commits recentes ignorado(s), nenhuma versao reconhecida. " +
                                 "Exemplos: " + string.Join(" | ", skipped.Distinct().Take(5)));
@@ -79,6 +93,8 @@ public sealed class MonitorService
                         Timestamp = c.Timestamp, Status = BuildStatus.Pending
                     });
                 }
+                // a revisao so e guardada depois que os commits viraram linhas: se algo falhar acima, ela nao avanca
+                if (maxRev is { } rev && rev > lastRev) settings.LastRevisions[key] = rev;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

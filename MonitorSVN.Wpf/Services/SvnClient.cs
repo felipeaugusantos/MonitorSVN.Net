@@ -36,6 +36,25 @@ public sealed class SvnClient
         return SvnLogParser.NormalizeRepoPath(output);
     }
 
+    /// <summary>
+    /// svn log -r N:HEAD -v -q --xml: tudo a partir da revisao N (inclusive). Independe do relogio do PC e do fuso
+    /// do servidor, e nao precisa de teto de dias.
+    /// </summary>
+    public async Task<string> LogFromRevisionAsync(string baseUrl, string dir, long revision, CancellationToken ct)
+    {
+        var url = baseUrl.Trim().TrimEnd('/') + dir;
+        var args = new[]
+        {
+            "log", "-r", revision + ":HEAD",
+            "-v", "-q", "--xml", "--non-interactive", url
+        };
+
+        var (code, output, error) = await ProcessRunner.RunAsync(_exe, args, _timeout, ct);
+        if (code != 0)
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"svn terminou com codigo {code}." : error.Trim());
+        return output;
+    }
+
     /// <summary>svn log -r {AAAA-MM-DD}:HEAD -v -q --xml --non-interactive URL</summary>
     public async Task<string> LogAsync(string baseUrl, string dir, DateOnly day, CancellationToken ct)
     {

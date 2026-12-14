@@ -105,10 +105,11 @@ public class MonitorSharedStateTests
                            Timestamp = new DateTime(2026, 11, 25, 9, 30, 0), Status = BuildStatus.Generated }
         };
 
-        MonitorSharedState.Save(dir.Path, entries, scan);
+        MonitorSharedState.Save(dir.Path, entries, scan, new Dictionary<string, long> { ["svn://x/a/"] = 48232 });
         var state = MonitorSharedState.TryLoad(dir.Path)!;
 
         Assert.Equal(scan, state.LastScan);
+        Assert.Equal(48232L, state.LastRevisions["svn://x/a/"]);
         var loaded = Assert.Single(state.Entries);
         Assert.Equal("123", loaded.Revision);
         Assert.Equal(BuildStatus.Generated, loaded.Status);

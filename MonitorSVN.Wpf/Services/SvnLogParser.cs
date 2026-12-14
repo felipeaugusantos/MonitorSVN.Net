@@ -53,6 +53,19 @@ public static class SvnLogParser
     private static readonly System.Text.RegularExpressions.Regex VersionDirName =
         new(@"^\d+(\.\d+){3,}([_-][A-Za-z0-9_-]+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    /// <summary>Maior revisao do log (de qualquer autor ou dia), ou null se o log esta vazio.</summary>
+    public static long? MaxRevision(string xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return null;
+        long? max = null;
+        foreach (var entry in XDocument.Parse(xml).Descendants("logentry"))
+            if (long.TryParse((string?)entry.Attribute("revision"), out var r) && (max is null || r > max)) max = r;
+        return max;
+    }
+
+    /// <summary>Chave de LastRevisions: o mesmo diretorio em outra URL base e outro historico.</summary>
+    public static string RevisionKey(string baseUrl, string dir) => baseUrl.Trim().TrimEnd('/') + dir;
+
     /// <summary>Commits de um unico dia.</summary>
     public static IReadOnlyList<SvnChange> Parse(string xml, string dir, DateOnly day, IEnumerable<string> ignoredUsers) =>
         Parse(xml, dir, day, day, ignoredUsers);
@@ -109,6 +122,10 @@ public static class SvnLogParser
                 var rest = text[(idx + dir.Length)..];
                 var segment = rest.Split('/')[0];
                 if (segment.Length == 0) continue;
+
+                // pasta de versao apagada: nao ha o que gerar (apagar so arquivos dentro dela continua contando)
+                if (string.Equals((string?)path.Attribute("action"), "D", StringComparison.OrdinalIgnoreCase) &&
+                    rest.TrimEnd('/') == segment) continue;
 
                 // o proprio diretorio monitorado pode ser uma pasta de versao (ex.: .../379.48.2.30.74.111_VALPEMEC/):
                 // o que esta dentro dela (src, padrao_atualizado, arquivos soltos) e da versao, nao e outra versao

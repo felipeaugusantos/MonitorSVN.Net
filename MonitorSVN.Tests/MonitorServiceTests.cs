@@ -201,6 +201,46 @@ public class ParserRangeTests
         "</log>";
 
     [Fact]
+    public void MaxRevision_is_the_highest_revision_regardless_of_day_or_author()
+    {
+        var now = DateTime.Now;
+        var xml = Xml(("48230", now.AddDays(-3), Dir + "379.1/a.pas", "file"),
+                      ("48232", now, Dir + "379.1/a.pas", "file"),
+                      ("48231", now, Dir + "379.1/a.pas", "file"));
+
+        Assert.Equal(48232L, SvnLogParser.MaxRevision(xml));
+        Assert.Null(SvnLogParser.MaxRevision("<log></log>"));
+        Assert.Null(SvnLogParser.MaxRevision(""));
+    }
+
+    [Fact]
+    public void Parse_ignores_a_deleted_version_folder_but_not_deleted_files_inside_it()
+    {
+        var now = DateTime.Now;
+        var utc = $"{now.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.000000Z}";
+        var xml = $"""
+            <log>
+              <logentry revision="1"><author>ana</author><date>{utc}</date>
+                <paths><path action="D" kind="dir">{Dir}379.1</path></paths></logentry>
+              <logentry revision="2"><author>ana</author><date>{utc}</date>
+                <paths><path action="D" kind="file">{Dir}379.2/src/a.pas</path></paths></logentry>
+            </log>
+            """;
+
+        var changes = SvnLogParser.Parse(xml, Dir, DateOnly.FromDateTime(now), Array.Empty<string>());
+
+        var change = Assert.Single(changes);
+        Assert.Equal("379.2", change.Version);
+    }
+
+    [Fact]
+    public void RevisionKey_separates_the_same_directory_on_different_base_urls()
+    {
+        Assert.Equal("svn://srv/repo/a/", SvnLogParser.RevisionKey("svn://srv/repo/", "/a/"));
+        Assert.NotEqual(SvnLogParser.RevisionKey("svn://srv/one", "/a/"), SvnLogParser.RevisionKey("svn://srv/two", "/a/"));
+    }
+
+    [Fact]
     public void Parse_with_a_range_includes_yesterday_and_today()
     {
         var today = DateOnly.FromDateTime(DateTime.Now);

@@ -204,7 +204,7 @@ public partial class MainWindow : Window
         if (!_role.Enabled || !_role.IsMonitor) return;
         try
         {
-            MonitorSharedState.Save(_role.Folder, _entries, _settings.LastScan);
+            MonitorSharedState.Save(_role.Folder, _entries, _settings.LastScan, _settings.LastRevisions);
             _sharedStamp = MonitorSharedState.LastWriteUtc(_role.Folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -252,7 +252,11 @@ public partial class MainWindow : Window
         _sharedStamp = stamp;
         _entries.Clear();
         foreach (var entry in state.Entries) _entries.Add(entry);
-        if (adoptLastScan) _settings.LastScan = state.LastScan;
+        if (adoptLastScan)
+        {
+            _settings.LastScan = state.LastScan;
+            _settings.LastRevisions = state.LastRevisions ?? new();
+        }
         RefreshGrid();
     }
 

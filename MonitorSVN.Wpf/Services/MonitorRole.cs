@@ -101,16 +101,23 @@ public static class MonitorSharedState
     public sealed class State
     {
         public DateTime? LastScan { get; set; }
+        public Dictionary<string, long> LastRevisions { get; set; } = new();
         public List<LogEntry> Entries { get; set; } = new();
     }
 
     public static string PathFor(string folder) => Path.Combine(folder, FileName);
 
-    public static void Save(string folder, IEnumerable<LogEntry> entries, DateTime? lastScan)
+    public static void Save(string folder, IEnumerable<LogEntry> entries, DateTime? lastScan,
+        IReadOnlyDictionary<string, long>? lastRevisions = null)
     {
         var path = PathFor(folder);
         var tmp = path + ".tmp";
-        var json = JsonSerializer.Serialize(new State { LastScan = lastScan, Entries = entries.ToList() }, Json);
+        var json = JsonSerializer.Serialize(new State
+        {
+            LastScan = lastScan,
+            LastRevisions = lastRevisions is null ? new() : new(lastRevisions),
+            Entries = entries.ToList()
+        }, Json);
         using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
             var bytes = new UTF8Encoding(false).GetBytes(json);

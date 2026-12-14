@@ -75,6 +75,12 @@ public sealed class AppSettings
     /// <summary>Inicio da ultima varredura em que todos os diretorios foram lidos. A proxima consulta o SVN a partir desse dia.</summary>
     public DateTime? LastScan { get; set; }
 
+    /// <summary>
+    /// Maior revisao ja lida de cada diretorio (chave: URL base + diretorio). A proxima varredura consulta o SVN
+    /// a partir dela; sem ela (primeira vez), usa o dia de LastScan.
+    /// </summary>
+    public Dictionary<string, long> LastRevisions { get; set; } = new();
+
     /// <summary>Senha do Jenkins protegida pelo DPAPI do Windows (somente este usuario le).</summary>
     public string ProtectedPassword { get; set; } = "";
 
