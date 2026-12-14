@@ -242,8 +242,8 @@ public sealed class MonitorService
         TimeSpan? retryDelay = null)
     {
         entry.StaleDoneStamp = entry.StaleErrorStamp = null;
-        var folder = Path.Combine(settings.GenerationRoot, entry.Version);
-        foreach (var name in new[] { DoneFile, ErrorFile })
+        foreach (var (folder, name) in ResultFolders(settings, entry.Version)
+                     .SelectMany(f => new[] { DoneFile, ErrorFile }.Select(n => (f, n))))
         {
             var path = Path.Combine(folder, name);
             if (!File.Exists(path)) continue;
@@ -275,6 +275,16 @@ public sealed class MonitorService
 
     private const int ClearAttempts = 5;
 
+    /// <summary>Sufixo de pasta de geracao usado por alguns jobs (ex.: 379.48.02.40_MENIL_DESENV).</summary>
+    public const string DevSuffix = "_DESENV";
+
+    /// <summary>Pastas onde o Jenkins pode gravar concluido.txt/erro.txt: a da versao e a variante _DESENV.</summary>
+    public static IEnumerable<string> ResultFolders(AppSettings settings, string version)
+    {
+        yield return Path.Combine(settings.GenerationRoot, version);
+        yield return Path.Combine(settings.GenerationRoot, version + DevSuffix);
+    }
+
     private static DateTime? WriteStamp(string path)
     {
         try { return File.GetLastWriteTimeUtc(path); }
@@ -292,11 +302,11 @@ public sealed class MonitorService
         var finished = false;
         foreach (var entry in _entries.Where(e => e.Status == BuildStatus.InProgress).ToList())
         {
-            var folder = Path.Combine(settings.GenerationRoot, entry.Version);
-            var done = Path.Combine(folder, DoneFile);
-            var error = Path.Combine(folder, ErrorFile);
+            var folders = ResultFolders(settings, entry.Version).ToList();
+            var done = folders.Select(f => Path.Combine(f, DoneFile)).FirstOrDefault(f => IsResult(f, entry.StaleDoneStamp)) ?? "";
+            var error = folders.Select(f => Path.Combine(f, ErrorFile)).FirstOrDefault(f => IsResult(f, entry.StaleErrorStamp)) ?? "";
 
-            if (IsResult(done, entry.StaleDoneStamp))
+            if (done.Length > 0)
             {
                 entry.FinishedAt = DateTime.Now;
                 entry.Status = BuildStatus.Generated;
@@ -305,7 +315,7 @@ public sealed class MonitorService
                 TryDelete(done);
                 VarreduraNotifier.Notify(settings, entry);
             }
-            else if (IsResult(error, entry.StaleErrorStamp))
+            else if (error.Length > 0)
             {
                 entry.ErrorDetail = ReadErrorSnippet(error);
                 entry.FinishedAt = DateTime.Now;

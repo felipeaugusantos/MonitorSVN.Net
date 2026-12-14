@@ -97,6 +97,22 @@ public class MonitorServiceTests : IDisposable
     // ------------------------------------------------------------------ concluido.txt / erro.txt
 
     [Fact]
+    public void Done_file_in_the_DESENV_folder_marks_the_version_as_generated()
+    {
+        var settings = new AppSettings { GenerationRoot = _root };
+        var folder = Path.Combine(_root, Version + "_DESENV");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, MonitorService.DoneFile), "ok");
+
+        var entry = Entry("51", DateTime.Now, BuildStatus.InProgress, startedAt: DateTime.Now);
+        var service = new MonitorService(new ObservableCollection<LogEntry> { entry });
+
+        Assert.True(service.RefreshStatus(settings));
+        Assert.Equal(BuildStatus.Generated, entry.Status);
+        Assert.False(File.Exists(Path.Combine(folder, MonitorService.DoneFile)));
+    }
+
+    [Fact]
     public void Error_file_is_consumed_so_it_does_not_mark_the_next_build()
     {
         var settings = new AppSettings { GenerationRoot = _root };
