@@ -185,6 +185,12 @@
                 </StackPanel>
             </Button>
             <StackPanel>
+                <Menu x:Name="mainMenu" Style="{StaticResource MenuBar}" HorizontalAlignment="Left" Margin="-8,0,0,6">
+                    <MenuItem Header="_Consultas" Style="{StaticResource MenuBarItem}">
+                        <MenuItem Header="Consulta _SVN" Click="MnuConsultaSvn_Click"
+                                  ToolTip="Procura commits no SVN por número de revisão ou por texto"/>
+                    </MenuItem>
+                </Menu>
                 <TextBlock Text="Monitor SVN" FontSize="22" FontWeight="SemiBold"/>
                 <TextBlock Text="Acompanha os commits do SVN e dispara a geração das versões no Jenkins"
                            Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0"/>

@@ -305,6 +305,12 @@ public partial class MainWindow : Window
         new ModelosWindow(this, _settings, _entries).ShowDialog();
     }
 
+    private void MnuConsultaSvn_Click(object sender, RoutedEventArgs e)
+    {
+        CollectSettings();   // usa o que esta na tela agora (URL do SVN e diretorios), mesmo sem ter sido salvo
+        new ConsultaSvnWindow(this, _settings).ShowDialog();
+    }
+
     private void BtnEmail_Click(object sender, RoutedEventArgs e)
     {
         if (new EmailWindow(this, _settings).ShowDialog() == true) SaveAll();

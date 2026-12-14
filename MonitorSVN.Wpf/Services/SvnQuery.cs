@@ -1,0 +1,114 @@
+using System.Globalization;
+using System.Xml.Linq;
+using MonitorSVN.Models;
+
+namespace MonitorSVN.Services;
+
+/// <summary>Uma linha da tela Consulta SVN: um commit.</summary>
+public sealed record SvnCommitRow(long Revision, DateTime Timestamp, string Author, string Versions, string Message)
+{
+    public string TimestampText => Timestamp.ToString("dd/MM/yyyy HH:mm");
+
+    /// <summary>Primeira linha da mensagem (a celula e de uma linha so; a mensagem inteira vai no tooltip).</summary>
+    public string MessageFirstLine
+    {
+        get
+        {
+            var line = Message.Split('\n', 2)[0].Trim();
+            return line;
+        }
+    }
+}
+
+/// <summary>Resultado da consulta: as linhas e os diretorios que falharam (a consulta segue com os que responderam).</summary>
+public sealed record SvnQueryResult(List<SvnCommitRow> Rows, List<string> Problems);
+
+/// <summary>Consulta livre ao SVN pela tela Consulta SVN: por numero de revisao ou por texto, nos diretorios configurados.</summary>
+public static class SvnQuery
+{
+    public const int DefaultLimit = 200;
+
+    /// <summary>"507109" ou "r507109" (sem espacos extras) e uma revisao; qualquer outro texto e busca por texto.</summary>
+    public static bool TryParseRevision(string? text, out long revision)
+    {
+        revision = 0;
+        var t = (text ?? "").Trim();
+        if (t.Length > 1 && (t[0] == 'r' || t[0] == 'R')) t = t[1..];
+        return t.Length > 0 && t.All(char.IsDigit) && long.TryParse(t, out revision) && revision > 0;
+    }
+
+    /// <summary>
+    /// Linhas de um "svn log -v --xml" (com mensagem). A versao vem da mesma regra do monitoramento; um commit que
+    /// nao toca pasta de versao reconhecida (arquivo solto, copia) aparece com a coluna Versao vazia.
+    /// </summary>
+    public static List<SvnCommitRow> ParseRows(string xml, string repoPath)
+    {
+        var rows = new List<SvnCommitRow>();
+        if (string.IsNullOrWhiteSpace(xml)) return rows;
+
+        var versions = SvnLogParser.Parse(xml, repoPath, DateOnly.MinValue, DateOnly.MaxValue, Array.Empty<string>())
+            .GroupBy(c => c.Revision)
+            .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(c => c.Version).Distinct()));
+
+        foreach (var entry in XDocument.Parse(xml).Descendants("logentry"))
+        {
+            var revisionText = (string?)entry.Attribute("revision") ?? "";
+            if (!long.TryParse(revisionText, out var revision)) continue;
+            if (!DateTimeOffset.TryParse((string?)entry.Element("date"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var utc))
+                continue;
+
+            rows.Add(new SvnCommitRow(
+                revision, utc.LocalDateTime, (string?)entry.Element("author") ?? "",
+                versions.TryGetValue(revisionText, out var v) ? v : "",
+                ((string?)entry.Element("msg") ?? "").Trim()));
+        }
+        return rows;
+    }
+
+    /// <summary>Junta as consultas de varios diretorios: o mesmo commit (mesma revisao) vira uma linha so; do mais novo ao mais antigo.</summary>
+    public static List<SvnCommitRow> Merge(IEnumerable<IEnumerable<SvnCommitRow>> perDirectory, int limit) =>
+        perDirectory.SelectMany(r => r)
+            .GroupBy(r => r.Revision)
+            .Select(g => g.Count() == 1 ? g.First() : g.First() with
+            {
+                Versions = string.Join(", ", g.SelectMany(r => r.Versions.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+                    .Distinct().OrderBy(v => v, StringComparer.Ordinal))
+            })
+            .OrderByDescending(r => r.Revision)
+            .Take(limit)
+            .ToList();
+
+    /// <param name="text">Numero da revisao ("507109", "r507109") ou texto a procurar; vazio = os commits mais novos.</param>
+    /// <param name="days">Quantos dias para tras (so na busca por texto ou na lista dos mais novos).</param>
+    public static async Task<SvnQueryResult> RunAsync(SvnClient svn, AppSettings settings, string? text, int days,
+        int limit, CancellationToken ct)
+    {
+        var dirs = settings.Directories.Select(d => SvnLogParser.NormalizeDir(d, settings.SvnUrl)).Distinct().ToList();
+        if (dirs.Count == 0) throw new InvalidOperationException("Nenhum diretório configurado para consultar.");
+        if (string.IsNullOrWhiteSpace(settings.SvnUrl)) throw new InvalidOperationException("Informe a URL do SVN.");
+
+        long? revision = TryParseRevision(text, out var r) ? r : null;
+        var since = DateOnly.FromDateTime(DateTime.Now).AddDays(-Math.Max(1, days));
+        var perDir = new List<List<SvnCommitRow>>();
+        var problems = new List<string>();
+
+        foreach (var dir in dirs)
+        {
+            try
+            {
+                var xml = await svn.QueryLogAsync(settings.SvnUrl, dir, revision, revision is null ? text : null, since, limit, ct);
+                string repoPath;
+                try { repoPath = await svn.RepoPathAsync(settings.SvnUrl, dir, ct); }
+                catch (InvalidOperationException) { repoPath = dir; }
+                perDir.Add(ParseRows(xml, repoPath));
+            }
+            catch (InvalidOperationException ex) when (!ct.IsCancellationRequested)
+            {
+                problems.Add($"{dir}: {ex.Message}");
+            }
+        }
+
+        // revisao que nao existe em nenhum diretorio e erro em todos: sem linhas, os problemas explicam
+        return new SvnQueryResult(Merge(perDir, limit), problems);
+    }
+}

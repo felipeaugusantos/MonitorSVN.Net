@@ -92,7 +92,7 @@ public sealed class ResumoWindow : Window
         Refresh();
     }
 
-    private static DataGrid NewGrid(double height)
+    internal static DataGrid NewGrid(double height)
     {
         var grid = new DataGrid
         {
@@ -133,7 +133,7 @@ public sealed class ResumoWindow : Window
         return grid;
     }
 
-    private static void AddColumn(DataGrid grid, string header, string path, double width) =>
+    internal static void AddColumn(DataGrid grid, string header, string path, double width) =>
         grid.Columns.Add(new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(path), Width = width });
 
     private static TextBlock Label(string text)

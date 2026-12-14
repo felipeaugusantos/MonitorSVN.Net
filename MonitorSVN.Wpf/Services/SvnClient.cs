@@ -55,6 +55,34 @@ public sealed class SvnClient
         return output;
     }
 
+    /// <summary>
+    /// Consulta livre (tela Consulta SVN): uma revisao exata, ou os commits mais novos desde <paramref name="since"/>,
+    /// do mais novo para o mais antigo, ate <paramref name="limit"/>, opcionalmente filtrados por texto
+    /// (--search: mensagem, autor e caminhos). Traz a mensagem do commit (sem -q) e os caminhos (-v).
+    /// </summary>
+    public async Task<string> QueryLogAsync(string baseUrl, string dir, long? revision, string? search, DateOnly since,
+        int limit, CancellationToken ct)
+    {
+        var url = baseUrl.Trim().TrimEnd('/') + dir;
+        var args = new List<string> { "log" };
+        if (revision is { } r)
+        {
+            args.Add("-r"); args.Add(r.ToString());
+        }
+        else
+        {
+            args.Add("-r"); args.Add("HEAD:{" + since.ToString("yyyy-MM-dd") + "}");
+            args.Add("-l"); args.Add(limit.ToString());
+            if (!string.IsNullOrWhiteSpace(search)) args.Add("--search=" + search.Trim());
+        }
+        args.AddRange(new[] { "-v", "--xml", "--non-interactive", url });
+
+        var (code, output, error) = await ProcessRunner.RunAsync(_exe, args, _timeout, ct);
+        if (code != 0)
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"svn terminou com codigo {code}." : error.Trim());
+        return output;
+    }
+
     /// <summary>svn log -r {AAAA-MM-DD}:HEAD -v -q --xml --non-interactive URL</summary>
     public async Task<string> LogAsync(string baseUrl, string dir, DateOnly day, CancellationToken ct)
     {

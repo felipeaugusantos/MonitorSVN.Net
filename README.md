@@ -109,6 +109,23 @@ Uma linha **amarela** indica que o último fechamento gerou **menos ZIPs** do qu
 - **Buscar**: procura por revisão (por exemplo, `507109` ou `r507109`), autor ou versão, em **todos** os dias.
 - O botão com a seta em cada linha expande ou recolhe os outros commits da mesma versão.
 
+### Consulta SVN
+
+Menu **Consultas → Consulta SVN** (barra de menu no topo da janela). Procura commits **direto no SVN**, ao vivo, nos
+diretórios configurados, sem depender do histórico do app (que só guarda o que o monitor já viu).
+
+- **Revisão ou texto.** Um número (`507109` ou `r507109`) mostra exatamente aquela revisão. Qualquer outro texto
+  procura na **mensagem do commit, no autor e nos caminhos**. Vazio lista os commits mais novos.
+- **Período.** Até onde olhar para trás na busca por texto e na lista dos mais novos (7, 30, 90, 180 dias ou 1 ano).
+  Não vale para o número da revisão.
+- **Tabela.** Revisão, data, autor, versão (a mesma regra do monitoramento; vazia se o commit não tocou numa pasta
+  de versão) e a primeira linha da mensagem. Passe o mouse na mensagem para ler inteira.
+- **Copiar revisão** (ou duplo clique na linha) copia o número para a área de transferência.
+- Mostra no máximo os **200 commits mais novos**; se passar disso, o aviso embaixo pede para afinar a busca.
+- Se um diretório falhar (URL errada, sem acesso), aparece *Falhou em: …* e os demais continuam respondendo.
+- A busca por texto usa o `svn log --search`, que exige o cliente `svn` na versão 1.8 ou mais nova.
+- A consulta usa a URL e os diretórios que estão na tela, mesmo que ainda não tenham sido salvos.
+
 ### Menu do botão direito na linha
 
 | Item | O que faz |
@@ -407,6 +424,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
 **Estrutura**
 
 - `MonitorSVN.Wpf/Services`
+  - Consulta SVN: `SvnQuery` (consulta livre por revisão ou texto) e `ConsultaSvnWindow` (tela).
   - Monitoramento: `SvnClient`, `SvnLogParser`, `JenkinsClient`, `JobPreparer`, `MonitorService`, `MonitorRole`, `SettingsStore`.
   - Agenda: `ScanSchedule` (intervalo das varreduras) e `ScanWatchdog` (aviso de monitor parado).
   - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
