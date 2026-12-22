@@ -27,7 +27,7 @@ public sealed class ScriptsWindow : Window
     private readonly TextBox _root = new() { Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBox _sub = new() { Width = 120, Height = 32, VerticalContentAlignment = VerticalAlignment.Center,
         ToolTip = "Subpasta de cada versão onde ficam os .sql. Vazio = a própria pasta da versão." };
-    private readonly ListBox _folders = new() { Height = 92 };
+    private readonly ListBox _folders = new() { Height = 132 };
     private const string NoCompare = "(não comparar com o banco)";
     private readonly TextBox _host = new() { Width = 170, Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "IP ou nome do servidor MySQL." };
     private readonly TextBox _port = new() { Width = 70, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
@@ -113,6 +113,20 @@ public sealed class ScriptsWindow : Window
         rootRow.Children.Add(load);
 
         _folders.ItemTemplate = FolderTemplate();
+        _folders.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));
+        ScrollViewer.SetHorizontalScrollBarVisibility(_folders, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(_folders, ScrollBarVisibility.Auto);
+        // no fim da lista a roda do mouse passa para a configuracao (o ScrollViewer de dentro engolia o gesto)
+        _folders.PreviewMouseWheel += (_, e) =>
+        {
+            var inner = FindScrollViewer(_folders);
+            if (inner is null) return;
+            var atTop = e.Delta > 0 && inner.VerticalOffset <= 0;
+            var atBottom = e.Delta < 0 && inner.VerticalOffset >= inner.ScrollableHeight;
+            if (!atTop && !atBottom) return;
+            e.Handled = true;
+            _topScroll.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = _folders });
+        };
         var all = new Button { Content = "Marcar todas", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 6, 8, 0) };
         var none = new Button { Content = "Desmarcar todas", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 6, 0, 0) };
         all.Click += (_, _) => SetAll(true);
@@ -222,7 +236,7 @@ public sealed class ScriptsWindow : Window
 
         // a configuracao rola quando a janela e baixa e recolhe depois da varredura, para a tabela ficar com o espaco
         _topScroll = new ScrollViewer { Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
-        SizeChanged += (_, _) => _topScroll.MaxHeight = Math.Max(170, ActualHeight * 0.5);
+        SizeChanged += (_, _) => _topScroll.MaxHeight = Math.Max(170, ActualHeight * 0.65);
         _cfgToggle.Content = _cfgText;
         _cfgToggle.Click += (_, _) => SetConfigVisible(_topScroll.Visibility != Visibility.Visible);
         var config = new StackPanel();
@@ -270,7 +284,20 @@ public sealed class ScriptsWindow : Window
         factory.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
             new System.Windows.Data.Binding(nameof(FolderItem.Checked)) { Mode = System.Windows.Data.BindingMode.TwoWay });
         factory.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 2, 2, 2));
+        factory.SetValue(FrameworkElement.WidthProperty, 250.0);
+        factory.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(FolderItem.Name)));
         return new DataTemplate { VisualTree = factory };
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer sv) return sv;
+            if (FindScrollViewer(child) is { } found) return found;
+        }
+        return null;
     }
 
     private void SetStatus(string text) => _status.Text = text;
