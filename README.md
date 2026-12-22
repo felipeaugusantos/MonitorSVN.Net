@@ -8,6 +8,8 @@ VarreduraSistema (Python). Os dois sistemas continuam compatíveis entre si (vej
 
 - [Primeira configuração](#primeira-configuração)
 - [Uso diário](#uso-diário)
+  - [Consulta SVN](#consulta-svn)
+  - [Scripts a rodar](#scripts-a-rodar)
 - [Fechar uma versão](#fechar-uma-versão)
 - [Copiar uma versão](#copiar-uma-versão)
 - [Limpar uma versão](#limpar-uma-versão)
@@ -126,6 +128,27 @@ diretórios configurados, sem depender do histórico do app (que só guarda o qu
 - Se um diretório falhar (URL errada, sem acesso), aparece *Falhou em: …* e os demais continuam respondendo.
 - A busca por texto usa o `svn log --search`, que exige o cliente `svn` na versão 1.8 ou mais nova.
 - A consulta usa a URL e os diretórios que estão na tela, mesmo que ainda não tenham sido salvos.
+
+### Scripts a rodar
+
+Menu **Consultas → Scripts a rodar**. Varre os scripts `.sql` das pastas de versão e mostra o que há para rodar,
+sem repetir o que aparece em mais de uma versão.
+
+- **Pasta das versões.** Informe (ou use **Procurar…**) a pasta que tem **uma subpasta por versão**, por exemplo
+  `\\servidor\Modem\VERSOES\379_Versoes\379.48.02\379.48.2.30`. As subpastas aparecem com caixa de seleção;
+  marque as versões que entram. Pastas que não são versão (como `_Dlls`) ficam desmarcadas. **Marcar todas** e
+  **Desmarcar todas** ajudam em listas grandes. A escolha fica salva para a próxima vez.
+- **Subpasta dos scripts.** Vem como `SCRIPTS` (sem diferenciar maiúscula de minúscula). A varredura lê os `.sql` dessa
+  subpasta **e de todas as pastas abaixo dela**. Vazio = a própria pasta da versão. Versão sem essa subpasta aparece
+  no aviso embaixo da tela.
+- **Ordem.** Pelo número no fim do nome (`SCRIPT_2845.SQL` vem antes de `SCRIPT_2846.SQL`).
+- **Duplicado.** Um script com o **mesmo nome e o mesmo tamanho** de outro que já apareceu é marcado como
+  *Duplicado*; os demais, como *Rodar*. Mesmo nome com tamanho diferente **não** é duplicado.
+- **`ScriptNT.SQL`** é sempre ignorado.
+- **Exportar CSV** grava a tabela inteira. **Gerar .sql único** junta, na ordem, só os scripts *Rodar*, com um
+  comentário no início de cada um. O conteúdo de cada script é mantido byte a byte (só o BOM é retirado).
+- **Ainda não compara com o banco modelo.** *Rodar* significa "não é repetição de outra versão marcada"; o app não sabe
+  o que o banco já executou.
 
 ### Menu do botão direito na linha
 
@@ -359,6 +382,7 @@ reabrir o app, e cada operador tem a sua lista.
   - **E-mail.** O envio usa STARTTLS (normalmente a porta 587). SSL implícito, como na porta 465, não é suportado.
 - **Modelos**: lista as libs de cada job-modelo do Jenkins e permite **incluir** ou **remover** uma lib nos modelos.
 - **Resumo**: totais, taxa de erro e tempos médios do histórico (guardado por 90 dias).
+- **Consultas** (menu no topo): [Consulta SVN](#consulta-svn) e [Scripts a rodar](#scripts-a-rodar).
 - **Sobre**: versão do programa (muda a cada publicação).
 
 ---
@@ -393,7 +417,7 @@ Tudo fica em `%APPDATA%\MonitorSVN` (ou na pasta indicada pela variável de ambi
 
 | Arquivo | Para quê |
 |---|---|
-| `settings.json` | Configurações e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
+| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
 | `entries.json` | Histórico da tabela (90 dias), com o item da fila e o número do build no Jenkins de cada linha. |
 | `logs\monitorsvn-AAAAMMDD.log` | Log do dia. Registra também cada fechamento e cópia (com usuário, origem, destino e SHA-256). Apagado após 30 dias. |
 | `logs\fechamentos_bat\<versão>_<data>.log` | Saída do BAT de cada fechamento. Apagado após 90 dias, ao abrir o app. |
@@ -418,8 +442,15 @@ As funções de fechamento e cópia foram portadas do VarreduraSistema e usam os
 (`.varredura.lock`, `project_pattern.json`, `zip_memory.json`). Os dois sistemas podem rodar ao mesmo tempo: a trava de
 projeto vale para ambos, e o padrão e a memória de ZIPs podem ser compartilhados apontando para a mesma pasta.
 
-O que ainda é exclusivo do VarreduraSistema: o teste de abertura do Autcom, o monitor de scripts do banco modelo e a
-auditoria de estrutura SQL.
+**Aviso de versão pronta.** Quando uma versão termina (gerada ou com erro), o Monitor SVN acrescenta uma linha JSON ao
+arquivo `_monitorsvn_eventos.jsonl`, na **pasta raiz de geração** (nunca dentro da pasta de uma versão, para a
+Varredura não o tratar como projeto). O campo `origem` diz de onde veio o resultado: `arquivo` (`concluido.txt` ou
+`erro.txt`) ou `jenkins` (o app leu o resultado do build). Eventos com mais de 90 dias saem do arquivo ao abrir o app, e
+os que não puderam ser gravados (pasta fora do ar) são regravados depois. Falha ao gravar nunca atrapalha o monitoramento.
+
+O que ainda é exclusivo do VarreduraSistema: o teste de abertura do Autcom, o monitor do banco modelo e a auditoria de
+estrutura SQL. O Monitor SVN só **lista** os scripts das pastas de versão ([Scripts a rodar](#scripts-a-rodar)); não se
+conecta ao banco.
 
 ---
 
@@ -458,6 +489,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
   - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
   - Fechamento: `ClosingRunner` (executa o BAT), `ClosingService` (fila, trava, aprendizado do padrão e memória de ZIPs), `AutoChain`.
   - Cópia: `CopyRules` (regras e validações), `DestinationFinder`, `CopyService` (cópia transacional).
+  - Scripts: `ScriptScanner` (varre os `.sql`, marca duplicados, gera CSV e o `.sql` único) e `ScriptsWindow` (tela).
   - Limpeza: `FolderCleaner` (esvazia a pasta da versão, preservando a `comandosCMD`).
   - Compartilhados: `ProjectLock`, `ProjectPattern` e `ProjectAnalyzer` (padrão de arquivos), `ZipMemory`, `ZipNameValidator`, `VersionReader`.
 - `MonitorSVN.Wpf/MainWindow.xaml` e `CopyWindow.cs`: telas.
