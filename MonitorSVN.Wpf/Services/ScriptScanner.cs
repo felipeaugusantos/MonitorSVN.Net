@@ -1,0 +1,111 @@
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace MonitorSVN.Services;
+
+/// <summary>Um script .sql encontrado numa pasta de versao.</summary>
+public sealed record ScriptRow(string Version, string Name, long Size, string Path, int? Number, bool Duplicate)
+{
+    public string Status => Duplicate ? "Duplicado" : "Rodar";
+    public string SizeText => Size.ToString("N0");
+}
+
+/// <summary>
+/// Varre as pastas de versao (uma por versao) atras dos scripts .sql, dentro da subpasta de scripts (SCRIPTS) e das
+/// pastas abaixo dela. Um script e duplicado quando outro de mesmo nome e mesmo tamanho ja apareceu antes.
+/// </summary>
+public static class ScriptScanner
+{
+    public const string DefaultSubfolder = "SCRIPTS";
+    private static readonly Regex NumberRx = new(@"(\d+)\.sql$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Nomes das pastas que ficam logo abaixo da raiz.</summary>
+    public static List<string> ListFolders(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return new();
+        try
+        {
+            return Directory.EnumerateDirectories(root).Select(System.IO.Path.GetFileName).OfType<string>()
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(); }
+    }
+
+    public static int? NumberOf(string fileName)
+    {
+        var m = NumberRx.Match(fileName);
+        return m.Success && int.TryParse(m.Groups[1].Value, out var n) ? n : null;
+    }
+
+    /// <summary>Le os scripts das pastas marcadas. Problemas de leitura vao para <paramref name="problems"/>.</summary>
+    public static List<ScriptRow> Scan(string root, IEnumerable<string> folders, string subfolder, List<string> problems, CancellationToken ct = default)
+    {
+        var found = new List<(string Version, string Path, long Size)>();
+        foreach (var folder in folders)
+        {
+            ct.ThrowIfCancellationRequested();
+            var versionPath = System.IO.Path.Combine(root, folder);
+            string? scripts = null;
+            try
+            {
+                scripts = string.IsNullOrWhiteSpace(subfolder) ? versionPath
+                    : Directory.EnumerateDirectories(versionPath)
+                        .FirstOrDefault(d => string.Equals(System.IO.Path.GetFileName(d), subfolder, StringComparison.OrdinalIgnoreCase));
+                if (scripts is null) { problems.Add($"{folder}: não tem a pasta {subfolder}."); continue; }
+                foreach (var f in Directory.EnumerateFiles(scripts, "*.sql", SearchOption.AllDirectories))
+                    found.Add((folder, f, new FileInfo(f).Length));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                problems.Add($"{folder}: {ex.Message}");
+            }
+        }
+
+        // ordem de execucao: pelo numero (sem numero primeiro), depois nome e versao
+        var ordered = found
+            .OrderBy(x => NumberOf(System.IO.Path.GetFileName(x.Path)) ?? -1)
+            .ThenBy(x => System.IO.Path.GetFileName(x.Path), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Version, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rows = new List<ScriptRow>();
+        foreach (var x in ordered)
+        {
+            var name = System.IO.Path.GetFileName(x.Path);
+            rows.Add(new ScriptRow(x.Version, name, x.Size, x.Path, NumberOf(name), !seen.Add($"{name}|{x.Size}")));
+        }
+        return rows;
+    }
+
+    public static string ToCsv(IEnumerable<ScriptRow> rows)
+    {
+        static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+        var sb = new StringBuilder("Situação;Versão;Script;Tamanho (bytes);Caminho").Append("\r\n");
+        foreach (var r in rows) sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{r.Size};{Q(r.Path)}\r\n");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Junta os scripts a rodar (sem os duplicados) num so arquivo, na ordem, com um cabecalho por script. Os bytes de
+    /// cada script sao mantidos como estao (so tira o BOM), para nao estragar acentos de arquivos ANSI.
+    /// </summary>
+    public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems)
+    {
+        using var ms = new MemoryStream();
+        void Put(byte[] b) => ms.Write(b, 0, b.Length);
+        var eol = Encoding.ASCII.GetBytes("\r\n");
+        foreach (var r in rows.Where(r => !r.Duplicate))
+        {
+            byte[] data;
+            try { data = File.ReadAllBytes(r.Path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); continue; }
+            var start = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : 0;
+            Put(Encoding.UTF8.GetBytes($"-- ===== {r.Name} (versao {r.Version}) =====\r\n"));
+            ms.Write(data, start, data.Length - start);
+            Put(eol); Put(eol);
+        }
+        return ms.ToArray();
+    }
+}

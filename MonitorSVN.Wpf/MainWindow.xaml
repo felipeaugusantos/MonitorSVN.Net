@@ -189,6 +189,8 @@
                     <MenuItem Header="_Consultas" Style="{StaticResource MenuBarItem}">
                         <MenuItem Header="Consulta _SVN" Click="MnuConsultaSvn_Click"
                                   ToolTip="Procura commits no SVN por número de revisão ou por texto"/>
+                        <MenuItem Header="Scripts a _rodar" Click="MnuScripts_Click"
+                                  ToolTip="Varre os scripts .sql das pastas de versão e mostra o que falta rodar"/>
                     </MenuItem>
                 </Menu>
                 <TextBlock Text="Monitor SVN" FontSize="22" FontWeight="SemiBold"/>

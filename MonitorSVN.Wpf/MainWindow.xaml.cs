@@ -311,6 +311,15 @@ public partial class MainWindow : Window
         new ConsultaSvnWindow(this, _settings).ShowDialog();
     }
 
+    private void MnuScripts_Click(object sender, RoutedEventArgs e)
+    {
+        new ScriptsWindow(this, _settings, () =>
+        {
+            try { _store.Save(_settings); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("Não salvou a pasta de scripts.", ex); }
+        }).ShowDialog();
+    }
+
     private void BtnEmail_Click(object sender, RoutedEventArgs e)
     {
         if (new EmailWindow(this, _settings).ShowDialog() == true) SaveAll();

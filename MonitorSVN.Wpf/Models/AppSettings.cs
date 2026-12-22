@@ -47,6 +47,13 @@ public sealed class AppSettings
     /// <summary>Minutos de build "Em andamento" a partir dos quais o app avisa que esta demorando.</summary>
     public int SlowAfterMinutes { get; set; } = 60;
 
+    /// <summary>Pasta que tem uma subpasta por versao, com os scripts .sql (tela Consultas > Scripts a rodar).</summary>
+    public string ScriptsRoot { get; set; } = "";
+    /// <summary>Pastas de versao (abaixo de ScriptsRoot) que entram na varredura.</summary>
+    public List<string> ScriptsFolders { get; set; } = new();
+    /// <summary>Subpasta de cada versao onde ficam os scripts. Vazio = a propria pasta da versao.</summary>
+    public string ScriptsSubfolder { get; set; } = "SCRIPTS";
+
     /// <summary>De quantos em quantos minutos o SVN e consultado (alinhado ao relogio: 60 = hora cheia).</summary>
     public int ScanIntervalMinutes { get; set; } = 60;
 
