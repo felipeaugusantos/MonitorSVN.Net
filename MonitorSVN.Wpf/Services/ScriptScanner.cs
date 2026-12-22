@@ -18,6 +18,8 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
 public static class ScriptScanner
 {
     public const string DefaultSubfolder = "SCRIPTS";
+    /// <summary>Script antigo, sem numero, que nunca entra na lista.</summary>
+    public const string IgnoredScript = "ScriptNT.sql";
     private static readonly Regex NumberRx = new(@"(\d+)\.sql$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Nomes das pastas que ficam logo abaixo da raiz.</summary>
@@ -53,7 +55,8 @@ public static class ScriptScanner
                     : Directory.EnumerateDirectories(versionPath)
                         .FirstOrDefault(d => string.Equals(System.IO.Path.GetFileName(d), subfolder, StringComparison.OrdinalIgnoreCase));
                 if (scripts is null) { problems.Add($"{folder}: não tem a pasta {subfolder}."); continue; }
-                foreach (var f in Directory.EnumerateFiles(scripts, "*.sql", SearchOption.AllDirectories))
+                foreach (var f in Directory.EnumerateFiles(scripts, "*.sql", SearchOption.AllDirectories)
+                             .Where(f => !string.Equals(System.IO.Path.GetFileName(f), IgnoredScript, StringComparison.OrdinalIgnoreCase)))
                     found.Add((folder, f, new FileInfo(f).Length));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

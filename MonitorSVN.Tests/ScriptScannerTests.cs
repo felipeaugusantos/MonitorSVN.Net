@@ -57,6 +57,17 @@ public class ScriptScannerTests
     }
 
     [Fact]
+    public void ScriptNT_is_always_ignored()
+    {
+        using var t = new TempFolder();
+        Put(t.Path, @"v1\SCRIPTS\ScriptNT.SQL", "velho");
+        Put(t.Path, @"v1\SCRIPTS\sub\scriptnt.sql", "velho");
+        Put(t.Path, @"v1\SCRIPTS\SCRIPT_1.sql", "1");
+        var rows = ScriptScanner.Scan(t.Path, new[] { "v1" }, "SCRIPTS", new List<string>());
+        Assert.Equal(new[] { "SCRIPT_1.sql" }, rows.Select(r => r.Name));
+    }
+
+    [Fact]
     public void Folder_without_scripts_subfolder_is_reported()
     {
         using var t = new TempFolder();
