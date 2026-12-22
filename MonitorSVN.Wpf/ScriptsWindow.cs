@@ -73,7 +73,6 @@ public sealed class ScriptsWindow : Window
         _runStore = runStore;
         _settings = settings;
         _save = save;
-        Owner = owner;
         Title = "Scripts a rodar";
         // nao passa da tela: em notebook de 768 px a janela antiga ficava cortada
         var work = SystemParameters.WorkArea;
@@ -81,8 +80,9 @@ public sealed class ScriptsWindow : Window
         Height = Math.Min(900, work.Height - 40);
         MinWidth = Math.Min(820, Width);
         MinHeight = Math.Min(620, Height);
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
+        // janela independente (sem Owner): a principal continua utilizavel; por isso aparece na barra de tarefas
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
         FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
         FontSize = 13;
         SetResourceReference(BackgroundProperty, "SurfaceBrush");

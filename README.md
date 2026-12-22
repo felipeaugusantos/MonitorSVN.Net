@@ -117,6 +117,9 @@ Uma linha **amarela** indica que o último fechamento gerou **menos ZIPs** do qu
 Menu **Consultas → Consulta SVN** (barra de menu no topo da janela). Procura commits **direto no SVN**, ao vivo, nos
 diretórios configurados, sem depender do histórico do app (que só guarda o que o monitor já viu).
 
+A tela abre **sem bloquear a janela principal** (tem botão próprio na barra de tarefas) e só abre uma por vez: clicar
+de novo no menu traz a já aberta para a frente. Ao fechar a principal com ela aberta, o app pergunta se fecha tudo.
+
 - **Revisão ou texto.** Um número (`507109` ou `r507109`) mostra exatamente aquela revisão. Qualquer outro texto
   procura na **mensagem do commit, no autor e nos caminhos**. Vazio lista os commits mais novos.
 - **Período.** Até onde olhar para trás na busca por texto e na lista dos mais novos (7, 30, 90, 180 dias ou 1 ano).
@@ -134,6 +137,10 @@ diretórios configurados, sem depender do histórico do app (que só guarda o qu
 Menu **Consultas → Scripts a rodar**. Varre os scripts `.sql` das pastas de versão e mostra o que há para rodar,
 sem repetir o que aparece em mais de uma versão. Se você informar o MySQL do banco modelo, confere também o que **já
 existe lá** e deixa só o que falta.
+
+Como a Consulta SVN, abre **sem bloquear a janela principal**, uma por vez; fechar a principal com ela aberta pergunta
+se fecha tudo e cancela a varredura em andamento. A leitura da estrutura do banco usa consultas simples ao
+`information_schema` (tempo de até 10 minutos cada); se uma falhar, o aviso diz qual.
 
 - **Pasta das versões.** Informe (ou use **Procurar…**) a pasta que tem **uma subpasta por versão**, por exemplo
   `\\servidor\Modem\VERSOES\379_Versoes\379.48.02\379.48.2.30`. As subpastas aparecem com caixa de seleção;

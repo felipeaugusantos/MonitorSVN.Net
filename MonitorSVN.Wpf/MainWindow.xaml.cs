@@ -305,16 +305,32 @@ public partial class MainWindow : Window
     private void MnuConsultaSvn_Click(object sender, RoutedEventArgs e)
     {
         CollectSettings();   // usa o que esta na tela agora (URL do SVN e diretorios), mesmo sem ter sido salvo
-        new ConsultaSvnWindow(this, _settings).ShowDialog();
+        OpenSingle(ref _consultaWin, () => new ConsultaSvnWindow(this, _settings));
     }
 
     private void MnuScripts_Click(object sender, RoutedEventArgs e)
     {
-        new ScriptsWindow(this, _settings, () =>
+        OpenSingle(ref _scriptsWin, () => new ScriptsWindow(this, _settings, () =>
         {
             try { _store.Save(_settings); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("Não salvou a pasta de scripts.", ex); }
-        }, new ScriptsRunStore(_store.Folder)).ShowDialog();
+        }, new ScriptsRunStore(_store.Folder)));
+    }
+
+    private Window? _scriptsWin, _consultaWin;
+
+    /// <summary>Abre a janela sem bloquear a principal; se ja estiver aberta, so a traz para a frente.</summary>
+    private static void OpenSingle(ref Window? slot, Func<Window> create)
+    {
+        if (slot is { IsLoaded: true })
+        {
+            if (slot.WindowState == WindowState.Minimized) slot.WindowState = WindowState.Normal;
+            slot.Activate();
+            return;
+        }
+        var w = create();
+        slot = w;
+        w.Show();
     }
 
     private void BtnEmail_Click(object sender, RoutedEventArgs e)
@@ -1265,6 +1281,18 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        var open = new[] { _scriptsWin, _consultaWin }.Where(w => w is { IsLoaded: true }).Select(w => w!).ToList();
+        if (open.Count > 0)
+        {
+            var names = string.Join(" e ", open.Select(w => $"\"{w.Title}\""));
+            if (!MessageDialog.Confirm(this, "Atenção",
+                    $"A(s) tela(s) {names} está(ão) aberta(s). Fechar tudo e sair? Uma varredura em andamento será cancelada."))
+            {
+                e.Cancel = true;
+                return;
+            }
+            foreach (var w in open) w.Close();
+        }
         if (_closing.ActiveCount > 0)
         {
             if (!MessageDialog.Confirm(this, "Atenção",

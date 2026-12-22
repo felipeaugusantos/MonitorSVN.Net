@@ -16,7 +16,7 @@ public static class MySqlSchema
             UserID = user.Trim(),
             Password = password,
             ConnectionTimeout = 10,
-            DefaultCommandTimeout = 120,
+            DefaultCommandTimeout = 600,
             Pooling = false,
             SslMode = MySqlSslMode.Preferred
         }.ConnectionString;
@@ -40,40 +40,65 @@ public static class MySqlSchema
     {
         await using var conn = new MySqlConnection(ConnectionString(host, port, user, password));
         await conn.OpenAsync(ct);
-        await using var cmd = new MySqlCommand(
-            "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @db", conn);
-        cmd.Parameters.AddWithValue("@db", database);
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
         var schema = new DbSchema();
-        while (await reader.ReadAsync(ct))
-            schema.Add(reader.GetString(0), reader.GetString(1), reader.GetString(2));
-        await reader.CloseAsync();
-
-        async Task Query(string sql, Action<MySqlDataReader> each)
+        try
         {
-            await using var q = new MySqlCommand(sql, conn);
-            q.Parameters.AddWithValue("@db", database);
-            await using var r = await q.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) each(r);
+            await using var cmd = new MySqlCommand(
+                "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @db", conn);
+            cmd.Parameters.AddWithValue("@db", database);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                schema.Add(reader.GetString(0), reader.GetString(1), reader.GetString(2));
+        }
+        catch (MySqlException ex)
+        {
+            throw new InvalidOperationException($"colunas: {ex.Message}", ex);
+        }
+
+        async Task Query(string step, string sql, Action<MySqlDataReader> each)
+        {
+            try
+            {
+                await using var q = new MySqlCommand(sql, conn);
+                q.Parameters.AddWithValue("@db", database);
+                await using var r = await q.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct)) each(r);
+            }
+            catch (MySqlException ex)
+            {
+                // diz qual consulta falhou: em servidor grande uma delas pode demorar mais que as outras
+                throw new InvalidOperationException($"{step}: {ex.Message}", ex);
+            }
         }
         static string? Str(MySqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 
-        await Query("SELECT DISTINCT TABLE_NAME, INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = @db",
-            r => schema.AddIndex(r.GetString(0), r.GetString(1)));
-        await Query("SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = @db",
+        // indices e colunas da PRIMARY na mesma consulta (antes eram duas leituras da STATISTICS)
+        await Query("índices", "SELECT TABLE_NAME, INDEX_NAME, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = @db ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX",
+            r =>
+            {
+                schema.AddIndex(r.GetString(0), r.GetString(1));
+                if (r.GetString(1) == "PRIMARY") schema.AddPrimaryKeyColumn(r.GetString(0), r.GetString(2));
+            });
+        await Query("constraints", "SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = @db",
             r => schema.AddConstraint(r.GetString(0), r.GetString(1), r.GetString(2)));
-        await Query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = @db AND INDEX_NAME = 'PRIMARY' ORDER BY TABLE_NAME, SEQ_IN_INDEX",
-            r => schema.AddPrimaryKeyColumn(r.GetString(0), r.GetString(1)));
-        await Query("SELECT k.TABLE_NAME, k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.UPDATE_RULE, r.DELETE_RULE " +
-                    "FROM information_schema.KEY_COLUMN_USAGE k " +
-                    "JOIN information_schema.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME " +
-                    "WHERE k.TABLE_SCHEMA = @db AND k.REFERENCED_TABLE_NAME IS NOT NULL ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION",
-            r => schema.AddForeignKeyColumn(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6)));
-        await Query("SELECT ROUTINE_NAME, ROUTINE_TYPE, ROUTINE_DEFINITION FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = @db",
+
+        // regras ON UPDATE/ON DELETE lidas a parte e juntadas aqui: o JOIN entre as duas views do
+        // information_schema e o que estourava o tempo em bancos com muitas tabelas
+        var rules = new Dictionary<(string Table, string Name), (string Update, string Delete)>();
+        await Query("regras das chaves estrangeiras", "SELECT TABLE_NAME, CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = @db",
+            r => rules[(r.GetString(0), r.GetString(1))] = (r.GetString(2), r.GetString(3)));
+        await Query("chaves estrangeiras", "SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE " +
+                    "WHERE TABLE_SCHEMA = @db AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION",
+            r =>
+            {
+                var (upd, del) = rules.TryGetValue((r.GetString(0), r.GetString(1)), out var rule) ? rule : ("NO ACTION", "NO ACTION");
+                schema.AddForeignKeyColumn(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), upd, del);
+            });
+        await Query("procedures e funções", "SELECT ROUTINE_NAME, ROUTINE_TYPE, ROUTINE_DEFINITION FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = @db",
             r => schema.AddObject(r.GetString(1), r.GetString(0), Str(r, 2)));
-        await Query("SELECT TRIGGER_NAME, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = @db",
+        await Query("triggers", "SELECT TRIGGER_NAME, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = @db",
             r => schema.AddObject("TRIGGER", r.GetString(0), Str(r, 1)));
-        await Query("SELECT TABLE_NAME FROM information_schema.VIEWS WHERE TABLE_SCHEMA = @db",
+        await Query("views", "SELECT TABLE_NAME FROM information_schema.VIEWS WHERE TABLE_SCHEMA = @db",
             r => schema.AddObject("VIEW", r.GetString(0), null));
         return schema;
     }

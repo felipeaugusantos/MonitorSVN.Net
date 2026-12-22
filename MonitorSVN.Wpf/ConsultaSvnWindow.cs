@@ -28,14 +28,14 @@ public sealed class ConsultaSvnWindow : Window
     public ConsultaSvnWindow(Window owner, AppSettings settings)
     {
         _settings = settings;
-        Owner = owner;
         Title = "Consulta SVN";
         Width = 1100;
         Height = 640;
         MinWidth = 800;
         MinHeight = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
+        // janela independente (sem Owner): a principal continua utilizavel; por isso aparece na barra de tarefas
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
         FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
         FontSize = 13;
         SetResourceReference(BackgroundProperty, "SurfaceBrush");
