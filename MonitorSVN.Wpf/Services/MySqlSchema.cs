@@ -47,6 +47,25 @@ public static class MySqlSchema
         var schema = new DbSchema();
         while (await reader.ReadAsync(ct))
             schema.Add(reader.GetString(0), reader.GetString(1), reader.GetString(2));
+        await reader.CloseAsync();
+
+        async Task Query(string sql, Action<MySqlDataReader> each)
+        {
+            await using var q = new MySqlCommand(sql, conn);
+            q.Parameters.AddWithValue("@db", database);
+            await using var r = await q.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) each(r);
+        }
+        static string? Str(MySqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+
+        await Query("SELECT DISTINCT TABLE_NAME, INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = @db",
+            r => schema.AddIndex(r.GetString(0), r.GetString(1)));
+        await Query("SELECT ROUTINE_NAME, ROUTINE_TYPE, ROUTINE_DEFINITION FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = @db",
+            r => schema.AddObject(r.GetString(1), r.GetString(0), Str(r, 2)));
+        await Query("SELECT TRIGGER_NAME, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = @db",
+            r => schema.AddObject("TRIGGER", r.GetString(0), Str(r, 1)));
+        await Query("SELECT TABLE_NAME FROM information_schema.VIEWS WHERE TABLE_SCHEMA = @db",
+            r => schema.AddObject("VIEW", r.GetString(0), null));
         return schema;
     }
 }

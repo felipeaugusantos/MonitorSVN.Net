@@ -3,13 +3,29 @@ using System.Text.RegularExpressions;
 
 namespace MonitorSVN.Services;
 
+/// <summary>Tipo de comando que da para conferir na estrutura do banco. Os demais sao <see cref="Other"/>.</summary>
+public enum SqlKind
+{
+    Other, AddColumn, ModifyColumn, ChangeColumn, DropColumn,
+    CreateTable, DropTable, CreateIndex, DropIndex, CreateRoutine, DropRoutine
+}
+
 /// <summary>
-/// Um comando de um script. <see cref="Table"/>, <see cref="Column"/> e <see cref="Type"/> so vem preenchidos para
-/// <c>ALTER TABLE t ADD [COLUMN] c tipo</c>, o unico comando que da para conferir na estrutura do banco.
+/// Um comando de um script. <see cref="Table"/> e <see cref="Column"/> (nova coluna, no CHANGE) e <see cref="Type"/> valem
+/// para os comandos de coluna; <see cref="Name"/> e o indice, a rotina ou a coluna antiga (CHANGE);
+/// <see cref="ObjectType"/> e PROCEDURE, FUNCTION, TRIGGER ou VIEW.
 /// </summary>
 public sealed record SqlCommand(string Text, string? Table = null, string? Column = null, string? Type = null)
 {
-    public bool IsAddColumn => Table is not null;
+    public SqlKind Kind { get; init; } = SqlKind.Other;
+    public string? Name { get; init; }
+    public string? ObjectType { get; init; }
+    /// <summary>Delimitador do comando quando o script usa DELIMITER (procedures, triggers); null = ponto e virgula.</summary>
+    public string? Delimiter { get; init; }
+
+    public bool IsAddColumn => Kind == SqlKind.AddColumn;
+    public bool IsCheckable => Kind != SqlKind.Other;
+
     /// <summary>Primeira linha do comando sem os comentarios, para mostrar na tela.</summary>
     public string Preview
     {
@@ -24,38 +40,60 @@ public sealed record SqlCommand(string Text, string? Table = null, string? Colum
 
 public static class SqlScriptParser
 {
-    private static readonly Regex Delimiter = new(@"^\s*DELIMITER\b", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
-    private static readonly Regex MultiAlter = new(@",\s*(ADD|MODIFY|CHANGE|DROP|ALTER|RENAME)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex AddColumn = new(
-        @"^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:`?\w+`?\.)?`?(?<t>\w+)`?\s+ADD\s+(?<col>COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?`?(?<c>\w+)`?\s+(?<type>\w+(?:\s*\([^)]*\))?(?:\s+UNSIGNED)?)",
-        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
-    private static readonly HashSet<string> NotColumns = new(StringComparer.OrdinalIgnoreCase)
-        { "INDEX", "KEY", "CONSTRAINT", "PRIMARY", "UNIQUE", "FOREIGN", "FULLTEXT", "SPATIAL", "CHECK", "PARTITION", "PERIOD" };
+    private const string Db = @"(?:`?\w+`?\.)?";
+    private const string TypeRx = @"(?<type>\w+(?:\s*\([^)]*\))?(?:\s+UNSIGNED)?)";
+    private const RegexOptions Opt = RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled;
 
-    /// <summary>Divide o script em comandos (por ponto e virgula fora de texto e de comentario). Comentarios ficam no comando que os segue.</summary>
+    private static readonly Regex DelimiterLine = new(@"\GDELIMITER[ \t]+(\S+)[ \t]*(?:\r?\n|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Lead = new(@"^(?<lead>(?:\s|--[^\n]*\n|#[^\n]*\n|/\*.*?\*/)*)ALTER\b", Opt);
+
+    private static readonly Regex Alter = new($@"^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?{Db}`?(?<t>\w+)`?\s+(?<rest>.*?)\s*;?\s*$", Opt);
+    private static readonly Regex CreateTable = new($@"^\s*CREATE\s+(?:TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{Db}`?(?<t>\w+)`?", Opt);
+    private static readonly Regex DropTable = new($@"^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?{Db}`?(?<t>\w+)`?\s*;?\s*$", Opt);
+    private static readonly Regex CreateIndex = new($@"^\s*CREATE\s+(?:UNIQUE\s+|FULLTEXT\s+|SPATIAL\s+)?INDEX\s+`?(?<n>\w+)`?\s+(?:USING\s+\w+\s+)?ON\s+{Db}`?(?<t>\w+)`?", Opt);
+    private static readonly Regex DropIndex = new($@"^\s*DROP\s+INDEX\s+`?(?<n>\w+)`?\s+ON\s+{Db}`?(?<t>\w+)`?\s*;?\s*$", Opt);
+    private static readonly Regex CreateRoutine = new(
+        $@"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=\s*\S+\s+)?(?:(?:ALGORITHM\s*=\s*\w+|SQL\s+SECURITY\s+\w+)\s+)*(?<k>PROCEDURE|FUNCTION|TRIGGER|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?{Db}`?(?<n>\w+)`?", Opt);
+    private static readonly Regex DropRoutine = new($@"^\s*DROP\s+(?<k>PROCEDURE|FUNCTION|TRIGGER|VIEW)\s+(?:IF\s+EXISTS\s+)?{Db}`?(?<n>\w+)`?\s*;?\s*$", Opt);
+
+    // clausulas de um ALTER TABLE
+    private static readonly Regex AddIndexClause = new(@"^ADD\s+(?:(?:UNIQUE|FULLTEXT|SPATIAL)\s+(?:(?:INDEX|KEY)\s+)?|(?:INDEX|KEY)\s+)`?(?<n>\w+)`?\s*\(", Opt);
+    private static readonly Regex AddClause = new($@"^ADD\s+(?<col>COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?`?(?<c>\w+)`?\s+{TypeRx}", Opt);
+    private static readonly Regex ModifyClause = new($@"^MODIFY\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<c>\w+)`?\s+{TypeRx}", Opt);
+    private static readonly Regex ChangeClause = new($@"^CHANGE\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<o>\w+)`?\s+`?(?<c>\w+)`?\s+{TypeRx}", Opt);
+    private static readonly Regex DropColumnClause = new(@"^DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<c>\w+)`?$", Opt);
+    private static readonly Regex DropIndexClause = new(@"^DROP\s+(?:INDEX|KEY)\s+`?(?<n>\w+)`?$", Opt);
+
+    private static readonly HashSet<string> NotColumns = new(StringComparer.OrdinalIgnoreCase)
+        { "INDEX", "KEY", "CONSTRAINT", "PRIMARY", "UNIQUE", "FOREIGN", "FULLTEXT", "SPATIAL", "CHECK", "PARTITION", "PERIOD", "COLUMN" };
+
+    /// <summary>
+    /// Divide o script em comandos (pelo delimitador, fora de texto e de comentario; respeita DELIMITER). Comentarios ficam
+    /// no comando que os segue. Um ALTER TABLE com varias clausulas vira um comando por clausula.
+    /// </summary>
     public static List<SqlCommand> Parse(string script)
     {
         var result = new List<SqlCommand>();
-        // procedures/triggers mudam o delimitador: nao da para separar com seguranca, vira um comando so
-        if (Delimiter.IsMatch(script))
-        {
-            if (StripComments(script).Trim().Length > 0) result.Add(new SqlCommand(script.Trim()));
-            return result;
-        }
-
         var sb = new StringBuilder();
+        var delim = ";";
+
         void Flush()
         {
             var text = sb.ToString().Trim();
             sb.Clear();
             if (StripComments(text).Trim().Trim(';').Trim().Length == 0) return;   // so comentario
-            result.Add(Classify(text));
+            result.AddRange(Classify(text, delim == ";" ? null : delim));
         }
 
         for (var i = 0; i < script.Length; i++)
         {
             var c = script[i];
             var next = i + 1 < script.Length ? script[i + 1] : '\0';
+            if ((c == 'D' || c == 'd') && (i == 0 || script[i - 1] == '\n') && StripComments(sb.ToString()).Trim().Length == 0)
+            {
+                var d = DelimiterLine.Match(script, i);
+                if (d.Success) { delim = d.Groups[1].Value; i += d.Length - 1; continue; }
+            }
             if (c == '-' && next == '-' || c == '#')
             {
                 while (i < script.Length && script[i] != '\n') sb.Append(script[i++]);
@@ -82,9 +120,10 @@ public static class SqlScriptParser
                     }
                 }
             }
-            else if (c == ';')
+            else if (string.CompareOrdinal(script, i, delim, 0, delim.Length) == 0)
             {
-                sb.Append(c);
+                if (delim == ";") sb.Append(';');
+                i += delim.Length - 1;
                 Flush();
             }
             else sb.Append(c);
@@ -122,14 +161,97 @@ public static class SqlScriptParser
         return sb.ToString();
     }
 
-    private static SqlCommand Classify(string text)
+    private static string Clean(string s) => Regex.Replace(s.Trim(), @"\s+", " ");
+
+    private static List<SqlCommand> Classify(string text, string? delimiter)
     {
         var clean = StripComments(text);
-        if (MultiAlter.IsMatch(clean)) return new SqlCommand(text);
-        var m = AddColumn.Match(clean);
-        if (!m.Success) return new SqlCommand(text);
-        var col = m.Groups["c"].Value;
-        if (!m.Groups["col"].Success && NotColumns.Contains(col)) return new SqlCommand(text);
-        return new SqlCommand(text, m.Groups["t"].Value, col, Regex.Replace(m.Groups["type"].Value.Trim(), @"\s+", " "));
+        SqlCommand One(SqlCommand c) => c with { Delimiter = delimiter };
+        List<SqlCommand> Single(SqlCommand c) => new() { One(c) };
+
+        Match m;
+        if ((m = CreateRoutine.Match(clean)).Success)
+            return Single(new SqlCommand(text) { Kind = SqlKind.CreateRoutine, ObjectType = m.Groups["k"].Value.ToUpperInvariant(), Name = m.Groups["n"].Value });
+        if ((m = DropRoutine.Match(clean)).Success)
+            return Single(new SqlCommand(text) { Kind = SqlKind.DropRoutine, ObjectType = m.Groups["k"].Value.ToUpperInvariant(), Name = m.Groups["n"].Value });
+        if ((m = CreateTable.Match(clean)).Success)
+            return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.CreateTable });
+        if ((m = DropTable.Match(clean)).Success)
+            return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.DropTable });
+        if ((m = CreateIndex.Match(clean)).Success)
+            return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.CreateIndex, Name = m.Groups["n"].Value });
+        if ((m = DropIndex.Match(clean)).Success)
+            return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.DropIndex, Name = m.Groups["n"].Value });
+
+        m = Alter.Match(clean);
+        if (!m.Success) return Single(new SqlCommand(text));
+        var table = m.Groups["t"].Value;
+        var clauses = SplitTopLevel(m.Groups["rest"].Value);
+        var parsed = clauses.Select(c => ParseClause(table, c, text)).ToList();
+        if (parsed.Count == 0 || parsed.Any(p => p is null)) return Single(new SqlCommand(text));
+        if (parsed.Count == 1) return Single(parsed[0]! with { Text = text });
+
+        // varias clausulas: um comando por clausula (os comentarios do inicio ficam no primeiro)
+        var lead = Lead.Match(text) is { Success: true } l ? l.Groups["lead"].Value : "";
+        var list = new List<SqlCommand>();
+        for (var i = 0; i < parsed.Count; i++)
+            list.Add(One(parsed[i]! with { Text = (i == 0 ? lead : "") + $"ALTER TABLE {table} {Clean(clauses[i])};" }));
+        return list;
+    }
+
+    /// <summary>Separa por virgula fora de parenteses e de texto.</summary>
+    private static List<string> SplitTopLevel(string s)
+    {
+        var parts = new List<string>();
+        var sb = new StringBuilder();
+        var depth = 0;
+        for (var i = 0; i < s.Length; i++)
+        {
+            var c = s[i];
+            if (c is '\'' or '"' or '`')
+            {
+                sb.Append(c);
+                for (i++; i < s.Length; i++)
+                {
+                    sb.Append(s[i]);
+                    if (s[i] == '\\' && c != '`' && i + 1 < s.Length) { sb.Append(s[++i]); continue; }
+                    if (s[i] == c) { if (i + 1 < s.Length && s[i + 1] == c) { sb.Append(s[++i]); continue; } break; }
+                }
+                continue;
+            }
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            if (c == ',' && depth == 0) { parts.Add(sb.ToString().Trim()); sb.Clear(); }
+            else sb.Append(c);
+        }
+        if (sb.ToString().Trim().Length > 0) parts.Add(sb.ToString().Trim());
+        return parts;
+    }
+
+    private static SqlCommand? ParseClause(string table, string clause, string text)
+    {
+        clause = Clean(clause);
+        Match m;
+        if ((m = AddIndexClause.Match(clause)).Success)
+        {
+            var n = m.Groups["n"].Value;
+            return n.Equals("KEY", StringComparison.OrdinalIgnoreCase) || n.Equals("INDEX", StringComparison.OrdinalIgnoreCase)
+                ? null : new SqlCommand(text, table) { Kind = SqlKind.CreateIndex, Name = n };
+        }
+        if ((m = AddClause.Match(clause)).Success)
+        {
+            var col = m.Groups["c"].Value;
+            if (!m.Groups["col"].Success && NotColumns.Contains(col)) return null;
+            return new SqlCommand(text, table, col, Clean(m.Groups["type"].Value)) { Kind = SqlKind.AddColumn };
+        }
+        if ((m = ModifyClause.Match(clause)).Success)
+            return new SqlCommand(text, table, m.Groups["c"].Value, Clean(m.Groups["type"].Value)) { Kind = SqlKind.ModifyColumn };
+        if ((m = ChangeClause.Match(clause)).Success)
+            return new SqlCommand(text, table, m.Groups["c"].Value, Clean(m.Groups["type"].Value)) { Kind = SqlKind.ChangeColumn, Name = m.Groups["o"].Value };
+        if ((m = DropIndexClause.Match(clause)).Success)
+            return new SqlCommand(text, table) { Kind = SqlKind.DropIndex, Name = m.Groups["n"].Value };
+        if ((m = DropColumnClause.Match(clause)).Success && !NotColumns.Contains(m.Groups["c"].Value))
+            return new SqlCommand(text, table, m.Groups["c"].Value) { Kind = SqlKind.DropColumn };
+        return null;
     }
 }

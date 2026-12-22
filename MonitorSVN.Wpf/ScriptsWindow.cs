@@ -40,6 +40,8 @@ public sealed class ScriptsWindow : Window
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _scan = new() { Content = "Varrer", Width = 110, Height = 34, IsDefault = true };
+    private readonly CheckBox _incUnverif = new() { Content = "Incluir no .sql os comandos que não dá para conferir", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+        ToolTip = "INSERT, UPDATE e outros comandos que não dá para conferir pela estrutura do banco. Vão numa seção própria, no fim do arquivo, para você revisar." };
     private readonly Button _csv = new() { Content = "Exportar CSV", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private readonly Button _sql = new() { Content = "Gerar .sql único", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private List<ScriptRow> _rows = new();
@@ -117,6 +119,7 @@ public sealed class ScriptsWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         buttons.Children.Add(_scan);
         buttons.Children.Add(new Border { Width = 16 });
+        buttons.Children.Add(_incUnverif);
         buttons.Children.Add(_csv);
         buttons.Children.Add(_sql);
         buttons.Children.Add(close);
@@ -323,10 +326,11 @@ public sealed class ScriptsWindow : Window
                         try { r.Check = ScriptChecker.Check(r.ReadText(), schema); }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); }
                     }
+                    ScriptChecker.MarkRepeated(_rows);
                 }, ct);
             }
             _grid.ItemsSource = _rows;
-            var toRun = _rows.Count(r => r.NeedsRun);
+            var toRun = _rows.Count(r => r.NeedsRun());
             var text = database is null
                 ? $"{_rows.Count} script(s) em {chosen.Count} versão(ões): {toRun} a rodar, {_rows.Count - toRun} duplicado(s) (mesmo nome e tamanho). Sem comparar com o banco."
                 : $"{_rows.Count} script(s) em {chosen.Count} versão(ões), comparados com o banco {database}: {toRun} a rodar, " +
@@ -371,9 +375,9 @@ public sealed class ScriptsWindow : Window
         try
         {
             var problems = new List<string>();
-            var data = ScriptScanner.Combine(_rows, problems);
+            var data = ScriptScanner.Combine(_rows, problems, _incUnverif.IsChecked == true);
             File.WriteAllBytes(dlg.FileName, data);
-            var text = $"Gravado em {dlg.FileName} ({_rows.Count(r => r.NeedsRun)} script(s)).";
+            var text = $"Gravado em {dlg.FileName} ({_rows.Count(r => r.NeedsRun(_incUnverif.IsChecked == true))} script(s)).";
             if (problems.Count > 0) text += Environment.NewLine + "Não leu: " + string.Join(" | ", problems);
             SetStatus(text);
         }

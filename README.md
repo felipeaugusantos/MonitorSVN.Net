@@ -156,23 +156,41 @@ e a **senha** e clique em **Conectar**. O app lista os bancos do servidor (sem `
 `performance_schema`); escolha o **banco modelo da versão**. Ao clicar em **Varrer**, cada script é conferido com a
 estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem comparação.
 
-- **Só leitura.** O app executa apenas `SHOW DATABASES` e um `SELECT` no `information_schema.COLUMNS`. Nunca roda
-  script nem altera o banco. A senha fica protegida pelo Windows, como a do Jenkins.
-- **O que é conferido.** Os comandos `ALTER TABLE tabela ADD [COLUMN] coluna tipo(tamanho)`: a coluna existe e o **tipo,
-  o tamanho e a escala batem** (por exemplo, `DECIMAL(12,2)` contra `decimal(12,2)`)? Tipo escrito sem tamanho
-  (`VARCHAR`) só confere o tipo; nos inteiros a largura de exibição (`int(11)`) é ignorada. Nomes de tabela e coluna
-  não diferenciam maiúscula de minúscula.
-- **Situação de cada comando:** *Já existe*, *Falta* (a coluna ou a tabela não existe), *Diverge* (a coluna existe com
-  outro tipo ou tamanho) ou *Não verificável* (qualquer outro comando: `INSERT`, `UPDATE`, `CREATE TABLE`,
-  procedures etc., que não dá para conferir só pela estrutura).
+- **Só leitura.** O app executa apenas `SHOW DATABASES` e `SELECT` no `information_schema` (colunas, índices, rotinas,
+  triggers e views). Nunca roda script nem altera o banco. A senha fica protegida pelo Windows, como a do Jenkins.
+- **O que é conferido.** Cada comando do script é comparado com a estrutura do banco:
+
+  | Comando | Já existe quando… |
+  |---|---|
+  | `ADD [COLUMN] coluna tipo(tamanho)` | a coluna existe e o **tipo, o tamanho e a escala batem** (`DECIMAL(12,2)` contra `decimal(12,2)`). Se existe com outro tamanho ou tipo, é *Diverge* |
+  | `MODIFY` e `CHANGE COLUMN` | a coluna já está com o tipo pedido (e, no `CHANGE`, com o novo nome) |
+  | `DROP COLUMN` | a coluna já foi removida |
+  | `CREATE TABLE` e `DROP TABLE` | a tabela existe / já não existe (as colunas da tabela **não** são comparadas) |
+  | `CREATE INDEX`, `ADD INDEX`, `ADD UNIQUE [KEY]` e `DROP INDEX` | o índice existe / já não existe |
+  | `CREATE PROCEDURE`, `FUNCTION` e `TRIGGER` | existe **com o mesmo corpo** (comparado sem diferenciar espaços e maiúsculas). Com corpo diferente é *Diverge* |
+  | `CREATE VIEW` | a view existe (o conteúdo da view não é comparado) |
+
+  Tipo escrito sem tamanho (`VARCHAR`) só confere o tipo; nos inteiros a largura de exibição (`int(11)`) é ignorada.
+  Nomes de tabela, coluna e índice não diferenciam maiúscula de minúscula. Um `ALTER TABLE` com várias cláusulas
+  (`ADD a …, ADD b …, DROP COLUMN c`) é conferido **cláusula por cláusula**. O `DELIMITER` é entendido, então procedures
+  e triggers são conferidas e voltam ao arquivo com o `DELIMITER` certo.
+- **`DROP` seguido do `CREATE` do mesmo objeto** (padrão de recriar tabela, view ou procedure) segue a situação do
+  `CREATE`. Assim o `DROP` nunca vai sozinho para o arquivo e apaga o que já estava certo.
+- **Situação de cada comando:** *Já existe*, *Falta*, *Diverge*, *Repetido* (veja abaixo) ou *Não verificável* (qualquer
+  outro comando, como `INSERT` e `UPDATE`, que não dá para conferir só pela estrutura).
 - **Situação do script:** *Rodar* (falta algo), *Já aplicado* (tudo existe), *Divergente* (só há divergências),
-  *Não verificável* ou *Vazio*. A coluna **Comandos** resume (ex.: *36 comando(s): 30 já existem, 6 faltam*) e, ao
-  clicar na linha, o painel de baixo lista cada comando com o motivo.
-- **Gerar .sql único** leva **só os comandos que faltam** e os não verificáveis, na ordem; script *Já aplicado* fica de
-  fora. Comando que diverge **não** entra (o `ADD` daria erro) e aparece como comentário `-- DIVERGE (nao incluido)`.
-  Os scripts originais nunca são alterados (nem o conteúdo, nem a data); só o arquivo novo é gravado.
-- Não vale para scripts que usam `DELIMITER` (procedures e triggers): o script inteiro conta como um comando não
-  verificável.
+  *Repetido* (o que falta já entra por outro script), *Não verificável* ou *Vazio*. A coluna **Comandos** resume
+  (ex.: *36 comando(s): 30 já existem, 6 faltam*) e, ao clicar na linha, o painel de baixo lista cada comando com o motivo.
+- **Gerar .sql único** leva **só os comandos que faltam**, na ordem; script *Já aplicado* fica de fora. Todo comando sai
+  terminado em `;`.
+  - **Comando que diverge** não entra (o `ADD` daria erro) e aparece como comentário `-- DIVERGE (nao incluido)`.
+  - **Comando repetido entre scripts.** Se o mesmo comando que falta aparece em mais de um script, ele entra só pelo
+    primeiro; nos demais fica o comentário `-- REPETIDO (ja incluido por SCRIPT_2850)`. Sem isso, a segunda execução
+    falharia com "coluna duplicada".
+  - **Comandos que não dá para conferir** vão numa **seção própria, no fim do arquivo**, com o aviso para revisar antes
+    de rodar (podem já ter sido executados). A caixa **Incluir no .sql os comandos que não dá para conferir** (marcada
+    por padrão) controla isso; desmarcada, eles ficam de fora e o arquivo termina com a contagem dos não incluídos.
+  - Os scripts originais nunca são alterados (nem o conteúdo, nem a data); só o arquivo novo é gravado.
 
 ### Menu do botão direito na linha
 
@@ -513,7 +531,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
   - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
   - Fechamento: `ClosingRunner` (executa o BAT), `ClosingService` (fila, trava, aprendizado do padrão e memória de ZIPs), `AutoChain`.
   - Cópia: `CopyRules` (regras e validações), `DestinationFinder`, `CopyService` (cópia transacional).
-  - Scripts: `ScriptScanner` (varre os `.sql`, marca duplicados, gera CSV e o `.sql` único), `SqlScriptParser` (separa os comandos), `ScriptChecker` (confere com a estrutura do banco), `MySqlSchema` (leitura do MySQL, pacote MySqlConnector) e `ScriptsWindow` (tela).
+  - Scripts: `ScriptScanner` (varre os `.sql`, marca duplicados, gera CSV e o `.sql` único), `SqlScriptParser` (separa os comandos, com `DELIMITER` e `ALTER` de várias cláusulas), `ScriptChecker` (confere com a estrutura do banco e marca o que se repete entre scripts), `MySqlSchema` (leitura do MySQL, pacote MySqlConnector) e `ScriptsWindow` (tela).
   - Limpeza: `FolderCleaner` (esvazia a pasta da versão, preservando a `comandosCMD`).
   - Compartilhados: `ProjectLock`, `ProjectPattern` e `ProjectAnalyzer` (padrão de arquivos), `ZipMemory`, `ZipNameValidator`, `VersionReader`.
 - `MonitorSVN.Wpf/MainWindow.xaml` e `CopyWindow.cs`: telas.

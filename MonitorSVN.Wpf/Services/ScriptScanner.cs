@@ -11,7 +11,7 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
     public ScriptCheck? Check { get; set; }
     public string Status => Duplicate ? "Duplicado" : Check?.StatusText ?? "Rodar";
     /// <summary>Entra no .sql unico.</summary>
-    public bool NeedsRun => !Duplicate && (Check?.NeedsRun ?? true);
+    public bool NeedsRun(bool includeUnverifiable = true) => !Duplicate && (Check?.NeedsRun(includeUnverifiable) ?? true);
     public string Summary => Duplicate ? "" : Check?.Summary ?? "";
     public string SizeText => Size.ToString("N0");
 
@@ -99,40 +99,73 @@ public static class ScriptScanner
     }
 
     /// <summary>
-    /// Junta os scripts a rodar (sem os duplicados e sem os ja aplicados) num so arquivo, na ordem, com um cabecalho por
-    /// script. Script conferido com o banco leva so os comandos que faltam (e os que nao da para conferir); os que
-    /// divergem ficam como comentario. Os bytes sao mantidos como estao (so tira o BOM), para nao estragar acentos ANSI.
+    /// Junta os scripts a rodar num so arquivo, na ordem, com um cabecalho por script. Script conferido com o banco leva
+    /// so os comandos que faltam; os que divergem e os repetidos de outro script ficam como comentario. Os comandos que
+    /// nao da para conferir vao numa secao propria, no fim (ou ficam de fora, se <paramref name="includeUnverifiable"/>
+    /// for falso). Os bytes sao mantidos como estao (so tira o BOM), para nao estragar acentos ANSI.
     /// </summary>
-    public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems)
+    public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems, bool includeUnverifiable = true)
     {
         using var ms = new MemoryStream();
-        void Put(byte[] b) => ms.Write(b, 0, b.Length);
-        var eol = Encoding.ASCII.GetBytes("\r\n");
-        foreach (var r in rows.Where(r => r.NeedsRun))
+        void Put(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
+        void Command(SqlCommand c)
         {
-            byte[] data;
-            try { data = File.ReadAllBytes(r.Path); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); continue; }
-            var start = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : 0;
+            var text = c.Text.Trim();
+            if (c.Delimiter is null)
+                Put(text.EndsWith(';') ? text + "\r\n" : text + "\r\n;\r\n");
+            else
+                Put($"DELIMITER {c.Delimiter}\r\n{text}{c.Delimiter}\r\nDELIMITER ;\r\n");
+        }
+        static string OneLine(string s) => s.Replace('\r', ' ').Replace('\n', ' ');
+
+        var list = rows.Where(r => r.NeedsRun(includeUnverifiable)).ToList();
+        var unverifiable = new List<(ScriptRow Row, List<CheckedCommand> Cmds)>();
+        var skipped = 0;
+        foreach (var r in list)
+        {
             if (r.Check is null)
             {
-                Put(Encoding.ASCII.GetBytes($"-- ===== {r.Name} (versao {r.Version}) =====\r\n"));
+                byte[] data;
+                try { data = File.ReadAllBytes(r.Path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); continue; }
+                var start = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : 0;
+                Put($"-- ===== {r.Name} (versao {r.Version}) =====\r\n");
                 ms.Write(data, start, data.Length - start);
+                Put("\r\n\r\n");
+                continue;
             }
-            else
+            var pending = r.Check.Commands.Where(c => c.PendingMissing).ToList();
+            if (pending.Count > 0 || r.Check.Commands.Any(c => c.State == CmdState.Diverges || c.RepeatedOf is not null))
             {
-                var pending = r.Check.Commands.Where(c => c.State is CmdState.Missing or CmdState.Unverifiable).ToList();
-                Put(Encoding.ASCII.GetBytes($"-- ===== {r.Name} (versao {r.Version}): {pending.Count} de {r.Check.Commands.Count} comando(s) =====\r\n"));
+                Put($"-- ===== {r.Name} (versao {r.Version}): {pending.Count} de {r.Check.Commands.Count} comando(s) =====\r\n");
                 foreach (var c in r.Check.Commands.Where(c => c.State == CmdState.Diverges))
-                    Put(Encoding.ASCII.GetBytes("-- DIVERGE (nao incluido): " + c.Detail.Replace('\r', ' ').Replace('\n', ' ') + "\r\n"));
-                foreach (var c in pending)
-                {
-                    Put(Encoding.Latin1.GetBytes(c.Cmd.Text.Trim()));
-                    Put(eol);
-                }
+                    Put("-- DIVERGE (nao incluido): " + OneLine(c.Detail) + "\r\n");
+                foreach (var c in r.Check.Commands.Where(c => c.RepeatedOf is not null))
+                    Put($"-- REPETIDO (ja incluido por {c.RepeatedOf}): {OneLine(c.Cmd.Preview)}\r\n");
+                foreach (var c in pending) Command(c.Cmd);
+                Put("\r\n");
             }
-            Put(eol); Put(eol);
+            var un = r.Check.Commands.Where(c => c.PendingUnverifiable).ToList();
+            if (un.Count > 0)
+            {
+                if (includeUnverifiable) unverifiable.Add((r, un));
+                else skipped += un.Count;
+            }
         }
+        if (unverifiable.Count > 0)
+        {
+            Put("-- ##########################################################################\r\n");
+            Put("-- COMANDOS QUE NAO DA PARA CONFERIR PELA ESTRUTURA DO BANCO (dados etc.).\r\n");
+            Put("-- Revise antes de rodar: podem ja ter sido executados.\r\n");
+            Put("-- ##########################################################################\r\n\r\n");
+            foreach (var (row, cmds) in unverifiable)
+            {
+                Put($"-- ===== {row.Name} (versao {row.Version}): {cmds.Count} comando(s) nao verificavel(is) =====\r\n");
+                foreach (var c in cmds) Command(c.Cmd);
+                Put("\r\n");
+            }
+        }
+        if (skipped > 0) Put($"-- {skipped} comando(s) nao verificavel(is) nao incluido(s).\r\n");
         return ms.ToArray();
     }
 }
