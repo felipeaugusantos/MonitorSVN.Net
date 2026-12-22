@@ -63,6 +63,11 @@ public sealed record CheckedCommand(SqlCommand Cmd, CmdState State, string Detai
     /// <summary>Nome do script que ja leva este mesmo comando no .sql unico (o comando nao entra de novo).</summary>
     public string? RepeatedOf { get; set; }
 
+    /// <summary>Para o CSV por comando: o que o comando mexe (tabela.coluna, indice, rotina), o tipo que o script pede e o que o banco tem.</summary>
+    public string Object { get; init; } = "";
+    public string Expected { get; init; } = "";
+    public string Actual { get; init; } = "";
+
     /// <summary>Comandos que consertariam o que diverge (ALTER ... MODIFY/ADD, DROP + CREATE). Nunca entram sozinhos no .sql: so se o usuario pedir.</summary>
     public IReadOnlyList<SqlCommand> Suggestions { get; init; } = Array.Empty<SqlCommand>();
 
@@ -156,6 +161,31 @@ public static class ScriptChecker
     private static CheckedCommand R(SqlCommand c, CmdState s, string d) => new(c, s, d);
 
     public static CheckedCommand CheckCommand(SqlCommand cmd, DbSchema schema)
+    {
+        var r = CheckCore(cmd, schema);
+        var obj = cmd.Kind switch
+        {
+            SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn or SqlKind.DropColumn => $"{cmd.Table}.{cmd.Column}",
+            SqlKind.CreateTable or SqlKind.DropTable => cmd.Table ?? "",
+            SqlKind.CreateRoutine or SqlKind.DropRoutine => $"{cmd.ObjectType} {cmd.Name}",
+            SqlKind.Other => "",
+            _ => $"{cmd.Table}.{cmd.Name}"
+        };
+        string exp = "", act = "";
+        if (cmd.Kind is SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn)
+        {
+            exp = cmd.Type ?? "";
+            if (schema.Tables.TryGetValue(cmd.Table!, out var cols) && cols.TryGetValue(cmd.Column!, out var a)) act = a;
+        }
+        else if (cmd.Kind == SqlKind.AddPrimaryKey)
+        {
+            exp = Cols(cmd.KeyColumns);
+            if (schema.PrimaryKeys.TryGetValue(cmd.Table!, out var pk)) act = Cols(pk);
+        }
+        return r with { Object = obj, Expected = exp, Actual = act };
+    }
+
+    private static CheckedCommand CheckCore(SqlCommand cmd, DbSchema schema)
     {
         switch (cmd.Kind)
         {

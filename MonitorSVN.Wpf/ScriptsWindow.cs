@@ -55,6 +55,14 @@ public sealed class ScriptsWindow : Window
     private List<ScriptRow> _exported = new();
     private string _scanServer = "";
     private string? _scanDatabase;
+    private readonly ComboBox _filter = new() { Width = 230, Height = 30, ToolTip = "Filtra a tabela e o CSV por situação. O .sql único não usa o filtro: sempre leva tudo que falta." };
+    private readonly TextBox _find = new() { Width = 260, Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Procura no nome do script (ex.: 2856), na versão e no resumo dos comandos." };
+    private readonly TextBlock _shown = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly ProgressBar _progress = new() { Height = 6, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 34, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button _csvCmd = new() { Content = "CSV por comando", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+        ToolTip = "Uma linha por comando, com o tipo que o script pede e o que o banco tem. Serve para investigar divergências em planilha." };
+    private System.ComponentModel.ICollectionView? _view;
     private readonly Button _csv = new() { Content = "Exportar CSV", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private readonly Button _sql = new() { Content = "Gerar .sql único", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private List<ScriptRow> _rows = new();
@@ -160,6 +168,8 @@ public sealed class ScriptsWindow : Window
         ResumoWindow.AddColumn(_grid, "Script", nameof(ScriptRow.Name), 170);
         ResumoWindow.AddColumn(_grid, "Tamanho", nameof(ScriptRow.SizeText), 80);
         _grid.Columns.Add(new DataGridTextColumn { Header = "Comandos", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Summary)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        _grid.Columns[2].SortMemberPath = nameof(ScriptRow.Number);   // SCRIPT_99 antes de SCRIPT_100
+        _grid.Columns[3].SortMemberPath = nameof(ScriptRow.Size);
         _grid.VerticalAlignment = VerticalAlignment.Stretch;
         _grid.SelectionChanged += (_, _) => { ShowDetail(); _unmark.IsEnabled = _grid.SelectedItem is ScriptRow { RunMark: not null }; };
         _detail.SetResourceReference(BackgroundProperty, "SurfaceBrush");
@@ -168,6 +178,10 @@ public sealed class ScriptsWindow : Window
         _scan.SetResourceReference(StyleProperty, "PrimaryButton");
         _scan.Click += async (_, _) => await ScanAsync();
         _csv.Click += (_, _) => ExportCsv();
+        _csvCmd.Click += (_, _) => ExportCommandsCsv();
+        _cancel.Click += (_, _) => _cts?.Cancel();
+        _filter.SelectionChanged += (_, _) => ApplyFilter();
+        _find.TextChanged += (_, _) => ApplyFilter();
         _markRun.Click += (_, _) => MarkRun();
         _unmark.Click += (_, _) => Unmark();
         _sql.Click += (_, _) => ExportSql();
@@ -176,11 +190,13 @@ public sealed class ScriptsWindow : Window
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
         var options = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         options.Children.Add(_scan);
+        options.Children.Add(_cancel);
         options.Children.Add(new Border { Width = 16 });
         options.Children.Add(_incUnverif);
         options.Children.Add(_incSuggest);
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         actions.Children.Add(_csv);
+        actions.Children.Add(_csvCmd);
         actions.Children.Add(_sql);
         actions.Children.Add(_markRun);
         actions.Children.Add(_unmark);
@@ -228,11 +244,12 @@ public sealed class ScriptsWindow : Window
 
         var root = new Grid { Margin = new Thickness(20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 0 configuracao
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 150 });   // 1 tabela
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 2 divisor
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 70 });    // 3 detalhe
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 4 status
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 botoes
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 1 filtro
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 150 });   // 2 tabela
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 3 divisor
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 70 });    // 4 detalhe
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 progresso e status
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 6 botoes
 
         // a configuracao rola quando a janela e baixa e recolhe depois da varredura, para a tabela ficar com o espaco
         _topScroll = new ScrollViewer { Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
@@ -243,6 +260,18 @@ public sealed class ScriptsWindow : Window
         config.Children.Add(_cfgToggle);
         config.Children.Add(_topScroll);
 
+        var filterBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        var showLbl = new TextBlock { Text = "Mostrar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var findLbl = new TextBlock { Text = "Buscar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 6, 0) };
+        showLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        findLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _shown.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        filterBar.Children.Add(showLbl);
+        filterBar.Children.Add(_filter);
+        filterBar.Children.Add(findLbl);
+        filterBar.Children.Add(_find);
+        filterBar.Children.Add(_shown);
+
         var splitter = new GridSplitter
         {
             Height = 4, Margin = new Thickness(0, 6, 0, 6), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
@@ -251,18 +280,24 @@ public sealed class ScriptsWindow : Window
         };
         splitter.SetResourceReference(BackgroundProperty, "BorderBrush");
 
+        var statusPanel = new StackPanel();
+        statusPanel.Children.Add(_progress);
+        statusPanel.Children.Add(_status);
+
         Grid.SetRow(config, 0);
-        Grid.SetRow(_grid, 1);
+        Grid.SetRow(filterBar, 1);
+        Grid.SetRow(_grid, 2);
         _grid.Margin = new Thickness(0);
-        Grid.SetRow(splitter, 2);
-        Grid.SetRow(_detail, 3);
-        Grid.SetRow(_status, 4);
-        Grid.SetRow(buttons, 5);
+        Grid.SetRow(splitter, 3);
+        Grid.SetRow(_detail, 4);
+        Grid.SetRow(statusPanel, 5);
+        Grid.SetRow(buttons, 6);
         root.Children.Add(config);
+        root.Children.Add(filterBar);
         root.Children.Add(_grid);
         root.Children.Add(splitter);
         root.Children.Add(_detail);
-        root.Children.Add(_status);
+        root.Children.Add(statusPanel);
         root.Children.Add(buttons);
         Content = root;
 
@@ -421,10 +456,14 @@ public sealed class ScriptsWindow : Window
         _markRun.IsEnabled = false;
 
         _scan.IsEnabled = false;
-        _csv.IsEnabled = _sql.IsEnabled = false;
+        _cancel.Visibility = Visibility.Visible;
+        _csv.IsEnabled = _csvCmd.IsEnabled = _sql.IsEnabled = false;
         _grid.ItemsSource = null;
-        SetStatus("Varrendo as pastas…");
-        Mouse.OverrideCursor = Cursors.Wait;
+        _view = null;
+        _progress.Visibility = Visibility.Visible;
+        _progress.IsIndeterminate = true;
+        SetStatus("Listando os scripts das pastas…");
+        Mouse.OverrideCursor = Cursors.AppStarting;
         try
         {
             var problems = new List<string>();
@@ -433,33 +472,53 @@ public sealed class ScriptsWindow : Window
             {
                 SetStatus($"Lendo a estrutura do banco {database}…");
                 var schema = await MySqlSchema.LoadAsync(host, port, user, pass, database, ct);
+                var rows = _rows;
+                var total = rows.Count(r => !r.Duplicate);
+                _progress.IsIndeterminate = false;
+                _progress.Maximum = Math.Max(1, total);
+                _progress.Value = 0;
+                IProgress<int> progress = new Progress<int>(n =>
+                {
+                    _progress.Value = n;
+                    SetStatus($"Conferindo os scripts com o banco: {n:N0} de {total:N0}…");
+                });
+                var done = 0;
+                // vários scripts ao mesmo tempo: a leitura pela rede é o que demora, e o schema só é lido
                 await Task.Run(() =>
                 {
-                    foreach (var r in _rows.Where(r => !r.Duplicate))
+                    Parallel.ForEach(rows.Where(r => !r.Duplicate), new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, r =>
                     {
                         try { r.Check = ScriptChecker.Check(r.ReadText(), schema); }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); }
-                    }
-                    _runStore.Apply(_scanServer, database, _rows);
-                    ScriptChecker.MarkRepeated(_rows);
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lock (problems) problems.Add($"{r.Name}: {ex.Message}"); }
+                        var n = Interlocked.Increment(ref done);
+                        if (n % 25 == 0 || n == total) progress.Report(n);
+                    });
+                    ct.ThrowIfCancellationRequested();
+                    _runStore.Apply(_scanServer, database, rows);
+                    ScriptChecker.MarkRepeated(rows);
                 }, ct);
             }
             _grid.ItemsSource = _rows;
+            _view = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows);
+            _view.Filter = Matches;
+            BuildFilter(keep: false);
             var toRun = _rows.Count(r => r.NeedsRun());
-            var text = database is null
-                ? $"{_rows.Count} script(s) em {chosen.Count} versão(ões): {toRun} a rodar, {_rows.Count - toRun} duplicado(s) (mesmo nome e tamanho). Sem comparar com o banco."
-                : $"{_rows.Count} script(s) em {chosen.Count} versão(ões), comparados com o banco {database}: {toRun} a rodar, " +
-                  $"{_rows.Count(r => r.Check?.StatusText == "Já aplicado")} já aplicado(s), {_rows.Count(r => r.Check?.StatusText == "Divergente")} divergente(s), " +
-                  $"{_rows.Count(r => r.RunMark is not null)} já rodado(s) (marcados), {_rows.Count(r => r.Duplicate)} duplicado(s).";
+            var text = Summary(database, chosen.Count);
             if (problems.Count > 0) text += Environment.NewLine + string.Join(" | ", problems);
             SetStatus(text);
             _csv.IsEnabled = _rows.Count > 0;
+            _csvCmd.IsEnabled = database is not null && _rows.Count > 0;
             _sql.IsEnabled = toRun > 0 || _rows.Any(r => r.HasSuggestions);
             _detail.Text = "";
             SetConfigVisible(false);
             AppLog.Info($"Scripts a rodar: {_rows.Count} em {chosen.Count} versão(ões), {toRun} a rodar, {problems.Count} problema(s).");
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            _rows = new();
+            _grid.ItemsSource = null;
+            SetStatus("Varredura cancelada.");
+        }
         catch (Exception ex) when (database is not null && ex is not IOException)
         {
             AppLog.Warn("Comparação com o banco falhou.", ex);
@@ -468,8 +527,70 @@ public sealed class ScriptsWindow : Window
         finally
         {
             Mouse.OverrideCursor = null;
+            _progress.Visibility = Visibility.Collapsed;
+            _cancel.Visibility = Visibility.Collapsed;
             _scan.IsEnabled = true;
         }
+    }
+
+    private sealed record FilterItem(string? Status, string Text);
+
+    private static readonly string[] StatusOrder = { "Rodar", "Divergente", "Não verificável", "Já aplicado", "Repetido", "Já rodado", "Duplicado", "Vazio" };
+
+    /// <summary>Monta o filtro por situação, com a contagem de cada uma; com <paramref name="keep"/> mantém a situação escolhida.</summary>
+    private void BuildFilter(bool keep)
+    {
+        var current = keep ? (_filter.SelectedItem as FilterItem)?.Status : null;
+        var items = new List<FilterItem> { new(null, $"Todos ({_rows.Count:N0})") };
+        foreach (var st in StatusOrder)
+        {
+            var n = _rows.Count(r => r.Status == st);
+            if (n > 0) items.Add(new FilterItem(st, $"{st} ({n:N0})"));
+        }
+        _filter.ItemsSource = items;
+        _filter.DisplayMemberPath = nameof(FilterItem.Text);
+        _filter.SelectedItem = items.FirstOrDefault(i => i.Status == current) ?? items[0];
+        if (!keep) _find.Clear();
+        ApplyFilter();
+    }
+
+    private bool Matches(object o)
+    {
+        if (o is not ScriptRow r) return false;
+        if (_filter.SelectedItem is FilterItem { Status: { } st } && r.Status != st) return false;
+        var q = _find.Text.Trim();
+        return q.Length == 0
+               || r.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+               || r.Version.Contains(q, StringComparison.OrdinalIgnoreCase)
+               || r.Summary.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ApplyFilter()
+    {
+        if (_view is null) return;
+        _view.Refresh();
+        _shown.Text = $"mostrando {_view.Cast<object>().Count():N0} de {_rows.Count:N0}";
+    }
+
+    /// <summary>O que a tabela mostra agora (filtro e ordem da tela): vale para os CSV. O .sql unico nao usa o filtro.</summary>
+    private List<ScriptRow> Visible() => _view is null ? _rows : _view.Cast<ScriptRow>().ToList();
+
+    private string Summary(string? database, int versions)
+    {
+        int N(string st) => _rows.Count(r => r.Status == st);
+        if (database is null)
+            return $"{_rows.Count:N0} script(s) em {versions} versão(ões): {_rows.Count(r => r.NeedsRun()):N0} a rodar, {N("Duplicado"):N0} duplicado(s) (mesmo nome e tamanho). Sem comparar com o banco.";
+        var parts = new List<string>
+        {
+            $"{N("Rodar"):N0} com comando(s) que falta(m)",
+            $"{N("Não verificável"):N0} só com comandos não verificáveis",
+            $"{N("Já aplicado"):N0} já aplicado(s)",
+            $"{N("Divergente"):N0} divergente(s)"
+        };
+        if (N("Repetido") > 0) parts.Add($"{N("Repetido"):N0} repetido(s) em outro script");
+        if (N("Já rodado") > 0) parts.Add($"{N("Já rodado"):N0} já rodado(s) (marcados)");
+        if (N("Duplicado") > 0) parts.Add($"{N("Duplicado"):N0} duplicado(s)");
+        return $"{_rows.Count:N0} script(s) em {versions} versão(ões), comparados com o banco {database}: " + string.Join(", ", parts) + ".";
     }
 
     private void MarkRun()
@@ -486,6 +607,7 @@ public sealed class ScriptsWindow : Window
             _runStore.Apply(_scanServer, _scanDatabase, _rows);
             ScriptChecker.MarkRepeated(_rows);
             _grid.Items.Refresh();
+            BuildFilter(keep: true);
             SetStatus($"{_exported.Count} script(s) marcado(s) como rodados no banco {_scanDatabase}.");
             AppLog.Info($"Scripts marcados como rodados em {_scanServer}/{_scanDatabase}: {_exported.Count}.");
             _exported = new();
@@ -507,6 +629,7 @@ public sealed class ScriptsWindow : Window
             row.RunMark = null;
             ScriptChecker.MarkRepeated(_rows);
             _grid.Items.Refresh();
+            BuildFilter(keep: true);
             _unmark.IsEnabled = false;
             _sql.IsEnabled = _rows.Any(r => r.NeedsRun() || r.HasSuggestions);
             SetStatus($"{row.Name}: marca de rodado removida.");
@@ -523,8 +646,23 @@ public sealed class ScriptsWindow : Window
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            File.WriteAllText(dlg.FileName, ScriptScanner.ToCsv(_rows), new System.Text.UTF8Encoding(true));
-            SetStatus("CSV gravado em " + dlg.FileName);
+            var visible = Visible();
+            File.WriteAllText(dlg.FileName, ScriptScanner.ToCsv(visible), new System.Text.UTF8Encoding(true));
+            SetStatus($"CSV gravado em {dlg.FileName} ({visible.Count:N0} linha(s), as que estão na tabela).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("Não foi possível gravar o CSV: " + ex.Message); }
+    }
+
+    private void ExportCommandsCsv()
+    {
+        if (_scanDatabase is null) { SetStatus("O CSV por comando precisa de um banco escolhido (a comparação gera os tipos)."); return; }
+        var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "scripts_por_comando.csv" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var visible = Visible();
+            File.WriteAllText(dlg.FileName, ScriptScanner.ToCommandsCsv(visible), new System.Text.UTF8Encoding(true));
+            SetStatus($"CSV por comando gravado em {dlg.FileName} (scripts que estão na tabela: {visible.Count:N0}).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("Não foi possível gravar o CSV: " + ex.Message); }
     }

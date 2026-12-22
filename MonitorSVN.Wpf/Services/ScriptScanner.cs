@@ -76,9 +76,13 @@ public static class ScriptScanner
                     : Directory.EnumerateDirectories(versionPath)
                         .FirstOrDefault(d => string.Equals(System.IO.Path.GetFileName(d), subfolder, StringComparison.OrdinalIgnoreCase));
                 if (scripts is null) { problems.Add($"{folder}: não tem a pasta {subfolder}."); continue; }
-                foreach (var f in Directory.EnumerateFiles(scripts, "*.sql", SearchOption.AllDirectories)
-                             .Where(f => !string.Equals(System.IO.Path.GetFileName(f), IgnoredScript, StringComparison.OrdinalIgnoreCase)))
-                    found.Add((folder, f, new FileInfo(f).Length));
+                // DirectoryInfo ja traz o tamanho na propria listagem: sem uma ida a rede por arquivo (milhares de scripts)
+                foreach (var fi in new DirectoryInfo(scripts).EnumerateFiles("*.sql", SearchOption.AllDirectories))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (string.Equals(fi.Name, IgnoredScript, StringComparison.OrdinalIgnoreCase)) continue;
+                    found.Add((folder, fi.FullName, fi.Length));
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -108,6 +112,17 @@ public static class ScriptScanner
         static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
         var sb = new StringBuilder("Situação;Versão;Script;Tamanho (bytes);Comandos;Caminho").Append("\r\n");
         foreach (var r in rows) sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{r.Size};{Q(r.Summary)};{Q(r.Path)}\r\n");
+        return sb.ToString();
+    }
+
+    /// <summary>Uma linha por comando: serve para investigar divergencias (tipo pedido x tipo no banco) em planilha.</summary>
+    public static string ToCommandsCsv(IEnumerable<ScriptRow> rows)
+    {
+        static string Q(string s) => "\"" + s.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
+        var sb = new StringBuilder("Situação do script;Versão;Script;Situação do comando;Comando;Objeto;Tipo pedido;Tipo no banco;Detalhe;Repetido em").Append("\r\n");
+        foreach (var r in rows.Where(r => !r.Duplicate && r.Check is not null))
+            foreach (var c in r.Check!.Commands)
+                sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{c.StateText};{Q(c.Cmd.Preview)};{Q(c.Object)};{Q(c.Expected)};{Q(c.Actual)};{Q(c.Detail)};{Q(c.RepeatedOf ?? "")}\r\n");
         return sb.ToString();
     }
 

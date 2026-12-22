@@ -147,8 +147,8 @@ existe lá** e deixa só o que falta.
 - **Duplicado.** Um script com o **mesmo nome e o mesmo tamanho** de outro que já apareceu é marcado como
   *Duplicado*; os demais, como *Rodar*. Mesmo nome com tamanho diferente **não** é duplicado.
 - **`ScriptNT.SQL`** é sempre ignorado.
-- **Exportar CSV** grava a tabela inteira. **Gerar .sql único** junta, na ordem, só os scripts *Rodar*, com um
-  comentário no início de cada um. O conteúdo de cada script é mantido byte a byte (só o BOM é retirado).
+- **Exportar CSV** grava as linhas que estão na tabela (respeita o filtro e a ordem da tela; veja *Filtro e busca*).
+  **Gerar .sql único** junta, na ordem, só os scripts *Rodar*, com um comentário no início de cada um. O conteúdo de cada script é mantido byte a byte (só o BOM é retirado).
 - **Sem banco escolhido**, *Rodar* só significa "não é repetição de outra versão marcada"; o app não sabe o que o
   banco já executou. Para isso, use a comparação abaixo.
 
@@ -221,6 +221,11 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
 - **Codificação.** Cada script é lido como UTF-8 (com ou sem BOM) ou ANSI, conforme o arquivo. Assim, uma procedure com
   `ação` num arquivo UTF-8 bate com a do banco, e o `.sql` único grava cada comando na codificação do script de origem
   (os comentários que o app escreve saem sem acento).
+- **CSV por comando.** O botão grava **uma linha por comando**, com situação do script, versão, script, situação do
+  comando, o comando, o objeto (`tabela.coluna`, índice, procedure…), o **tipo que o script pede**, o **tipo que o banco
+  tem**, o detalhe e, se for o caso, em qual script o comando já entra. Serve para investigar divergências em planilha
+  (por exemplo, achar um padrão como o banco guardar `double` e o script pedir `FLOAT`). Exige um banco escolhido e
+  respeita o filtro da tela.
 - **Marcar como rodados.** Os `INSERT`, `UPDATE` e outros comandos que não dá para conferir voltariam a cada varredura.
   Depois de gerar o `.sql` e rodá-lo, clique em **Marcar como rodados** (pede confirmação): os scripts do arquivo
   gerado ficam registrados e, nas próximas varreduras **desse banco**, aparecem como *Já rodado* (com a data) e não
@@ -234,6 +239,16 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     as versões marcadas e o banco; clique nela para abrir de novo.
   - A coluna **Situação** é colorida: *Rodar* e *Não verificável* em amarelo, *Divergente* em vermelho, *Já aplicado* e
     *Já rodado* em verde, *Repetido* e *Duplicado* em cinza.
+  - **Filtro e busca.** Acima da tabela, a caixa **Mostrar** filtra por situação e mostra a contagem de cada uma (por
+    exemplo, *Divergente (234)*); o campo **Buscar** procura no nome do script (digitar `2856` acha o `SCRIPT_2856.SQL`),
+    na versão e no resumo dos comandos. Ao lado aparece *mostrando N de M*. Clicar no cabeçalho ordena a tabela (a coluna
+    Script ordena pelo número). O filtro vale para a tabela e para os CSV, **não para o .sql único**, que sempre leva
+    tudo o que falta.
+  - **Resumo.** A linha de status separa as situações: scripts *com comando(s) que falta(m)*, *só com comandos não
+    verificáveis*, *já aplicados*, *divergentes*, repetidos, já rodados e duplicados.
+  - **Progresso e cancelamento.** A conferência lê vários scripts ao mesmo tempo (até 6) e mostra uma barra com
+    *N de M*. O botão **Cancelar**, ao lado do **Varrer**, interrompe a listagem e a conferência. O tamanho de cada
+    arquivo vem junto da listagem da pasta, sem uma consulta à rede por arquivo.
   - A divisória entre a tabela e o painel de detalhes pode ser arrastada para dar mais espaço a um ou ao outro. Os
     botões ficam em duas linhas: as opções do arquivo e o **Varrer** à esquerda; as ações (CSV, .sql, marcar) à direita.
 
