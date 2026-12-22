@@ -96,6 +96,25 @@ public sealed class LogEntry : INotifyPropertyChanged
         set { if (_canCloseLocal == value) return; _canCloseLocal = value; OnChanged(); }
     }
 
+    private bool _canCleanLocal;
+    private bool _canCleanCloud;
+
+    /// <summary>Botao "Limpar Local" habilitado: a pasta existe, tem algo alem da comandosCMD e nada a usa agora. Nao e gravado.</summary>
+    [JsonIgnore]
+    public bool CanCleanLocal
+    {
+        get => _canCleanLocal;
+        set { if (_canCleanLocal == value) return; _canCleanLocal = value; OnChanged(); }
+    }
+
+    /// <summary>Idem para o botao "Limpar Cloud".</summary>
+    [JsonIgnore]
+    public bool CanCleanCloud
+    {
+        get => _canCleanCloud;
+        set { if (_canCleanCloud == value) return; _canCleanCloud = value; OnChanged(); }
+    }
+
     /// <summary>Idem para o botao "Fechar Cloud".</summary>
     [JsonIgnore]
     public bool CanCloseCloud

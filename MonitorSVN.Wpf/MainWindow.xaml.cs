@@ -704,6 +704,9 @@ public partial class MainWindow : Window
     private void RefreshFolderStates(bool force = false)
     {
         if (!force && _folderTick++ % 5 != 0) return;
+        // versao com build em andamento: o Jenkins esta escrevendo na pasta, nao pode limpar
+        var building = _entries.Where(e => e.Status == BuildStatus.InProgress)
+            .Select(e => VersionFolders.BaseName(e.Version)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in _entries)
         {
             var local = FolderFor(entry, false);
@@ -713,6 +716,9 @@ public partial class MainWindow : Window
             entry.LocalState = VersionFolders.StateOf(local, localActive);
             entry.CloudState = VersionFolders.StateOf(cloud, cloudActive);
             var generated = entry.Status == BuildStatus.Generated;
+            var busy = building.Contains(VersionFolders.BaseName(entry.Version));
+            entry.CanCleanLocal = !busy && !localActive && entry.LocalState != FolderState.Missing && FolderCleaner.HasRemovable(local);
+            entry.CanCleanCloud = !busy && !cloudActive && entry.CloudState != FolderState.Missing && FolderCleaner.HasRemovable(cloud);
             entry.CanCloseLocal = VersionFolders.CanClose(generated, entry.LocalState, localActive, _role.IsMonitor);
             entry.CanCloseCloud = VersionFolders.CanClose(generated, entry.CloudState, cloudActive, _role.IsMonitor);
         }
@@ -747,7 +753,7 @@ public partial class MainWindow : Window
     /// <summary>Liga/desliga os itens do menu conforme as pastas Local e Cloud existam para a linha clicada.</summary>
     private void UpdateVersionMenu(LogEntry entry)
     {
-        foreach (var (item, cloud) in new[] { (mnuCloseLocal, false), (mnuCloseCloud, true), (mnuCopyLocal, false), (mnuCopyCloud, true) })
+        foreach (var (item, cloud) in new[] { (mnuCloseLocal, false), (mnuCloseCloud, true), (mnuCopyLocal, false), (mnuCopyCloud, true), (mnuCleanLocal, false), (mnuCleanCloud, true) })
         {
             var folder = FolderFor(entry, cloud);
             var exists = Directory.Exists(folder);
@@ -786,6 +792,104 @@ public partial class MainWindow : Window
 
     private void MnuCloseLocal_Click(object sender, RoutedEventArgs e) => CloseVersion(cloud: false);
     private void MnuCloseCloud_Click(object sender, RoutedEventArgs e) => CloseVersion(cloud: true);
+    private void MnuCleanLocal_Click(object sender, RoutedEventArgs e) => CleanSelected(cloud: false);
+    private void MnuCleanCloud_Click(object sender, RoutedEventArgs e) => CleanSelected(cloud: true);
+
+    private void CleanSelected(bool cloud)
+    {
+        if (grid.SelectedItem is LogEntry entry) CleanVersion(entry, cloud);
+    }
+
+    /// <summary>Botoes "Limpar Local" / "Limpar Cloud" da linha.</summary>
+    private void BtnCleanRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LogEntry entry, Tag: string kind }) return;
+        CleanVersion(entry, cloud: kind == "Cloud");
+    }
+
+    private bool _cleaning;
+
+    /// <summary>
+    /// Limpa a pasta Local ou Cloud da versao (tudo, menos comandosCMD). Pede confirmacao mostrando o que vai embora,
+    /// trava o projeto contra outro operador e registra o resultado no log.
+    /// </summary>
+    private async void CleanVersion(LogEntry entry, bool cloud)
+    {
+        if (_cleaning) return;
+        _cleaning = true;
+        try { await SafeAsync(() => CleanVersionAsync(entry, cloud), "Limpeza da pasta"); }
+        finally { _cleaning = false; }
+    }
+
+    private async Task CleanVersionAsync(LogEntry entry, bool cloud)
+    {
+        CollectSettings();
+        var kind = KindName(cloud);
+        var folder = FolderFor(entry, cloud);
+
+        if (FolderCleaner.BlockReason(_settings.GenerationRoot, folder) is { } blocked)
+        {
+            MessageDialog.Info(this, "Limpeza não iniciada", blocked);
+            return;
+        }
+        if (_entries.Any(x => x.Status == BuildStatus.InProgress &&
+                              VersionFolders.BaseName(x.Version).Equals(VersionFolders.BaseName(entry.Version), StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageDialog.Info(this, "Limpeza não iniciada", "Esta versão tem um build em andamento no Jenkins, que escreve nesta pasta. Aguarde terminar.");
+            return;
+        }
+        if (_closing.IsActive(folder))
+        {
+            MessageDialog.Info(this, "Limpeza não iniciada", $"Há um fechamento na fila ou em andamento nesta pasta ({_closing.ProgressText(folder)}). Aguarde terminar ou cancele.");
+            return;
+        }
+
+        var plan = await Task.Run(() => FolderCleaner.Plan(folder));
+        if (plan.IsEmpty)
+        {
+            MessageDialog.Info(this, "Limpeza", $"Não há nada para limpar: a pasta {kind} só tem a {ClosingService.CommandsFolder}.");
+            return;
+        }
+        if (!MessageDialog.Confirm(this, "Atenção",
+                $"Limpar a pasta {kind} da versão {entry.Version}?{Environment.NewLine}{Environment.NewLine}" +
+                $"Pasta: {folder}{Environment.NewLine}" +
+                $"Serão apagados {plan.Files} arquivo(s) e {plan.Folders} pasta(s) ({plan.Bytes / 1048576.0:N1} MB).{Environment.NewLine}" +
+                $"A pasta {ClosingService.CommandsFolder} é mantida.{Environment.NewLine}{Environment.NewLine}" +
+                "Isto não pode ser desfeito."))
+            return;
+
+        ProjectLock projectLock;
+        try { projectLock = new ProjectLock(folder, "Limpeza").Acquire(); }
+        catch (ProjectLockedException ex)
+        {
+            AppLog.Warn($"Limpeza {kind} bloqueada ({entry.Version}): projeto em uso: {ex.Owner.Describe()}.");
+            MessageDialog.Info(this, "Limpeza não iniciada", $"Este projeto está em uso.{Environment.NewLine}{Environment.NewLine}{ex.Owner.Describe()}.{Environment.NewLine}{Environment.NewLine}Aguarde terminar.");
+            return;
+        }
+
+        CleanResult result;
+        try
+        {
+            AppLog.Info($"Limpeza {kind} iniciada por {Environment.UserName}: {folder} ({plan.Files} arquivo(s), {plan.Folders} pasta(s)).");
+            result = await Task.Run(() => FolderCleaner.Clean(folder));
+        }
+        finally { projectLock.Dispose(); }
+
+        AppLog.Info($"Limpeza {kind} concluida: {entry.Version}, {result.Files} arquivo(s) e {result.Folders} pasta(s) apagados " +
+                    $"({result.Bytes / 1048576.0:N1} MB), {result.Failures.Count} falha(s).");
+        foreach (var failure in result.Failures) AppLog.Warn($"Limpeza {kind} ({entry.Version}): nao apagou {failure}");
+
+        _closing.Forget(folder);   // a pasta esta vazia: o resultado do fechamento antigo nao vale mais
+        RefreshFolderStates(force: true);
+        RefreshClosingTexts();
+
+        var text = $"Pasta {kind} limpa: {result.Files} arquivo(s) e {result.Folders} pasta(s) apagados ({result.Bytes / 1048576.0:N1} MB).";
+        if (result.Failures.Count > 0)
+            text += $"{Environment.NewLine}{Environment.NewLine}Não foi possível apagar {result.Failures.Count} item(ns) (em uso ou sem permissão):{Environment.NewLine}" +
+                    string.Join(Environment.NewLine, result.Failures.Take(5)) + (result.Failures.Count > 5 ? Environment.NewLine + "…" : "");
+        MessageDialog.Info(this, "Limpeza", text);
+    }
+
     private void MnuCopyLocal_Click(object sender, RoutedEventArgs e) => CopyVersion(cloud: false);
     private void MnuCopyCloud_Click(object sender, RoutedEventArgs e) => CopyVersion(cloud: true);
 

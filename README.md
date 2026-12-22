@@ -10,6 +10,7 @@ VarreduraSistema (Python). Os dois sistemas continuam compatíveis entre si (vej
 - [Uso diário](#uso-diário)
 - [Fechar uma versão](#fechar-uma-versão)
 - [Copiar uma versão](#copiar-uma-versão)
+- [Limpar uma versão](#limpar-uma-versão)
 - [Fechamento automático](#fechamento-automático)
 - [Vários operadores no mesmo servidor](#vários-operadores-no-mesmo-servidor)
 - [Avisos, Modelos e Resumo](#avisos-modelos-e-resumo)
@@ -136,6 +137,7 @@ diretórios configurados, sem depender do histórico do app (que só guarda o qu
 | **Fechar versão: Local** / **Fechar versão: Cloud** | Inicia o fechamento da pasta Local ou da pasta Cloud da versão (compacta os arquivos). Só em linhas **Gerado**. O item fica desligado se a pasta não existir. |
 | **Cancelar fechamento** | Cancela os fechamentos da versão que estão na fila ou em andamento (Local e/ou Cloud). |
 | **Copiar para a rede: Local** / **Copiar para a rede: Cloud** | Abre a janela que copia os ZIPs da pasta Local ou Cloud para o destino na rede. Só em linhas **Gerado**. |
+| **Limpar pasta: Local** / **Limpar pasta: Cloud** | Esvazia a pasta Local ou Cloud da versão, **menos a `comandosCMD`**. Veja [Limpar uma versão](#limpar-uma-versão). O mesmo que os botões da coluna **Limpar**. |
 | Reprocessar | Dispara o build de novo (use se o build travou ou se perdeu no Jenkins). |
 | Excluir (somente com erro) | Remove a linha com erro da lista. |
 
@@ -245,9 +247,35 @@ A cópia envia os `.zip` da versão para a pasta de destino na rede, confere cad
 - Move o que já existia no destino para um backup, coloca os arquivos novos e, **se algo falhar, desfaz tudo**,
   restaurando o que estava antes.
 - Só então apaga da origem **os ZIPs que foram copiados e não mudaram** desde a cópia. A pasta `comandosCMD` é sempre
-  preservada. O que não for ZIP continua na origem e é listado na janela (use **Limpar Pasta** no Varredura, se quiser removê-los).
+  preservada. O que não for ZIP continua na origem e é listado na janela (use [Limpar uma versão](#limpar-uma-versão), se quiser removê-los).
 - Se a origem mudar durante a cópia, ela falha e nada é alterado no destino.
 - ZIPs que já estavam no destino e não fazem parte desta cópia **não são apagados**; a janela os lista.
+
+---
+
+## Limpar uma versão
+
+Esvazia a pasta **Local** ou **Cloud** da versão, mantendo a pasta **`comandosCMD`** (com o BAT de fechamento) e tudo o
+que há dentro dela. A pasta da versão continua existindo. Serve, por exemplo, para tirar da origem o que sobrou
+depois de uma cópia.
+
+**Como usar.** Na tabela, coluna **Limpar**, clique em **Local** ou **Cloud** (ou botão direito na linha →
+**Limpar pasta: Local / Cloud**). O botão só fica ativo se a pasta existe e tem algo além da `comandosCMD`.
+
+O app mostra o que vai ser apagado (arquivos, pastas e tamanho) e pede confirmação. **Não dá para desfazer.**
+
+**Proteções**
+- Só limpa pasta que esteja **diretamente dentro da pasta raiz de geração**. A própria raiz, pastas mais fundas e
+  qualquer outro lugar são recusados.
+- Não limpa enquanto a versão tem **build em andamento** no Jenkins (ele escreve na pasta) nem durante um
+  **fechamento** na fila ou rodando.
+- Usa a mesma **trava por pasta** do fechamento e da cópia: se outro operador está usando a pasta, o app avisa quem é
+  e não limpa.
+- Atalhos de pasta (links) são removidos sem apagar o que eles apontam.
+- Arquivo somente leitura é apagado normalmente. Se algum item estiver **em uso** ou sem permissão, ele fica, a
+  limpeza segue com o resto e o app lista o que não foi apagado.
+- A limpeza fica registrada no log (usuário, pasta, quantos arquivos e pastas, falhas). Depois dela, a coluna
+  **Fechamento** daquela pasta volta a ficar vazia.
 
 ---
 
@@ -430,6 +458,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
   - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
   - Fechamento: `ClosingRunner` (executa o BAT), `ClosingService` (fila, trava, aprendizado do padrão e memória de ZIPs), `AutoChain`.
   - Cópia: `CopyRules` (regras e validações), `DestinationFinder`, `CopyService` (cópia transacional).
+  - Limpeza: `FolderCleaner` (esvazia a pasta da versão, preservando a `comandosCMD`).
   - Compartilhados: `ProjectLock`, `ProjectPattern` e `ProjectAnalyzer` (padrão de arquivos), `ZipMemory`, `ZipNameValidator`, `VersionReader`.
 - `MonitorSVN.Wpf/MainWindow.xaml` e `CopyWindow.cs`: telas.
 - `MonitorSVN.Tests`: testes (xUnit) das regras de versão, do parser, do fechamento, da cópia, das travas e do padrão.

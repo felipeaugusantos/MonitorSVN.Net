@@ -402,6 +402,9 @@
                                 <MenuItem x:Name="mnuCopyLocal" Header="Copiar para a rede: Local" Click="MnuCopyLocal_Click"/>
                                 <MenuItem x:Name="mnuCopyCloud" Header="Copiar para a rede: Cloud" Click="MnuCopyCloud_Click"/>
                                 <Separator/>
+                                <MenuItem x:Name="mnuCleanLocal" Header="Limpar pasta: Local" Click="MnuCleanLocal_Click"/>
+                                <MenuItem x:Name="mnuCleanCloud" Header="Limpar pasta: Cloud" Click="MnuCleanCloud_Click"/>
+                                <Separator/>
                                 <MenuItem Header="Reprocessar" Click="MnuReprocess_Click"/>
                                 <MenuItem Header="Excluir (somente com erro)" Click="MnuDelete_Click"/>
                             </ContextMenu>
@@ -512,6 +515,22 @@
                                                     MinHeight="0" Height="26" Padding="8,0" FontSize="11"
                                                     IsEnabled="{Binding CanCloseCloud}" Click="BtnCloseRow_Click"
                                                     ToolTip="Compacta os arquivos da pasta Cloud (habilita quando ela tem os arquivos e ainda não foi fechada)"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Limpar" Width="124" HeaderStyle="{StaticResource HeaderCenter}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource DangerButton}" Content="Local" Tag="Local"
+                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11" Margin="0,0,4,0"
+                                                    IsEnabled="{Binding CanCleanLocal}" Click="BtnCleanRow_Click"
+                                                    ToolTip="Apaga tudo da pasta Local da versão, menos a pasta comandosCMD (pede confirmação)"/>
+                                            <Button Style="{StaticResource DangerButton}" Content="Cloud" Tag="Cloud"
+                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11"
+                                                    IsEnabled="{Binding CanCleanCloud}" Click="BtnCleanRow_Click"
+                                                    ToolTip="Apaga tudo da pasta Cloud da versão, menos a pasta comandosCMD (pede confirmação)"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
