@@ -7,8 +7,16 @@ namespace MonitorSVN.Services;
 /// <summary>Um script .sql encontrado numa pasta de versao.</summary>
 public sealed record ScriptRow(string Version, string Name, long Size, string Path, int? Number, bool Duplicate)
 {
-    public string Status => Duplicate ? "Duplicado" : "Rodar";
+    /// <summary>Conferencia com o banco modelo; null = nao comparado.</summary>
+    public ScriptCheck? Check { get; set; }
+    public string Status => Duplicate ? "Duplicado" : Check?.StatusText ?? "Rodar";
+    /// <summary>Entra no .sql unico.</summary>
+    public bool NeedsRun => !Duplicate && (Check?.NeedsRun ?? true);
+    public string Summary => Duplicate ? "" : Check?.Summary ?? "";
     public string SizeText => Size.ToString("N0");
+
+    /// <summary>Le o script como texto sem perder byte nenhum (Latin1), para conferir e para regravar igual.</summary>
+    public string ReadText() => System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(Path));
 }
 
 /// <summary>
@@ -85,28 +93,44 @@ public static class ScriptScanner
     public static string ToCsv(IEnumerable<ScriptRow> rows)
     {
         static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
-        var sb = new StringBuilder("Situação;Versão;Script;Tamanho (bytes);Caminho").Append("\r\n");
-        foreach (var r in rows) sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{r.Size};{Q(r.Path)}\r\n");
+        var sb = new StringBuilder("Situação;Versão;Script;Tamanho (bytes);Comandos;Caminho").Append("\r\n");
+        foreach (var r in rows) sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{r.Size};{Q(r.Summary)};{Q(r.Path)}\r\n");
         return sb.ToString();
     }
 
     /// <summary>
-    /// Junta os scripts a rodar (sem os duplicados) num so arquivo, na ordem, com um cabecalho por script. Os bytes de
-    /// cada script sao mantidos como estao (so tira o BOM), para nao estragar acentos de arquivos ANSI.
+    /// Junta os scripts a rodar (sem os duplicados e sem os ja aplicados) num so arquivo, na ordem, com um cabecalho por
+    /// script. Script conferido com o banco leva so os comandos que faltam (e os que nao da para conferir); os que
+    /// divergem ficam como comentario. Os bytes sao mantidos como estao (so tira o BOM), para nao estragar acentos ANSI.
     /// </summary>
     public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems)
     {
         using var ms = new MemoryStream();
         void Put(byte[] b) => ms.Write(b, 0, b.Length);
         var eol = Encoding.ASCII.GetBytes("\r\n");
-        foreach (var r in rows.Where(r => !r.Duplicate))
+        foreach (var r in rows.Where(r => r.NeedsRun))
         {
             byte[] data;
             try { data = File.ReadAllBytes(r.Path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); continue; }
             var start = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : 0;
-            Put(Encoding.UTF8.GetBytes($"-- ===== {r.Name} (versao {r.Version}) =====\r\n"));
-            ms.Write(data, start, data.Length - start);
+            if (r.Check is null)
+            {
+                Put(Encoding.ASCII.GetBytes($"-- ===== {r.Name} (versao {r.Version}) =====\r\n"));
+                ms.Write(data, start, data.Length - start);
+            }
+            else
+            {
+                var pending = r.Check.Commands.Where(c => c.State is CmdState.Missing or CmdState.Unverifiable).ToList();
+                Put(Encoding.ASCII.GetBytes($"-- ===== {r.Name} (versao {r.Version}): {pending.Count} de {r.Check.Commands.Count} comando(s) =====\r\n"));
+                foreach (var c in r.Check.Commands.Where(c => c.State == CmdState.Diverges))
+                    Put(Encoding.ASCII.GetBytes("-- DIVERGE (nao incluido): " + c.Detail.Replace('\r', ' ').Replace('\n', ' ') + "\r\n"));
+                foreach (var c in pending)
+                {
+                    Put(Encoding.Latin1.GetBytes(c.Cmd.Text.Trim()));
+                    Put(eol);
+                }
+            }
             Put(eol); Put(eol);
         }
         return ms.ToArray();

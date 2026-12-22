@@ -11,6 +11,7 @@ namespace MonitorSVN;
 /// <summary>
 /// Scripts a rodar: o usuario informa a pasta que tem uma subpasta por versao, marca quais versoes entram e a tela
 /// varre os .sql (pasta SCRIPTS de cada uma), mostrando o que rodar e o que e duplicado (mesmo nome e tamanho).
+/// Se um banco modelo (MySQL) for escolhido, confere os ADD COLUMN de cada script com a estrutura dele.
 /// Exporta CSV e gera um .sql unico com o que falta rodar.
 /// </summary>
 public sealed class ScriptsWindow : Window
@@ -26,7 +27,16 @@ public sealed class ScriptsWindow : Window
     private readonly TextBox _root = new() { Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBox _sub = new() { Width = 120, Height = 32, VerticalContentAlignment = VerticalAlignment.Center,
         ToolTip = "Subpasta de cada versão onde ficam os .sql. Vazio = a própria pasta da versão." };
-    private readonly ListBox _folders = new() { Height = 150 };
+    private readonly ListBox _folders = new() { Height = 120 };
+    private const string NoCompare = "(não comparar com o banco)";
+    private readonly TextBox _host = new() { Width = 170, Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "IP ou nome do servidor MySQL." };
+    private readonly TextBox _port = new() { Width = 70, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox _user = new() { Width = 130, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly PasswordBox _pass = new() { Width = 150, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly ComboBox _db = new() { Width = 220, Height = 32, ToolTip = "Banco modelo da versão. O app só lê a estrutura (information_schema), nunca altera o banco." };
+    private readonly Button _connect = new() { Content = "Conectar", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly TextBox _detail = new() { Height = 110, IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), Margin = new Thickness(0, 8, 0, 0) };
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _scan = new() { Content = "Varrer", Width = 110, Height = 34, IsDefault = true };
@@ -42,9 +52,9 @@ public sealed class ScriptsWindow : Window
         Owner = owner;
         Title = "Scripts a rodar";
         Width = 1000;
-        Height = 760;
-        MinWidth = 760;
-        MinHeight = 520;
+        Height = 900;
+        MinWidth = 820;
+        MinHeight = 620;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
@@ -55,6 +65,13 @@ public sealed class ScriptsWindow : Window
 
         _root.Text = settings.ScriptsRoot;
         _sub.Text = settings.ScriptsSubfolder;
+        _host.Text = settings.MySqlHost;
+        _port.Text = settings.MySqlPort.ToString();
+        _user.Text = settings.MySqlUser;
+        _pass.Password = settings.MySqlPassword;
+        _db.Items.Add(NoCompare);
+        _db.SelectedIndex = 0;
+        _connect.Click += async (_, _) => await ConnectAsync();
 
         var browse = new Button { Content = "Procurar…", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
         browse.Click += (_, _) => Browse();
@@ -80,12 +97,15 @@ public sealed class ScriptsWindow : Window
         marks.Children.Add(all);
         marks.Children.Add(none);
 
-        ResumoWindow.AddColumn(_grid, "Situação", nameof(ScriptRow.Status), 90);
-        ResumoWindow.AddColumn(_grid, "Versão", nameof(ScriptRow.Version), 200);
-        ResumoWindow.AddColumn(_grid, "Script", nameof(ScriptRow.Name), 220);
-        ResumoWindow.AddColumn(_grid, "Tamanho (bytes)", nameof(ScriptRow.SizeText), 120);
-        _grid.Columns.Add(new DataGridTextColumn { Header = "Caminho", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Path)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        ResumoWindow.AddColumn(_grid, "Situação", nameof(ScriptRow.Status), 110);
+        ResumoWindow.AddColumn(_grid, "Versão", nameof(ScriptRow.Version), 160);
+        ResumoWindow.AddColumn(_grid, "Script", nameof(ScriptRow.Name), 170);
+        ResumoWindow.AddColumn(_grid, "Tamanho", nameof(ScriptRow.SizeText), 80);
+        _grid.Columns.Add(new DataGridTextColumn { Header = "Comandos", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Summary)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         _grid.VerticalAlignment = VerticalAlignment.Stretch;
+        _grid.SelectionChanged += (_, _) => ShowDetail();
+        _detail.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        _detail.SetResourceReference(ForegroundProperty, "TextBrush");
 
         _scan.SetResourceReference(StyleProperty, "PrimaryButton");
         _scan.Click += async (_, _) => await ScanAsync();
@@ -111,6 +131,25 @@ public sealed class ScriptsWindow : Window
         var subRow = new StackPanel { Orientation = Orientation.Horizontal };
         subRow.Children.Add(_sub);
 
+        TextBlock Small(string t, Thickness m)
+        {
+            var l = new TextBlock { Text = t, VerticalAlignment = VerticalAlignment.Center, Margin = m };
+            l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            return l;
+        }
+        var dbRow = new StackPanel { Orientation = Orientation.Horizontal };
+        dbRow.Children.Add(_host);
+        dbRow.Children.Add(Small("porta", new Thickness(10, 0, 4, 0)));
+        dbRow.Children.Add(_port);
+        dbRow.Children.Add(Small("usuário", new Thickness(10, 0, 4, 0)));
+        dbRow.Children.Add(_user);
+        dbRow.Children.Add(Small("senha", new Thickness(10, 0, 4, 0)));
+        dbRow.Children.Add(_pass);
+        dbRow.Children.Add(_connect);
+        var dbPick = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        dbPick.Children.Add(Small("banco modelo", new Thickness(0, 0, 8, 0)));
+        dbPick.Children.Add(_db);
+
         var top = new StackPanel();
         top.Children.Add(Lbl("Pasta das versões (cada subpasta é uma versão)"));
         top.Children.Add(rootRow);
@@ -119,18 +158,24 @@ public sealed class ScriptsWindow : Window
         top.Children.Add(Lbl("Versões a varrer", 10));
         top.Children.Add(_folders);
         top.Children.Add(marks);
+        top.Children.Add(Lbl("Servidor MySQL (opcional: compara os ADD de coluna com o banco modelo)", 10));
+        top.Children.Add(dbRow);
+        top.Children.Add(dbPick);
 
         var root = new Grid { Margin = new Thickness(20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(_grid, 1);
         _grid.Margin = new Thickness(0, 12, 0, 0);
-        Grid.SetRow(_status, 2);
-        Grid.SetRow(buttons, 3);
+        Grid.SetRow(_detail, 2);
+        Grid.SetRow(_status, 3);
+        Grid.SetRow(buttons, 4);
         root.Children.Add(top);
         root.Children.Add(_grid);
+        root.Children.Add(_detail);
         root.Children.Add(_status);
         root.Children.Add(buttons);
         Content = root;
@@ -154,6 +199,46 @@ public sealed class ScriptsWindow : Window
     }
 
     private void SetStatus(string text) => _status.Text = text;
+
+    private string? SelectedDatabase => _db.SelectedItem is string d && d != NoCompare ? d : null;
+
+    private int PortValue => int.TryParse(_port.Text, out var p) && p is > 0 and < 65536 ? p : 3306;
+
+    private async Task ConnectAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_host.Text)) { SetStatus("Informe o servidor (IP) do MySQL."); return; }
+        _connect.IsEnabled = false;
+        SetStatus("Conectando ao MySQL…");
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var dbs = await MySqlSchema.ListDatabasesAsync(_host.Text, PortValue, _user.Text, _pass.Password, cts.Token);
+            var keep = _settings.MySqlDatabase;
+            _db.Items.Clear();
+            _db.Items.Add(NoCompare);
+            foreach (var d in dbs) _db.Items.Add(d);
+            _db.SelectedItem = dbs.Contains(keep, StringComparer.OrdinalIgnoreCase) ? dbs.First(d => string.Equals(d, keep, StringComparison.OrdinalIgnoreCase)) : NoCompare;
+            SetStatus($"Conectado. {dbs.Count} banco(s): escolha o banco modelo da versão e clique em Varrer.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Conexão com o MySQL falhou.", ex);
+            SetStatus("Não foi possível conectar ao MySQL: " + ex.Message);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _connect.IsEnabled = true;
+        }
+    }
+
+    private void ShowDetail()
+    {
+        _detail.Text = _grid.SelectedItem is ScriptRow { Check: { } check } ? ScriptChecker.Describe(check)
+            : _grid.SelectedItem is ScriptRow { Duplicate: true } ? "Duplicado: já aparece antes, com o mesmo nome e tamanho."
+            : "";
+    }
 
     private IEnumerable<FolderItem> Items => _folders.Items.OfType<FolderItem>();
 
@@ -192,6 +277,11 @@ public sealed class ScriptsWindow : Window
     {
         _settings.ScriptsRoot = _root.Text.Trim();
         _settings.ScriptsSubfolder = _sub.Text.Trim();
+        _settings.MySqlHost = _host.Text.Trim();
+        _settings.MySqlPort = int.TryParse(_port.Text, out var port) && port is > 0 and < 65536 ? port : 3306;
+        _settings.MySqlUser = _user.Text.Trim();
+        _settings.MySqlPassword = _pass.Password;
+        _settings.MySqlDatabase = SelectedDatabase ?? "";
         if (_folders.Items.Count > 0)
             _settings.ScriptsFolders = Items.Where(i => i.Checked).Select(i => i.Name).ToList();
         _save();
@@ -207,6 +297,11 @@ public sealed class ScriptsWindow : Window
         var ct = _cts.Token;
         var root = _root.Text.Trim();
         var sub = _sub.Text.Trim();
+        var database = SelectedDatabase;
+        var host = _host.Text;
+        var port = PortValue;
+        var user = _user.Text;
+        var pass = _pass.Password;
 
         _scan.IsEnabled = false;
         _csv.IsEnabled = _sql.IsEnabled = false;
@@ -217,16 +312,39 @@ public sealed class ScriptsWindow : Window
         {
             var problems = new List<string>();
             _rows = await Task.Run(() => ScriptScanner.Scan(root, chosen, sub, problems, ct), ct);
+            if (database is not null)
+            {
+                SetStatus($"Lendo a estrutura do banco {database}…");
+                var schema = await MySqlSchema.LoadAsync(host, port, user, pass, database, ct);
+                await Task.Run(() =>
+                {
+                    foreach (var r in _rows.Where(r => !r.Duplicate))
+                    {
+                        try { r.Check = ScriptChecker.Check(r.ReadText(), schema); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); }
+                    }
+                }, ct);
+            }
             _grid.ItemsSource = _rows;
-            var toRun = _rows.Count(r => !r.Duplicate);
-            var text = $"{_rows.Count} script(s) em {chosen.Count} versão(ões): {toRun} a rodar, {_rows.Count - toRun} duplicado(s) (mesmo nome e tamanho).";
+            var toRun = _rows.Count(r => r.NeedsRun);
+            var text = database is null
+                ? $"{_rows.Count} script(s) em {chosen.Count} versão(ões): {toRun} a rodar, {_rows.Count - toRun} duplicado(s) (mesmo nome e tamanho). Sem comparar com o banco."
+                : $"{_rows.Count} script(s) em {chosen.Count} versão(ões), comparados com o banco {database}: {toRun} a rodar, " +
+                  $"{_rows.Count(r => r.Check?.StatusText == "Já aplicado")} já aplicado(s), {_rows.Count(r => r.Check?.StatusText == "Divergente")} divergente(s), " +
+                  $"{_rows.Count(r => r.Duplicate)} duplicado(s).";
             if (problems.Count > 0) text += Environment.NewLine + string.Join(" | ", problems);
             SetStatus(text);
             _csv.IsEnabled = _rows.Count > 0;
             _sql.IsEnabled = toRun > 0;
+            _detail.Text = "";
             AppLog.Info($"Scripts a rodar: {_rows.Count} em {chosen.Count} versão(ões), {toRun} a rodar, {problems.Count} problema(s).");
         }
         catch (OperationCanceledException) { }
+        catch (Exception ex) when (database is not null && ex is not IOException)
+        {
+            AppLog.Warn("Comparação com o banco falhou.", ex);
+            SetStatus("Não foi possível ler o banco " + database + ": " + ex.Message);
+        }
         finally
         {
             Mouse.OverrideCursor = null;
@@ -255,7 +373,7 @@ public sealed class ScriptsWindow : Window
             var problems = new List<string>();
             var data = ScriptScanner.Combine(_rows, problems);
             File.WriteAllBytes(dlg.FileName, data);
-            var text = $"Gravado em {dlg.FileName} ({_rows.Count(r => !r.Duplicate)} script(s)).";
+            var text = $"Gravado em {dlg.FileName} ({_rows.Count(r => r.NeedsRun)} script(s)).";
             if (problems.Count > 0) text += Environment.NewLine + "Não leu: " + string.Join(" | ", problems);
             SetStatus(text);
         }

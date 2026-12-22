@@ -51,6 +51,7 @@ public sealed class SettingsStore
         if (s.RememberCredentials) s.Password = Unprotect(s.ProtectedPassword);
         s.SmtpPassword = Unprotect(s.ProtectedSmtpPassword);
         s.ChatWebhook = Unprotect(s.ProtectedChatWebhook);
+        s.MySqlPassword = Unprotect(s.ProtectedMySqlPassword);
         return s;
     }
 
@@ -58,6 +59,7 @@ public sealed class SettingsStore
     {
         s.ProtectedSmtpPassword = Protect(s.SmtpPassword);
         s.ProtectedChatWebhook = Protect(s.ChatWebhook);
+        s.ProtectedMySqlPassword = Protect(s.MySqlPassword);
         s.ProtectedPassword = s.RememberCredentials ? Protect(s.Password) : "";
         WriteAtomic(SettingsPath, JsonSerializer.Serialize(s, Json));
     }

@@ -54,6 +54,15 @@ public sealed class AppSettings
     /// <summary>Subpasta de cada versao onde ficam os scripts. Vazio = a propria pasta da versao.</summary>
     public string ScriptsSubfolder { get; set; } = "SCRIPTS";
 
+    /// <summary>Servidor MySQL do banco modelo (tela Scripts a rodar). So leitura da estrutura.</summary>
+    public string MySqlHost { get; set; } = "";
+    public int MySqlPort { get; set; } = 3306;
+    public string MySqlUser { get; set; } = "";
+    public string ProtectedMySqlPassword { get; set; } = "";
+    [JsonIgnore] public string MySqlPassword { get; set; } = "";
+    /// <summary>Banco escolhido para a comparacao. Vazio = nao compara.</summary>
+    public string MySqlDatabase { get; set; } = "";
+
     /// <summary>De quantos em quantos minutos o SVN e consultado (alinhado ao relogio: 60 = hora cheia).</summary>
     public int ScanIntervalMinutes { get; set; } = 60;
 
