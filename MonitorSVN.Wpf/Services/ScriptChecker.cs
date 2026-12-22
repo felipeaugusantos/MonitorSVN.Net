@@ -144,9 +144,7 @@ public static class ScriptChecker
                     : R(cmd, CmdState.Exists, $"A coluna {cmd.Table}.{cmd.Column} já foi removida.");
             }
             case SqlKind.CreateTable:
-                return schema.Tables.ContainsKey(cmd.Table!)
-                    ? R(cmd, CmdState.Exists, $"A tabela {cmd.Table} já existe (as colunas não são comparadas).")
-                    : R(cmd, CmdState.Missing, $"A tabela {cmd.Table} não existe.");
+                return CheckCreateTable(cmd, schema);
             case SqlKind.DropTable:
                 return schema.Tables.ContainsKey(cmd.Table!)
                     ? R(cmd, CmdState.Missing, $"A tabela {cmd.Table} ainda existe.")
@@ -175,6 +173,31 @@ public static class ScriptChecker
 
     private static bool HasIndex(DbSchema schema, string table, string index) =>
         schema.Indexes.TryGetValue(table, out var set) && set.Contains(index);
+
+    /// <summary>
+    /// Tabela que nao existe = falta. Tabela que existe: confere cada coluna do CREATE; se alguma falta ou tem outro tipo,
+    /// e Diverge (rodar o CREATE daria erro, e o app nao inventa um ALTER): o detalhe lista as colunas.
+    /// </summary>
+    private static CheckedCommand CheckCreateTable(SqlCommand cmd, DbSchema schema)
+    {
+        if (!schema.Tables.TryGetValue(cmd.Table!, out var cols))
+            return R(cmd, CmdState.Missing, $"A tabela {cmd.Table} não existe.");
+        if (cmd.Columns.Count == 0)
+            return R(cmd, CmdState.Exists, $"A tabela {cmd.Table} já existe (o script não permite ler as colunas para comparar).");
+        var missing = new List<string>();
+        var different = new List<string>();
+        foreach (var (name, type) in cmd.Columns)
+        {
+            if (!cols.TryGetValue(name, out var actual)) missing.Add(name);
+            else if (!TypeMatches(type, actual)) different.Add($"{name} (banco: {actual}; script: {type})");
+        }
+        if (missing.Count == 0 && different.Count == 0)
+            return R(cmd, CmdState.Exists, $"A tabela {cmd.Table} já existe com as {cmd.Columns.Count} coluna(s) do script.");
+        var parts = new List<string>();
+        if (missing.Count > 0) parts.Add("faltam as colunas " + string.Join(", ", missing));
+        if (different.Count > 0) parts.Add("tipo diferente em " + string.Join(", ", different));
+        return R(cmd, CmdState.Diverges, $"A tabela {cmd.Table} já existe, mas " + string.Join("; ", parts) + ".");
+    }
 
     private static CheckedCommand CheckModify(SqlCommand cmd, string column, DbSchema schema)
     {
@@ -246,6 +269,7 @@ public static class ScriptChecker
             foreach (var c in r.Check.Commands)
             {
                 c.RepeatedOf = null;
+                if (r.RunMark is not null) continue;   // marcado como rodado: nao leva nem "toma" o lugar de outro
                 if (c.State is not (CmdState.Missing or CmdState.Unverifiable)) continue;
                 var key = Norm(SqlScriptParser.StripComments(c.Cmd.Text)).TrimEnd(';').Trim() + "|" + c.Cmd.Delimiter;
                 if (first.TryGetValue(key, out var owner) && !ReferenceEquals(owner, r)) c.RepeatedOf = owner.Name;

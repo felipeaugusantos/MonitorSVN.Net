@@ -165,7 +165,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   | `ADD [COLUMN] coluna tipo(tamanho)` | a coluna existe e o **tipo, o tamanho e a escala batem** (`DECIMAL(12,2)` contra `decimal(12,2)`). Se existe com outro tamanho ou tipo, é *Diverge* |
   | `MODIFY` e `CHANGE COLUMN` | a coluna já está com o tipo pedido (e, no `CHANGE`, com o novo nome) |
   | `DROP COLUMN` | a coluna já foi removida |
-  | `CREATE TABLE` e `DROP TABLE` | a tabela existe / já não existe (as colunas da tabela **não** são comparadas) |
+  | `CREATE TABLE` | a tabela existe **com todas as colunas do script** (mesmo tipo e tamanho; `PRIMARY KEY`, `KEY` e `CONSTRAINT` não entram). Se existe mas falta coluna ou o tipo é outro, é *Diverge* e o detalhe lista as colunas. `CREATE TABLE … LIKE` e `AS SELECT` só conferem a existência |
+  | `DROP TABLE` | a tabela já não existe |
   | `CREATE INDEX`, `ADD INDEX`, `ADD UNIQUE [KEY]` e `DROP INDEX` | o índice existe / já não existe |
   | `CREATE PROCEDURE`, `FUNCTION` e `TRIGGER` | existe **com o mesmo corpo** (comparado sem diferenciar espaços e maiúsculas). Com corpo diferente é *Diverge* |
   | `CREATE VIEW` | a view existe (o conteúdo da view não é comparado) |
@@ -190,7 +191,17 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   - **Comandos que não dá para conferir** vão numa **seção própria, no fim do arquivo**, com o aviso para revisar antes
     de rodar (podem já ter sido executados). A caixa **Incluir no .sql os comandos que não dá para conferir** (marcada
     por padrão) controla isso; desmarcada, eles ficam de fora e o arquivo termina com a contagem dos não incluídos.
+  - **`USE` do banco.** Com um banco escolhido, o arquivo abre com `-- Banco modelo: nome` e `` USE `nome`; ``, para não
+    rodar no banco errado.
   - Os scripts originais nunca são alterados (nem o conteúdo, nem a data); só o arquivo novo é gravado.
+- **Marcar como rodados.** Os `INSERT`, `UPDATE` e outros comandos que não dá para conferir voltariam a cada varredura.
+  Depois de gerar o `.sql` e rodá-lo, clique em **Marcar como rodados** (pede confirmação): os scripts do arquivo
+  gerado ficam registrados e, nas próximas varreduras **desse banco**, aparecem como *Já rodado* (com a data) e não
+  entram mais no arquivo. O registro é **só deste computador** (`scripts_rodados.json`, na pasta de dados), por servidor,
+  banco, nome e tamanho do script; nada é executado nem alterado no banco. **Desmarcar selecionado** tira a marca de um
+  script. Só vale com um banco escolhido.
+- **Janela.** Ela se ajusta ao tamanho da tela; quando é baixa, a parte de cima (pasta, versões e MySQL) rola e o
+  resultado e os botões continuam visíveis.
 
 ### Menu do botão direito na linha
 
@@ -461,6 +472,7 @@ Tudo fica em `%APPDATA%\MonitorSVN` (ou na pasta indicada pela variável de ambi
 |---|---|
 | `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
 | `entries.json` | Histórico da tabela (90 dias), com o item da fila e o número do build no Jenkins de cada linha. |
+| `scripts_rodados.json` | Scripts que você marcou como rodados na tela Scripts a rodar (servidor, banco, nome, tamanho e data). Só deste computador. |
 | `logs\monitorsvn-AAAAMMDD.log` | Log do dia. Registra também cada fechamento e cópia (com usuário, origem, destino e SHA-256). Apagado após 30 dias. |
 | `logs\fechamentos_bat\<versão>_<data>.log` | Saída do BAT de cada fechamento. Apagado após 90 dias, ao abrir o app. |
 
@@ -531,7 +543,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
   - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
   - Fechamento: `ClosingRunner` (executa o BAT), `ClosingService` (fila, trava, aprendizado do padrão e memória de ZIPs), `AutoChain`.
   - Cópia: `CopyRules` (regras e validações), `DestinationFinder`, `CopyService` (cópia transacional).
-  - Scripts: `ScriptScanner` (varre os `.sql`, marca duplicados, gera CSV e o `.sql` único), `SqlScriptParser` (separa os comandos, com `DELIMITER` e `ALTER` de várias cláusulas), `ScriptChecker` (confere com a estrutura do banco e marca o que se repete entre scripts), `MySqlSchema` (leitura do MySQL, pacote MySqlConnector) e `ScriptsWindow` (tela).
+  - Scripts: `ScriptScanner` (varre os `.sql`, marca duplicados, gera CSV e o `.sql` único), `SqlScriptParser` (separa os comandos, com `DELIMITER` e `ALTER` de várias cláusulas), `ScriptChecker` (confere com a estrutura do banco e marca o que se repete entre scripts), `ScriptsRunStore` (registro dos scripts marcados como rodados), `MySqlSchema` (leitura do MySQL, pacote MySqlConnector) e `ScriptsWindow` (tela).
   - Limpeza: `FolderCleaner` (esvazia a pasta da versão, preservando a `comandosCMD`).
   - Compartilhados: `ProjectLock`, `ProjectPattern` e `ProjectAnalyzer` (padrão de arquivos), `ZipMemory`, `ZipNameValidator`, `VersionReader`.
 - `MonitorSVN.Wpf/MainWindow.xaml` e `CopyWindow.cs`: telas.

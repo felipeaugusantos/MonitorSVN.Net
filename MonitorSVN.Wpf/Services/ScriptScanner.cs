@@ -9,10 +9,12 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
 {
     /// <summary>Conferencia com o banco modelo; null = nao comparado.</summary>
     public ScriptCheck? Check { get; set; }
-    public string Status => Duplicate ? "Duplicado" : Check?.StatusText ?? "Rodar";
+    /// <summary>Marca do usuario: este script ja foi rodado neste banco (registro do app). Null = sem marca.</summary>
+    public RunEntry? RunMark { get; set; }
+    public string Status => Duplicate ? "Duplicado" : RunMark is not null ? "Já rodado" : Check?.StatusText ?? "Rodar";
     /// <summary>Entra no .sql unico.</summary>
-    public bool NeedsRun(bool includeUnverifiable = true) => !Duplicate && (Check?.NeedsRun(includeUnverifiable) ?? true);
-    public string Summary => Duplicate ? "" : Check?.Summary ?? "";
+    public bool NeedsRun(bool includeUnverifiable = true) => !Duplicate && RunMark is null && (Check?.NeedsRun(includeUnverifiable) ?? true);
+    public string Summary => Duplicate ? "" : RunMark is not null ? $"marcado como rodado em {RunMark.At:dd/MM/yyyy HH:mm}" : Check?.Summary ?? "";
     public string SizeText => Size.ToString("N0");
 
     /// <summary>Le o script como texto sem perder byte nenhum (Latin1), para conferir e para regravar igual.</summary>
@@ -104,7 +106,7 @@ public static class ScriptScanner
     /// nao da para conferir vao numa secao propria, no fim (ou ficam de fora, se <paramref name="includeUnverifiable"/>
     /// for falso). Os bytes sao mantidos como estao (so tira o BOM), para nao estragar acentos ANSI.
     /// </summary>
-    public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems, bool includeUnverifiable = true)
+    public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems, bool includeUnverifiable = true, string? database = null)
     {
         using var ms = new MemoryStream();
         void Put(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
@@ -119,6 +121,9 @@ public static class ScriptScanner
         static string OneLine(string s) => s.Replace('\r', ' ').Replace('\n', ' ');
 
         var list = rows.Where(r => r.NeedsRun(includeUnverifiable)).ToList();
+        // evita rodar no banco errado: o arquivo ja abre no banco escolhido
+        if (!string.IsNullOrWhiteSpace(database) && list.Count > 0)
+            Put($"-- Banco modelo: {database}\r\nUSE `{database.Replace("`", "``")}`;\r\n\r\n");
         var unverifiable = new List<(ScriptRow Row, List<CheckedCommand> Cmds)>();
         var skipped = 0;
         foreach (var r in list)

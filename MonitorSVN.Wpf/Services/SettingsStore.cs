@@ -20,6 +20,9 @@ public sealed class SettingsStore
         Directory.CreateDirectory(_folder);
     }
 
+    /// <summary>Pasta de dados do app (settings.json, entries.json, logs...).</summary>
+    public string Folder => _folder;
+
     private string SettingsPath => Path.Combine(_folder, "settings.json");
     private string EntriesPath => Path.Combine(_folder, "entries.json");
 

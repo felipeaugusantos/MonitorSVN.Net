@@ -22,6 +22,8 @@ public sealed record SqlCommand(string Text, string? Table = null, string? Colum
     public string? ObjectType { get; init; }
     /// <summary>Delimitador do comando quando o script usa DELIMITER (procedures, triggers); null = ponto e virgula.</summary>
     public string? Delimiter { get; init; }
+    /// <summary>Colunas declaradas num CREATE TABLE (nome e tipo); vazio quando nao da para ler (LIKE, AS SELECT).</summary>
+    public IReadOnlyList<(string Name, string Type)> Columns { get; init; } = Array.Empty<(string, string)>();
 
     public bool IsAddColumn => Kind == SqlKind.AddColumn;
     public bool IsCheckable => Kind != SqlKind.Other;
@@ -175,7 +177,7 @@ public static class SqlScriptParser
         if ((m = DropRoutine.Match(clean)).Success)
             return Single(new SqlCommand(text) { Kind = SqlKind.DropRoutine, ObjectType = m.Groups["k"].Value.ToUpperInvariant(), Name = m.Groups["n"].Value });
         if ((m = CreateTable.Match(clean)).Success)
-            return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.CreateTable });
+            return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.CreateTable, Columns = ReadColumns(clean, m.Index + m.Length) });
         if ((m = DropTable.Match(clean)).Success)
             return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.DropTable });
         if ((m = CreateIndex.Match(clean)).Success)
@@ -197,6 +199,44 @@ public static class SqlScriptParser
         for (var i = 0; i < parsed.Count; i++)
             list.Add(One(parsed[i]! with { Text = (i == 0 ? lead : "") + $"ALTER TABLE {table} {Clean(clauses[i])};" }));
         return list;
+    }
+
+    private static readonly Regex ColumnDef = new($@"^`?(?<c>\w+)`?\s+{TypeRx}", Opt);
+    private static readonly HashSet<string> TableItems = new(StringComparer.OrdinalIgnoreCase)
+        { "PRIMARY", "KEY", "INDEX", "UNIQUE", "CONSTRAINT", "FOREIGN", "FULLTEXT", "SPATIAL", "CHECK", "PERIOD", "LIKE" };
+
+    /// <summary>Colunas entre os parenteses do CREATE TABLE (a partir de <paramref name="from"/>, logo depois do nome da tabela).</summary>
+    private static List<(string Name, string Type)> ReadColumns(string clean, int from)
+    {
+        var cols = new List<(string, string)>();
+        var open = from;
+        while (open < clean.Length && char.IsWhiteSpace(clean[open])) open++;
+        if (open >= clean.Length || clean[open] != '(') return cols;   // CREATE TABLE a LIKE b / AS SELECT
+        var depth = 0;
+        var close = -1;
+        for (var i = open; i < clean.Length && close < 0; i++)
+        {
+            var c = clean[i];
+            if (c is '\'' or '"' or '`')
+            {
+                for (i++; i < clean.Length; i++)
+                {
+                    if (clean[i] == '\\' && c != '`') { i++; continue; }
+                    if (clean[i] == c) { if (i + 1 < clean.Length && clean[i + 1] == c) { i++; continue; } break; }
+                }
+            }
+            else if (c == '(') depth++;
+            else if (c == ')' && --depth == 0) close = i;
+        }
+        if (close < 0) return cols;
+        foreach (var def in SplitTopLevel(clean.Substring(open + 1, close - open - 1)))
+        {
+            var d = Clean(def);
+            var m = ColumnDef.Match(d);
+            if (!m.Success || TableItems.Contains(m.Groups["c"].Value)) continue;
+            cols.Add((m.Groups["c"].Value, Clean(m.Groups["type"].Value)));
+        }
+        return cols;
     }
 
     /// <summary>Separa por virgula fora de parenteses e de texto.</summary>

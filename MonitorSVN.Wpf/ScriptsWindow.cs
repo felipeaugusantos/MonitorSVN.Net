@@ -42,21 +42,32 @@ public sealed class ScriptsWindow : Window
     private readonly Button _scan = new() { Content = "Varrer", Width = 110, Height = 34, IsDefault = true };
     private readonly CheckBox _incUnverif = new() { Content = "Incluir no .sql os comandos que não dá para conferir", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
         ToolTip = "INSERT, UPDATE e outros comandos que não dá para conferir pela estrutura do banco. Vão numa seção própria, no fim do arquivo, para você revisar." };
+    private readonly Button _markRun = new() { Content = "Marcar como rodados", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+        ToolTip = "Depois de rodar o .sql gerado, marque: nas próximas varreduras esses scripts saem da lista. É só um registro do app (nada é alterado no banco)." };
+    private readonly Button _unmark = new() { Content = "Desmarcar selecionado", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+        ToolTip = "Tira a marca de \"já rodado\" do script selecionado." };
+    private readonly ScriptsRunStore _runStore;
+    private List<ScriptRow> _exported = new();
+    private string _scanServer = "";
+    private string? _scanDatabase;
     private readonly Button _csv = new() { Content = "Exportar CSV", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private readonly Button _sql = new() { Content = "Gerar .sql único", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private List<ScriptRow> _rows = new();
     private CancellationTokenSource? _cts;
 
-    public ScriptsWindow(Window owner, AppSettings settings, Action save)
+    public ScriptsWindow(Window owner, AppSettings settings, Action save, ScriptsRunStore runStore)
     {
+        _runStore = runStore;
         _settings = settings;
         _save = save;
         Owner = owner;
         Title = "Scripts a rodar";
-        Width = 1000;
-        Height = 900;
-        MinWidth = 820;
-        MinHeight = 620;
+        // nao passa da tela: em notebook de 768 px a janela antiga ficava cortada
+        var work = SystemParameters.WorkArea;
+        Width = Math.Min(1000, work.Width - 40);
+        Height = Math.Min(900, work.Height - 40);
+        MinWidth = Math.Min(820, Width);
+        MinHeight = Math.Min(620, Height);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
@@ -105,23 +116,27 @@ public sealed class ScriptsWindow : Window
         ResumoWindow.AddColumn(_grid, "Tamanho", nameof(ScriptRow.SizeText), 80);
         _grid.Columns.Add(new DataGridTextColumn { Header = "Comandos", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Summary)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         _grid.VerticalAlignment = VerticalAlignment.Stretch;
-        _grid.SelectionChanged += (_, _) => ShowDetail();
+        _grid.SelectionChanged += (_, _) => { ShowDetail(); _unmark.IsEnabled = _grid.SelectedItem is ScriptRow { RunMark: not null }; };
         _detail.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         _detail.SetResourceReference(ForegroundProperty, "TextBrush");
 
         _scan.SetResourceReference(StyleProperty, "PrimaryButton");
         _scan.Click += async (_, _) => await ScanAsync();
         _csv.Click += (_, _) => ExportCsv();
+        _markRun.Click += (_, _) => MarkRun();
+        _unmark.Click += (_, _) => Unmark();
         _sql.Click += (_, _) => ExportSql();
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         buttons.Children.Add(_scan);
         buttons.Children.Add(new Border { Width = 16 });
         buttons.Children.Add(_incUnverif);
         buttons.Children.Add(_csv);
         buttons.Children.Add(_sql);
+        buttons.Children.Add(_markRun);
+        buttons.Children.Add(_unmark);
         buttons.Children.Add(close);
 
         TextBlock Lbl(string t, double top = 0)
@@ -176,7 +191,10 @@ public sealed class ScriptsWindow : Window
         Grid.SetRow(_detail, 2);
         Grid.SetRow(_status, 3);
         Grid.SetRow(buttons, 4);
-        root.Children.Add(top);
+        // a parte de cima rola quando a janela e baixa, para o resultado e os botoes continuarem visiveis
+        var topScroll = new ScrollViewer { Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
+        SizeChanged += (_, _) => topScroll.MaxHeight = Math.Max(170, ActualHeight * 0.5);
+        root.Children.Add(topScroll);
         root.Children.Add(_grid);
         root.Children.Add(_detail);
         root.Children.Add(_status);
@@ -305,6 +323,10 @@ public sealed class ScriptsWindow : Window
         var port = PortValue;
         var user = _user.Text;
         var pass = _pass.Password;
+        _scanDatabase = database;
+        _scanServer = $"{host.Trim()}:{port}";
+        _exported = new();
+        _markRun.IsEnabled = false;
 
         _scan.IsEnabled = false;
         _csv.IsEnabled = _sql.IsEnabled = false;
@@ -326,6 +348,7 @@ public sealed class ScriptsWindow : Window
                         try { r.Check = ScriptChecker.Check(r.ReadText(), schema); }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); }
                     }
+                    _runStore.Apply(_scanServer, database, _rows);
                     ScriptChecker.MarkRepeated(_rows);
                 }, ct);
             }
@@ -335,7 +358,7 @@ public sealed class ScriptsWindow : Window
                 ? $"{_rows.Count} script(s) em {chosen.Count} versão(ões): {toRun} a rodar, {_rows.Count - toRun} duplicado(s) (mesmo nome e tamanho). Sem comparar com o banco."
                 : $"{_rows.Count} script(s) em {chosen.Count} versão(ões), comparados com o banco {database}: {toRun} a rodar, " +
                   $"{_rows.Count(r => r.Check?.StatusText == "Já aplicado")} já aplicado(s), {_rows.Count(r => r.Check?.StatusText == "Divergente")} divergente(s), " +
-                  $"{_rows.Count(r => r.Duplicate)} duplicado(s).";
+                  $"{_rows.Count(r => r.RunMark is not null)} já rodado(s) (marcados), {_rows.Count(r => r.Duplicate)} duplicado(s).";
             if (problems.Count > 0) text += Environment.NewLine + string.Join(" | ", problems);
             SetStatus(text);
             _csv.IsEnabled = _rows.Count > 0;
@@ -353,6 +376,51 @@ public sealed class ScriptsWindow : Window
         {
             Mouse.OverrideCursor = null;
             _scan.IsEnabled = true;
+        }
+    }
+
+    private void MarkRun()
+    {
+        if (_scanDatabase is null || _exported.Count == 0) return;
+        var ask = MessageBox.Show(this,
+            $"Marcar {_exported.Count} script(s) como já rodados no banco {_scanDatabase}?{Environment.NewLine}{Environment.NewLine}" +
+            "Eles saem das próximas varreduras desse banco. É só um registro neste computador: nada é executado nem alterado no banco.",
+            "Marcar como rodados", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (ask != MessageBoxResult.Yes) return;
+        try
+        {
+            _runStore.Mark(_scanServer, _scanDatabase, _exported, DateTime.Now);
+            _runStore.Apply(_scanServer, _scanDatabase, _rows);
+            ScriptChecker.MarkRepeated(_rows);
+            _grid.Items.Refresh();
+            SetStatus($"{_exported.Count} script(s) marcado(s) como rodados no banco {_scanDatabase}.");
+            AppLog.Info($"Scripts marcados como rodados em {_scanServer}/{_scanDatabase}: {_exported.Count}.");
+            _exported = new();
+            _markRun.IsEnabled = false;
+            _sql.IsEnabled = _rows.Any(r => r.NeedsRun());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetStatus("Não foi possível gravar o registro: " + ex.Message);
+        }
+    }
+
+    private void Unmark()
+    {
+        if (_grid.SelectedItem is not ScriptRow { RunMark: not null } row || _scanDatabase is null) return;
+        try
+        {
+            _runStore.Unmark(_scanServer, _scanDatabase, row);
+            row.RunMark = null;
+            ScriptChecker.MarkRepeated(_rows);
+            _grid.Items.Refresh();
+            _unmark.IsEnabled = false;
+            _sql.IsEnabled = _rows.Any(r => r.NeedsRun());
+            SetStatus($"{row.Name}: marca de rodado removida.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetStatus("Não foi possível gravar o registro: " + ex.Message);
         }
     }
 
@@ -375,7 +443,10 @@ public sealed class ScriptsWindow : Window
         try
         {
             var problems = new List<string>();
-            var data = ScriptScanner.Combine(_rows, problems, _incUnverif.IsChecked == true);
+            var include = _incUnverif.IsChecked == true;
+            var data = ScriptScanner.Combine(_rows, problems, include, _scanDatabase);
+            _exported = _rows.Where(r => r.NeedsRun(include)).ToList();
+            _markRun.IsEnabled = _scanDatabase is not null && _exported.Count > 0;
             File.WriteAllBytes(dlg.FileName, data);
             var text = $"Gravado em {dlg.FileName} ({_rows.Count(r => r.NeedsRun(_incUnverif.IsChecked == true))} script(s)).";
             if (problems.Count > 0) text += Environment.NewLine + "Não leu: " + string.Join(" | ", problems);

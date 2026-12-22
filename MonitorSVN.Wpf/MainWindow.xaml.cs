@@ -317,7 +317,7 @@ public partial class MainWindow : Window
         {
             try { _store.Save(_settings); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("Não salvou a pasta de scripts.", ex); }
-        }).ShowDialog();
+        }, new ScriptsRunStore(_store.Folder)).ShowDialog();
     }
 
     private void BtnEmail_Click(object sender, RoutedEventArgs e)
