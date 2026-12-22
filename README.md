@@ -132,12 +132,13 @@ diretórios configurados, sem depender do histórico do app (que só guarda o qu
 ### Scripts a rodar
 
 Menu **Consultas → Scripts a rodar**. Varre os scripts `.sql` das pastas de versão e mostra o que há para rodar,
-sem repetir o que aparece em mais de uma versão.
+sem repetir o que aparece em mais de uma versão. Se você informar o MySQL do banco modelo, confere também o que **já
+existe lá** e deixa só o que falta.
 
 - **Pasta das versões.** Informe (ou use **Procurar…**) a pasta que tem **uma subpasta por versão**, por exemplo
   `\\servidor\Modem\VERSOES\379_Versoes\379.48.02\379.48.2.30`. As subpastas aparecem com caixa de seleção;
   marque as versões que entram. Pastas que não são versão (como `_Dlls`) ficam desmarcadas. **Marcar todas** e
-  **Desmarcar todas** ajudam em listas grandes. A escolha fica salva para a próxima vez.
+  **Desmarcar todas** ajudam em listas grandes. A escolha, o servidor, o usuário e o banco ficam salvos para a próxima vez.
 - **Subpasta dos scripts.** Vem como `SCRIPTS` (sem diferenciar maiúscula de minúscula). A varredura lê os `.sql` dessa
   subpasta **e de todas as pastas abaixo dela**. Vazio = a própria pasta da versão. Versão sem essa subpasta aparece
   no aviso embaixo da tela.
@@ -147,8 +148,31 @@ sem repetir o que aparece em mais de uma versão.
 - **`ScriptNT.SQL`** é sempre ignorado.
 - **Exportar CSV** grava a tabela inteira. **Gerar .sql único** junta, na ordem, só os scripts *Rodar*, com um
   comentário no início de cada um. O conteúdo de cada script é mantido byte a byte (só o BOM é retirado).
-- **Ainda não compara com o banco modelo.** *Rodar* significa "não é repetição de outra versão marcada"; o app não sabe
-  o que o banco já executou.
+- **Sem banco escolhido**, *Rodar* só significa "não é repetição de outra versão marcada"; o app não sabe o que o
+  banco já executou. Para isso, use a comparação abaixo.
+
+**Comparar com o banco modelo (MySQL).** Na parte de baixo da tela, informe o **servidor (IP)**, a **porta**, o **usuário**
+e a **senha** e clique em **Conectar**. O app lista os bancos do servidor (sem `mysql`, `sys`, `information_schema` e
+`performance_schema`); escolha o **banco modelo da versão**. Ao clicar em **Varrer**, cada script é conferido com a
+estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem comparação.
+
+- **Só leitura.** O app executa apenas `SHOW DATABASES` e um `SELECT` no `information_schema.COLUMNS`. Nunca roda
+  script nem altera o banco. A senha fica protegida pelo Windows, como a do Jenkins.
+- **O que é conferido.** Os comandos `ALTER TABLE tabela ADD [COLUMN] coluna tipo(tamanho)`: a coluna existe e o **tipo,
+  o tamanho e a escala batem** (por exemplo, `DECIMAL(12,2)` contra `decimal(12,2)`)? Tipo escrito sem tamanho
+  (`VARCHAR`) só confere o tipo; nos inteiros a largura de exibição (`int(11)`) é ignorada. Nomes de tabela e coluna
+  não diferenciam maiúscula de minúscula.
+- **Situação de cada comando:** *Já existe*, *Falta* (a coluna ou a tabela não existe), *Diverge* (a coluna existe com
+  outro tipo ou tamanho) ou *Não verificável* (qualquer outro comando: `INSERT`, `UPDATE`, `CREATE TABLE`,
+  procedures etc., que não dá para conferir só pela estrutura).
+- **Situação do script:** *Rodar* (falta algo), *Já aplicado* (tudo existe), *Divergente* (só há divergências),
+  *Não verificável* ou *Vazio*. A coluna **Comandos** resume (ex.: *36 comando(s): 30 já existem, 6 faltam*) e, ao
+  clicar na linha, o painel de baixo lista cada comando com o motivo.
+- **Gerar .sql único** leva **só os comandos que faltam** e os não verificáveis, na ordem; script *Já aplicado* fica de
+  fora. Comando que diverge **não** entra (o `ADD` daria erro) e aparece como comentário `-- DIVERGE (nao incluido)`.
+  Os scripts originais nunca são alterados (nem o conteúdo, nem a data); só o arquivo novo é gravado.
+- Não vale para scripts que usam `DELIMITER` (procedures e triggers): o script inteiro conta como um comando não
+  verificável.
 
 ### Menu do botão direito na linha
 
@@ -417,7 +441,7 @@ Tudo fica em `%APPDATA%\MonitorSVN` (ou na pasta indicada pela variável de ambi
 
 | Arquivo | Para quê |
 |---|---|
-| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
+| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
 | `entries.json` | Histórico da tabela (90 dias), com o item da fila e o número do build no Jenkins de cada linha. |
 | `logs\monitorsvn-AAAAMMDD.log` | Log do dia. Registra também cada fechamento e cópia (com usuário, origem, destino e SHA-256). Apagado após 30 dias. |
 | `logs\fechamentos_bat\<versão>_<data>.log` | Saída do BAT de cada fechamento. Apagado após 90 dias, ao abrir o app. |
@@ -449,8 +473,8 @@ Varredura não o tratar como projeto). O campo `origem` diz de onde veio o resul
 os que não puderam ser gravados (pasta fora do ar) são regravados depois. Falha ao gravar nunca atrapalha o monitoramento.
 
 O que ainda é exclusivo do VarreduraSistema: o teste de abertura do Autcom, o monitor do banco modelo e a auditoria de
-estrutura SQL. O Monitor SVN só **lista** os scripts das pastas de versão ([Scripts a rodar](#scripts-a-rodar)); não se
-conecta ao banco.
+estrutura SQL. O Monitor SVN, em [Scripts a rodar](#scripts-a-rodar), lista os scripts das pastas de versão e confere
+os `ADD` de coluna com um banco modelo escolhido, só em leitura; não executa nada no banco.
 
 ---
 
@@ -489,7 +513,7 @@ exibida em **Sobre** muda a cada execução (`1.0.AAAAMMDD.HHmm`). No computador
   - Avisos: `AlertCollector` (o que avisar), `AlertTemplate` (modelo da linha), `AlertOutbox` (fila com reenvio), `EmailNotifier`, `ChatNotifier`, `VarreduraNotifier` (eventos para o VarreduraSistema).
   - Fechamento: `ClosingRunner` (executa o BAT), `ClosingService` (fila, trava, aprendizado do padrão e memória de ZIPs), `AutoChain`.
   - Cópia: `CopyRules` (regras e validações), `DestinationFinder`, `CopyService` (cópia transacional).
-  - Scripts: `ScriptScanner` (varre os `.sql`, marca duplicados, gera CSV e o `.sql` único) e `ScriptsWindow` (tela).
+  - Scripts: `ScriptScanner` (varre os `.sql`, marca duplicados, gera CSV e o `.sql` único), `SqlScriptParser` (separa os comandos), `ScriptChecker` (confere com a estrutura do banco), `MySqlSchema` (leitura do MySQL, pacote MySqlConnector) e `ScriptsWindow` (tela).
   - Limpeza: `FolderCleaner` (esvazia a pasta da versão, preservando a `comandosCMD`).
   - Compartilhados: `ProjectLock`, `ProjectPattern` e `ProjectAnalyzer` (padrão de arquivos), `ZipMemory`, `ZipNameValidator`, `VersionReader`.
 - `MonitorSVN.Wpf/MainWindow.xaml` e `CopyWindow.cs`: telas.
