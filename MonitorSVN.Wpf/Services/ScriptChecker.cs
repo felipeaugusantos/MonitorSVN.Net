@@ -33,6 +33,9 @@ public sealed record CheckedCommand(SqlCommand Cmd, CmdState State, string Detai
     /// <summary>Nome do script que ja leva este mesmo comando no .sql unico (o comando nao entra de novo).</summary>
     public string? RepeatedOf { get; set; }
 
+    /// <summary>Comandos que consertariam o que diverge (ALTER ... MODIFY/ADD, DROP + CREATE). Nunca entram sozinhos no .sql: so se o usuario pedir.</summary>
+    public IReadOnlyList<SqlCommand> Suggestions { get; init; } = Array.Empty<SqlCommand>();
+
     public string StateText => RepeatedOf is not null ? "Repetido" : State switch
     {
         CmdState.Exists => "Já existe",
@@ -53,6 +56,7 @@ public sealed class ScriptCheck
 
     public int Count(CmdState s) => Commands.Count(c => c.State == s);
     public int Repeated => Commands.Count(c => c.RepeatedOf is not null);
+    public bool HasSuggestions => Commands.Any(c => c.Suggestions.Count > 0);
 
     public string StatusText =>
         Commands.Count == 0 ? "Vazio"
@@ -120,7 +124,8 @@ public static class ScriptChecker
                 if (!cols.TryGetValue(cmd.Column!, out var actual)) return R(cmd, CmdState.Missing, $"A coluna {cmd.Table}.{cmd.Column} não existe.");
                 return TypeMatches(cmd.Type!, actual)
                     ? R(cmd, CmdState.Exists, $"{cmd.Table}.{cmd.Column} já existe como {actual}.")
-                    : R(cmd, CmdState.Diverges, $"{cmd.Table}.{cmd.Column} existe como {actual}, mas o script pede {cmd.Type}.");
+                    : R(cmd, CmdState.Diverges, $"{cmd.Table}.{cmd.Column} existe como {actual}, mas o script pede {cmd.Type}.")
+                        with { Suggestions = new[] { new SqlCommand($"ALTER TABLE {cmd.Table} MODIFY COLUMN {cmd.Definition};") } };
             }
             case SqlKind.ModifyColumn:
                 return CheckModify(cmd, cmd.Column!, schema);
@@ -186,17 +191,18 @@ public static class ScriptChecker
             return R(cmd, CmdState.Exists, $"A tabela {cmd.Table} já existe (o script não permite ler as colunas para comparar).");
         var missing = new List<string>();
         var different = new List<string>();
-        foreach (var (name, type) in cmd.Columns)
+        var fix = new List<SqlCommand>();
+        foreach (var (name, type, def) in cmd.Columns)
         {
-            if (!cols.TryGetValue(name, out var actual)) missing.Add(name);
-            else if (!TypeMatches(type, actual)) different.Add($"{name} (banco: {actual}; script: {type})");
+            if (!cols.TryGetValue(name, out var actual)) { missing.Add(name); fix.Add(new SqlCommand($"ALTER TABLE {cmd.Table} ADD COLUMN {def};")); }
+            else if (!TypeMatches(type, actual)) { different.Add($"{name} (banco: {actual}; script: {type})"); fix.Add(new SqlCommand($"ALTER TABLE {cmd.Table} MODIFY COLUMN {def};")); }
         }
         if (missing.Count == 0 && different.Count == 0)
             return R(cmd, CmdState.Exists, $"A tabela {cmd.Table} já existe com as {cmd.Columns.Count} coluna(s) do script.");
         var parts = new List<string>();
         if (missing.Count > 0) parts.Add("faltam as colunas " + string.Join(", ", missing));
         if (different.Count > 0) parts.Add("tipo diferente em " + string.Join(", ", different));
-        return R(cmd, CmdState.Diverges, $"A tabela {cmd.Table} já existe, mas " + string.Join("; ", parts) + ".");
+        return R(cmd, CmdState.Diverges, $"A tabela {cmd.Table} já existe, mas " + string.Join("; ", parts) + ".") with { Suggestions = fix };
     }
 
     private static CheckedCommand CheckModify(SqlCommand cmd, string column, DbSchema schema)
@@ -218,7 +224,8 @@ public static class ScriptChecker
             return R(cmd, CmdState.Exists, $"{cmd.ObjectType} {cmd.Name} já existe (o banco não informou o corpo para comparar).");
         return Norm(cmd.Text).Contains(Norm(body), StringComparison.Ordinal)
             ? R(cmd, CmdState.Exists, $"{cmd.ObjectType} {cmd.Name} já existe com o mesmo corpo.")
-            : R(cmd, CmdState.Diverges, $"{cmd.ObjectType} {cmd.Name} existe, mas com o corpo diferente do script.");
+            : R(cmd, CmdState.Diverges, $"{cmd.ObjectType} {cmd.Name} existe, mas com o corpo diferente do script.")
+                with { Suggestions = new[] { new SqlCommand($"DROP {cmd.ObjectType} IF EXISTS {cmd.Name};"), cmd } };
     }
 
     private static string Norm(string s) => Regex.Replace(s.ToLowerInvariant(), @"\s+", " ").Trim();
@@ -286,6 +293,7 @@ public static class ScriptChecker
         {
             sb.Append($"[{c.StateText}] {c.Cmd.Preview}\r\n        {c.Detail}\r\n");
             if (c.RepeatedOf is not null) sb.Append($"        Já entra pelo script {c.RepeatedOf}; não é repetido no .sql único.\r\n");
+            foreach (var sg in c.Suggestions) sb.Append($"        Sugestão (revise): {sg.Preview}\r\n");
         }
         return sb.ToString();
     }

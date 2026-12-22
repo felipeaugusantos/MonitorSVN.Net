@@ -42,6 +42,8 @@ public sealed class ScriptsWindow : Window
     private readonly Button _scan = new() { Content = "Varrer", Width = 110, Height = 34, IsDefault = true };
     private readonly CheckBox _incUnverif = new() { Content = "Incluir no .sql os comandos que não dá para conferir", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
         ToolTip = "INSERT, UPDATE e outros comandos que não dá para conferir pela estrutura do banco. Vão numa seção própria, no fim do arquivo, para você revisar." };
+    private readonly CheckBox _incSuggest = new() { Content = "Incluir sugestões para o que diverge (revise)", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+        ToolTip = "Gera, numa seção à parte, ALTER ... MODIFY/ADD e DROP + CREATE para o que existe diferente no banco. Mudar uma coluna que já existe pode perder dados: revise antes de rodar." };
     private readonly Button _markRun = new() { Content = "Marcar como rodados", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Depois de rodar o .sql gerado, marque: nas próximas varreduras esses scripts saem da lista. É só um registro do app (nada é alterado no banco)." };
     private readonly Button _unmark = new() { Content = "Desmarcar selecionado", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
@@ -84,6 +86,12 @@ public sealed class ScriptsWindow : Window
         _pass.Password = settings.MySqlPassword;
         _db.Items.Add(NoCompare);
         _db.SelectedIndex = 0;
+        // o banco salvo ja vem escolhido: Varrer usa o servidor e a senha salvos; Conectar so serve para trocar de banco
+        if (!string.IsNullOrWhiteSpace(settings.MySqlDatabase) && !string.IsNullOrWhiteSpace(settings.MySqlHost))
+        {
+            _db.Items.Add(settings.MySqlDatabase);
+            _db.SelectedItem = settings.MySqlDatabase;
+        }
         _connect.Click += async (_, _) => await ConnectAsync();
 
         var browse = new Button { Content = "Procurar…", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
@@ -133,6 +141,7 @@ public sealed class ScriptsWindow : Window
         buttons.Children.Add(_scan);
         buttons.Children.Add(new Border { Width = 16 });
         buttons.Children.Add(_incUnverif);
+        buttons.Children.Add(_incSuggest);
         buttons.Children.Add(_csv);
         buttons.Children.Add(_sql);
         buttons.Children.Add(_markRun);
@@ -204,7 +213,9 @@ public sealed class ScriptsWindow : Window
         Loaded += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_root.Text)) LoadFolders();
-            SetStatus("Informe a pasta das versões, marque as que entram e clique em Varrer.");
+            SetStatus(SelectedDatabase is { } saved
+                ? $"Banco modelo: {saved} (salvo). Marque as versões e clique em Varrer; use Conectar só para trocar de banco."
+                : "Informe a pasta das versões, marque as que entram e clique em Varrer.");
         };
         Closed += (_, _) => { _cts?.Cancel(); Persist(); };
     }
@@ -235,7 +246,7 @@ public sealed class ScriptsWindow : Window
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var dbs = await MySqlSchema.ListDatabasesAsync(_host.Text, PortValue, _user.Text, _pass.Password, cts.Token);
-            var keep = _settings.MySqlDatabase;
+            var keep = SelectedDatabase ?? _settings.MySqlDatabase;
             _db.Items.Clear();
             _db.Items.Add(NoCompare);
             foreach (var d in dbs) _db.Items.Add(d);
@@ -312,6 +323,7 @@ public sealed class ScriptsWindow : Window
     {
         var chosen = Items.Where(i => i.Checked).Select(i => i.Name).ToList();
         if (chosen.Count == 0) { SetStatus("Marque ao menos uma versão."); return; }
+        if (SelectedDatabase is not null && string.IsNullOrWhiteSpace(_host.Text)) { SetStatus("Informe o servidor (IP) do MySQL, ou escolha \"(não comparar com o banco)\"."); return; }
         Persist();
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
@@ -362,7 +374,7 @@ public sealed class ScriptsWindow : Window
             if (problems.Count > 0) text += Environment.NewLine + string.Join(" | ", problems);
             SetStatus(text);
             _csv.IsEnabled = _rows.Count > 0;
-            _sql.IsEnabled = toRun > 0;
+            _sql.IsEnabled = toRun > 0 || _rows.Any(r => r.HasSuggestions);
             _detail.Text = "";
             AppLog.Info($"Scripts a rodar: {_rows.Count} em {chosen.Count} versão(ões), {toRun} a rodar, {problems.Count} problema(s).");
         }
@@ -397,7 +409,7 @@ public sealed class ScriptsWindow : Window
             AppLog.Info($"Scripts marcados como rodados em {_scanServer}/{_scanDatabase}: {_exported.Count}.");
             _exported = new();
             _markRun.IsEnabled = false;
-            _sql.IsEnabled = _rows.Any(r => r.NeedsRun());
+            _sql.IsEnabled = _rows.Any(r => r.NeedsRun() || r.HasSuggestions);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -415,7 +427,7 @@ public sealed class ScriptsWindow : Window
             ScriptChecker.MarkRepeated(_rows);
             _grid.Items.Refresh();
             _unmark.IsEnabled = false;
-            _sql.IsEnabled = _rows.Any(r => r.NeedsRun());
+            _sql.IsEnabled = _rows.Any(r => r.NeedsRun() || r.HasSuggestions);
             SetStatus($"{row.Name}: marca de rodado removida.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -438,17 +450,26 @@ public sealed class ScriptsWindow : Window
 
     private void ExportSql()
     {
+        var problems = new List<string>();
+        var include = _incUnverif.IsChecked == true;
+        var suggest = _incSuggest.IsChecked == true;
+        byte[] data;
+        try { data = ScriptScanner.Combine(_rows, problems, include, _scanDatabase, suggest); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("Não foi possível ler os scripts: " + ex.Message); return; }
+        if (data.Length == 0)
+        {
+            SetStatus("Nada a gravar: nenhum script falta rodar" + (suggest ? "." : " (e as sugestões estão desmarcadas)."));
+            return;
+        }
         var dlg = new SaveFileDialog { Filter = "Script SQL (*.sql)|*.sql", FileName = "scripts_a_rodar.sql" };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            var problems = new List<string>();
-            var include = _incUnverif.IsChecked == true;
-            var data = ScriptScanner.Combine(_rows, problems, include, _scanDatabase);
+            File.WriteAllBytes(dlg.FileName, data);
             _exported = _rows.Where(r => r.NeedsRun(include)).ToList();
             _markRun.IsEnabled = _scanDatabase is not null && _exported.Count > 0;
-            File.WriteAllBytes(dlg.FileName, data);
-            var text = $"Gravado em {dlg.FileName} ({_rows.Count(r => r.NeedsRun(_incUnverif.IsChecked == true))} script(s)).";
+            var text = $"Gravado em {dlg.FileName} ({_exported.Count} script(s) a rodar" +
+                       (suggest ? $", {_rows.Count(r => r.HasSuggestions)} com sugestões" : "") + ").";
             if (problems.Count > 0) text += Environment.NewLine + "Não leu: " + string.Join(" | ", problems);
             SetStatus(text);
         }

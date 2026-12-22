@@ -23,7 +23,9 @@ public sealed record SqlCommand(string Text, string? Table = null, string? Colum
     /// <summary>Delimitador do comando quando o script usa DELIMITER (procedures, triggers); null = ponto e virgula.</summary>
     public string? Delimiter { get; init; }
     /// <summary>Colunas declaradas num CREATE TABLE (nome e tipo); vazio quando nao da para ler (LIKE, AS SELECT).</summary>
-    public IReadOnlyList<(string Name, string Type)> Columns { get; init; } = Array.Empty<(string, string)>();
+    public IReadOnlyList<(string Name, string Type, string Definition)> Columns { get; init; } = Array.Empty<(string, string, string)>();
+    /// <summary>Definicao completa da coluna num ADD COLUMN ("c DECIMAL(12,2) DEFAULT 0"), usada nas sugestoes.</summary>
+    public string? Definition { get; init; }
 
     public bool IsAddColumn => Kind == SqlKind.AddColumn;
     public bool IsCheckable => Kind != SqlKind.Other;
@@ -60,7 +62,7 @@ public static class SqlScriptParser
 
     // clausulas de um ALTER TABLE
     private static readonly Regex AddIndexClause = new(@"^ADD\s+(?:(?:UNIQUE|FULLTEXT|SPATIAL)\s+(?:(?:INDEX|KEY)\s+)?|(?:INDEX|KEY)\s+)`?(?<n>\w+)`?\s*\(", Opt);
-    private static readonly Regex AddClause = new($@"^ADD\s+(?<col>COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?`?(?<c>\w+)`?\s+{TypeRx}", Opt);
+    private static readonly Regex AddClause = new($@"^ADD\s+(?<col>COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?<def>`?(?<c>\w+)`?\s+{TypeRx}.*)$", Opt);
     private static readonly Regex ModifyClause = new($@"^MODIFY\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<c>\w+)`?\s+{TypeRx}", Opt);
     private static readonly Regex ChangeClause = new($@"^CHANGE\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<o>\w+)`?\s+`?(?<c>\w+)`?\s+{TypeRx}", Opt);
     private static readonly Regex DropColumnClause = new(@"^DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<c>\w+)`?$", Opt);
@@ -206,9 +208,9 @@ public static class SqlScriptParser
         { "PRIMARY", "KEY", "INDEX", "UNIQUE", "CONSTRAINT", "FOREIGN", "FULLTEXT", "SPATIAL", "CHECK", "PERIOD", "LIKE" };
 
     /// <summary>Colunas entre os parenteses do CREATE TABLE (a partir de <paramref name="from"/>, logo depois do nome da tabela).</summary>
-    private static List<(string Name, string Type)> ReadColumns(string clean, int from)
+    private static List<(string Name, string Type, string Definition)> ReadColumns(string clean, int from)
     {
-        var cols = new List<(string, string)>();
+        var cols = new List<(string, string, string)>();
         var open = from;
         while (open < clean.Length && char.IsWhiteSpace(clean[open])) open++;
         if (open >= clean.Length || clean[open] != '(') return cols;   // CREATE TABLE a LIKE b / AS SELECT
@@ -234,7 +236,7 @@ public static class SqlScriptParser
             var d = Clean(def);
             var m = ColumnDef.Match(d);
             if (!m.Success || TableItems.Contains(m.Groups["c"].Value)) continue;
-            cols.Add((m.Groups["c"].Value, Clean(m.Groups["type"].Value)));
+            cols.Add((m.Groups["c"].Value, Clean(m.Groups["type"].Value), d));
         }
         return cols;
     }
@@ -282,7 +284,7 @@ public static class SqlScriptParser
         {
             var col = m.Groups["c"].Value;
             if (!m.Groups["col"].Success && NotColumns.Contains(col)) return null;
-            return new SqlCommand(text, table, col, Clean(m.Groups["type"].Value)) { Kind = SqlKind.AddColumn };
+            return new SqlCommand(text, table, col, Clean(m.Groups["type"].Value)) { Kind = SqlKind.AddColumn, Definition = m.Groups["def"].Value.Trim() };
         }
         if ((m = ModifyClause.Match(clause)).Success)
             return new SqlCommand(text, table, m.Groups["c"].Value, Clean(m.Groups["type"].Value)) { Kind = SqlKind.ModifyColumn };

@@ -138,7 +138,8 @@ existe lá** e deixa só o que falta.
 - **Pasta das versões.** Informe (ou use **Procurar…**) a pasta que tem **uma subpasta por versão**, por exemplo
   `\\servidor\Modem\VERSOES\379_Versoes\379.48.02\379.48.2.30`. As subpastas aparecem com caixa de seleção;
   marque as versões que entram. Pastas que não são versão (como `_Dlls`) ficam desmarcadas. **Marcar todas** e
-  **Desmarcar todas** ajudam em listas grandes. A escolha, o servidor, o usuário e o banco ficam salvos para a próxima vez.
+  **Desmarcar todas** ajudam em listas grandes. A escolha, o servidor, o usuário e o banco ficam salvos para a próxima vez, e o banco salvo já vem selecionado: o
+  **Varrer** usa o servidor e a senha salvos, e o **Conectar** serve só para trocar de banco.
 - **Subpasta dos scripts.** Vem como `SCRIPTS` (sem diferenciar maiúscula de minúscula). A varredura lê os `.sql` dessa
   subpasta **e de todas as pastas abaixo dela**. Vazio = a própria pasta da versão. Versão sem essa subpasta aparece
   no aviso embaixo da tela.
@@ -184,7 +185,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   (ex.: *36 comando(s): 30 já existem, 6 faltam*) e, ao clicar na linha, o painel de baixo lista cada comando com o motivo.
 - **Gerar .sql único** leva **só os comandos que faltam**, na ordem; script *Já aplicado* fica de fora. Todo comando sai
   terminado em `;`.
-  - **Comando que diverge** não entra (o `ADD` daria erro) e aparece como comentário `-- DIVERGE (nao incluido)`.
+  - **Comando que diverge** não entra (o `ADD` daria erro) e aparece como comentário `-- DIVERGE (nao incluido)`. Para
+    consertá-lo, veja *Sugestões* abaixo.
   - **Comando repetido entre scripts.** Se o mesmo comando que falta aparece em mais de um script, ele entra só pelo
     primeiro; nos demais fica o comentário `-- REPETIDO (ja incluido por SCRIPT_2850)`. Sem isso, a segunda execução
     falharia com "coluna duplicada".
@@ -194,6 +196,21 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   - **`USE` do banco.** Com um banco escolhido, o arquivo abre com `-- Banco modelo: nome` e `` USE `nome`; ``, para não
     rodar no banco errado.
   - Os scripts originais nunca são alterados (nem o conteúdo, nem a data); só o arquivo novo é gravado.
+- **Sugestões para o que diverge.** A caixa **Incluir sugestões para o que diverge (revise)** (desmarcada por padrão)
+  acrescenta ao `.sql` uma **seção à parte, com aviso para revisar**, com os comandos que consertariam o que existe
+  diferente no banco:
+  - coluna com tipo ou tamanho diferente: `ALTER TABLE t MODIFY COLUMN <definição completa do script>` (mantém
+    `DEFAULT`, `NOT NULL` etc. como no script);
+  - tabela que existe, mas com colunas faltando ou de tipo diferente: `ADD COLUMN …` para as que faltam e
+    `MODIFY COLUMN …` para as diferentes;
+  - procedure ou trigger com corpo diferente: `DROP … IF EXISTS` e o `CREATE` de novo, com o `DELIMITER`.
+
+  **Mudar o tipo de uma coluna que já existe pode perder dados**, e recriar uma procedure troca a versão que está no
+  banco: por isso as sugestões nunca entram sozinhas. A mesma sugestão em dois scripts sai uma vez só, e script marcado
+  como rodado não gera sugestão. O painel de detalhes mostra a sugestão abaixo do comando mesmo com a caixa desmarcada.
+- **Codificação.** Cada script é lido como UTF-8 (com ou sem BOM) ou ANSI, conforme o arquivo. Assim, uma procedure com
+  `ação` num arquivo UTF-8 bate com a do banco, e o `.sql` único grava cada comando na codificação do script de origem
+  (os comentários que o app escreve saem sem acento).
 - **Marcar como rodados.** Os `INSERT`, `UPDATE` e outros comandos que não dá para conferir voltariam a cada varredura.
   Depois de gerar o `.sql` e rodá-lo, clique em **Marcar como rodados** (pede confirmação): os scripts do arquivo
   gerado ficam registrados e, nas próximas varreduras **desse banco**, aparecem como *Já rodado* (com a data) e não

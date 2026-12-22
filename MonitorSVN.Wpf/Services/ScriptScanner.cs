@@ -13,12 +13,23 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
     public RunEntry? RunMark { get; set; }
     public string Status => Duplicate ? "Duplicado" : RunMark is not null ? "Já rodado" : Check?.StatusText ?? "Rodar";
     /// <summary>Entra no .sql unico.</summary>
+    /// <summary>Tem comando que diverge do banco e uma sugestao de conserto.</summary>
+    public bool HasSuggestions => !Duplicate && RunMark is null && (Check?.HasSuggestions ?? false);
     public bool NeedsRun(bool includeUnverifiable = true) => !Duplicate && RunMark is null && (Check?.NeedsRun(includeUnverifiable) ?? true);
     public string Summary => Duplicate ? "" : RunMark is not null ? $"marcado como rodado em {RunMark.At:dd/MM/yyyy HH:mm}" : Check?.Summary ?? "";
     public string SizeText => Size.ToString("N0");
 
-    /// <summary>Le o script como texto sem perder byte nenhum (Latin1), para conferir e para regravar igual.</summary>
-    public string ReadText() => System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(Path));
+    /// <summary>Le o script como texto na codificacao certa (UTF-8 ou ANSI), para conferir com o banco e regravar igual.</summary>
+    public string ReadText()
+    {
+        var bytes = File.ReadAllBytes(Path);
+        TextEncoding = ScriptScanner.DetectEncoding(bytes);
+        var start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+        return TextEncoding.GetString(bytes, start, bytes.Length - start);
+    }
+
+    /// <summary>Codificacao em que o script foi lido por <see cref="ReadText"/> (UTF-8 ou ANSI); o .sql unico grava os comandos igual.</summary>
+    public System.Text.Encoding TextEncoding { get; private set; } = System.Text.Encoding.Latin1;
 }
 
 /// <summary>
@@ -100,30 +111,64 @@ public static class ScriptScanner
         return sb.ToString();
     }
 
+    /// <summary>Texto em ASCII, para comentarios que vao para arquivos de qualquer codificacao (tira acentos).</summary>
+    public static string Ascii(string s)
+    {
+        var d = s.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(d.Length);
+        foreach (var c in d)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            sb.Append(c < 128 ? c : '?');
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>UTF-8 (com BOM, ou bytes que so fazem sentido em UTF-8) ou Latin1/ANSI. Quem so tem ASCII tanto faz.</summary>
+    public static Encoding DetectEncoding(byte[] data)
+    {
+        if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) return new UTF8Encoding(false);
+        if (data.All(b => b < 0x80)) return Encoding.Latin1;
+        try
+        {
+            new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(data);
+            return new UTF8Encoding(false);
+        }
+        catch (DecoderFallbackException) { return Encoding.Latin1; }
+    }
+
     /// <summary>
     /// Junta os scripts a rodar num so arquivo, na ordem, com um cabecalho por script. Script conferido com o banco leva
     /// so os comandos que faltam; os que divergem e os repetidos de outro script ficam como comentario. Os comandos que
     /// nao da para conferir vao numa secao propria, no fim (ou ficam de fora, se <paramref name="includeUnverifiable"/>
-    /// for falso). Os bytes sao mantidos como estao (so tira o BOM), para nao estragar acentos ANSI.
+    /// for falso). Com <paramref name="includeSuggestions"/>, o que diverge ganha uma secao de sugestoes de conserto
+    /// (ALTER ... MODIFY/ADD, DROP + CREATE) para revisar. Os bytes de cada script sao mantidos como estao (so tira o BOM),
+    /// na codificacao em que o script foi lido (UTF-8 ou ANSI).
     /// </summary>
-    public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems, bool includeUnverifiable = true, string? database = null)
+    public static byte[] Combine(IEnumerable<ScriptRow> rows, List<string> problems, bool includeUnverifiable = true,
+        string? database = null, bool includeSuggestions = false)
     {
         using var ms = new MemoryStream();
         void Put(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
-        void Command(SqlCommand c)
+        void Command(SqlCommand c, Encoding enc)
         {
             var text = c.Text.Trim();
+            var bytes = enc.GetBytes(text);
             if (c.Delimiter is null)
-                Put(text.EndsWith(';') ? text + "\r\n" : text + "\r\n;\r\n");
+            {
+                ms.Write(bytes);
+                Put(text.EndsWith(';') ? "\r\n" : "\r\n;\r\n");
+            }
             else
-                Put($"DELIMITER {c.Delimiter}\r\n{text}{c.Delimiter}\r\nDELIMITER ;\r\n");
+            {
+                Put($"DELIMITER {c.Delimiter}\r\n");
+                ms.Write(bytes);
+                Put($"{c.Delimiter}\r\nDELIMITER ;\r\n");
+            }
         }
-        static string OneLine(string s) => s.Replace('\r', ' ').Replace('\n', ' ');
+        static string OneLine(string s) => Ascii(s.Replace('\r', ' ').Replace('\n', ' '));
 
         var list = rows.Where(r => r.NeedsRun(includeUnverifiable)).ToList();
-        // evita rodar no banco errado: o arquivo ja abre no banco escolhido
-        if (!string.IsNullOrWhiteSpace(database) && list.Count > 0)
-            Put($"-- Banco modelo: {database}\r\nUSE `{database.Replace("`", "``")}`;\r\n\r\n");
         var unverifiable = new List<(ScriptRow Row, List<CheckedCommand> Cmds)>();
         var skipped = 0;
         foreach (var r in list)
@@ -134,7 +179,7 @@ public static class ScriptScanner
                 try { data = File.ReadAllBytes(r.Path); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{r.Name}: {ex.Message}"); continue; }
                 var start = data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF ? 3 : 0;
-                Put($"-- ===== {r.Name} (versao {r.Version}) =====\r\n");
+                Put($"-- ===== {Ascii(r.Name)} (versao {Ascii(r.Version)}) =====\r\n");
                 ms.Write(data, start, data.Length - start);
                 Put("\r\n\r\n");
                 continue;
@@ -142,12 +187,12 @@ public static class ScriptScanner
             var pending = r.Check.Commands.Where(c => c.PendingMissing).ToList();
             if (pending.Count > 0 || r.Check.Commands.Any(c => c.State == CmdState.Diverges || c.RepeatedOf is not null))
             {
-                Put($"-- ===== {r.Name} (versao {r.Version}): {pending.Count} de {r.Check.Commands.Count} comando(s) =====\r\n");
+                Put($"-- ===== {Ascii(r.Name)} (versao {Ascii(r.Version)}): {pending.Count} de {r.Check.Commands.Count} comando(s) =====\r\n");
                 foreach (var c in r.Check.Commands.Where(c => c.State == CmdState.Diverges))
                     Put("-- DIVERGE (nao incluido): " + OneLine(c.Detail) + "\r\n");
                 foreach (var c in r.Check.Commands.Where(c => c.RepeatedOf is not null))
-                    Put($"-- REPETIDO (ja incluido por {c.RepeatedOf}): {OneLine(c.Cmd.Preview)}\r\n");
-                foreach (var c in pending) Command(c.Cmd);
+                    Put($"-- REPETIDO (ja incluido por {Ascii(c.RepeatedOf!)}): {OneLine(c.Cmd.Preview)}\r\n");
+                foreach (var c in pending) Command(c.Cmd, r.TextEncoding);
                 Put("\r\n");
             }
             var un = r.Check.Commands.Where(c => c.PendingUnverifiable).ToList();
@@ -165,12 +210,46 @@ public static class ScriptScanner
             Put("-- ##########################################################################\r\n\r\n");
             foreach (var (row, cmds) in unverifiable)
             {
-                Put($"-- ===== {row.Name} (versao {row.Version}): {cmds.Count} comando(s) nao verificavel(is) =====\r\n");
-                foreach (var c in cmds) Command(c.Cmd);
+                Put($"-- ===== {Ascii(row.Name)} (versao {Ascii(row.Version)}): {cmds.Count} comando(s) nao verificavel(is) =====\r\n");
+                foreach (var c in cmds) Command(c.Cmd, row.TextEncoding);
                 Put("\r\n");
             }
         }
         if (skipped > 0) Put($"-- {skipped} comando(s) nao verificavel(is) nao incluido(s).\r\n");
-        return ms.ToArray();
+
+        if (includeSuggestions)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var any = false;
+            foreach (var r in rows.Where(r => !r.Duplicate && r.RunMark is null && r.Check is not null))
+            {
+                var items = r.Check!.Commands.Where(c => c.Suggestions.Count > 0).ToList();
+                var header = false;
+                foreach (var c in items)
+                {
+                    var key = string.Join("\n", c.Suggestions.Select(x => System.Text.RegularExpressions.Regex.Replace(x.Text.ToLowerInvariant(), @"\s+", " ").Trim()));
+                    if (!seen.Add(key)) continue;
+                    if (!any)
+                    {
+                        Put("-- ##########################################################################\r\n");
+                        Put("-- SUGESTOES PARA O QUE DIVERGE DO BANCO. REVISE ANTES DE RODAR:\r\n");
+                        Put("-- mudar o tipo de uma coluna que ja existe pode perder dados; recriar procedure/trigger\r\n");
+                        Put("-- troca a versao que esta no banco.\r\n");
+                        Put("-- ##########################################################################\r\n\r\n");
+                        any = true;
+                    }
+                    if (!header) { Put($"-- ===== {Ascii(r.Name)} (versao {Ascii(r.Version)}) =====\r\n"); header = true; }
+                    Put("-- " + OneLine(c.Detail) + "\r\n");
+                    foreach (var sg in c.Suggestions) Command(sg, r.TextEncoding);
+                    Put("\r\n");
+                }
+            }
+        }
+
+        var body = ms.ToArray();
+        // evita rodar no banco errado: o arquivo ja abre no banco escolhido
+        if (string.IsNullOrWhiteSpace(database) || body.Length == 0) return body;
+        var head = Encoding.UTF8.GetBytes($"-- Banco modelo: {database}\r\nUSE `{database.Replace("`", "``")}`;\r\n\r\n");
+        return head.Concat(body).ToArray();
     }
 }
