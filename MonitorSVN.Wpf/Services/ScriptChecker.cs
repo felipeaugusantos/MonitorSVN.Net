@@ -4,8 +4,38 @@ using System.Text.RegularExpressions;
 namespace MonitorSVN.Services;
 
 /// <summary>Estrutura de um banco: colunas (tabela -> coluna -> COLUMN_TYPE, como "decimal(12,2)"), indices e rotinas.</summary>
+/// <summary>Chave estrangeira como esta no banco.</summary>
+public sealed record ForeignKeyInfo(string Name, List<string> Columns, string RefTable, List<string> RefColumns, string UpdateRule, string DeleteRule);
+
 public sealed class DbSchema
 {
+    /// <summary>tabela -> nome da constraint -> tipo (PRIMARY KEY, FOREIGN KEY, UNIQUE, CHECK).</summary>
+    public Dictionary<string, Dictionary<string, string>> Constraints { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, List<ForeignKeyInfo>> ForeignKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, List<string>> PrimaryKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void AddConstraint(string table, string name, string type)
+    {
+        if (!Constraints.TryGetValue(table, out var d)) Constraints[table] = d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        d[name] = type;
+    }
+
+    /// <summary>Acrescenta uma coluna a uma chave estrangeira (chamar na ordem das colunas).</summary>
+    public void AddForeignKeyColumn(string table, string name, string column, string refTable, string refColumn, string updateRule, string deleteRule)
+    {
+        if (!ForeignKeys.TryGetValue(table, out var list)) ForeignKeys[table] = list = new List<ForeignKeyInfo>();
+        var fk = list.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (fk is null) list.Add(fk = new ForeignKeyInfo(name, new List<string>(), refTable, new List<string>(), updateRule, deleteRule));
+        fk.Columns.Add(column);
+        fk.RefColumns.Add(refColumn);
+    }
+
+    public void AddPrimaryKeyColumn(string table, string column)
+    {
+        if (!PrimaryKeys.TryGetValue(table, out var l)) PrimaryKeys[table] = l = new List<string>();
+        l.Add(column);
+    }
+
     public Dictionary<string, Dictionary<string, string>> Tables { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, HashSet<string>> Indexes { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>"procedure:nome", "function:nome", "trigger:nome" ou "view:nome" -> corpo (null quando o banco nao informa).</summary>
@@ -98,7 +128,7 @@ public static class ScriptChecker
         {
             var c = CheckCommand(cmds[i], schema);
             // DROP seguido do CREATE do mesmo objeto (padrao de "recriar"): o DROP sozinho apagaria o que o CREATE excluido manteria
-            if (cmds[i].Kind is SqlKind.DropTable or SqlKind.DropRoutine && i + 1 < cmds.Count && SameObject(cmds[i], cmds[i + 1]))
+            if (IsDrop(cmds[i].Kind) && i + 1 < cmds.Count && SameObject(cmds[i], cmds[i + 1]))
             {
                 var create = CheckCommand(cmds[i + 1], schema);
                 c = new CheckedCommand(cmds[i], create.State, "Segue o CREATE logo abaixo: " + create.Detail);
@@ -108,9 +138,20 @@ public static class ScriptChecker
         return check;
     }
 
-    private static bool SameObject(SqlCommand drop, SqlCommand next) =>
-        drop.Kind == SqlKind.DropTable ? next.Kind == SqlKind.CreateTable && string.Equals(drop.Table, next.Table, StringComparison.OrdinalIgnoreCase)
-        : next.Kind == SqlKind.CreateRoutine && drop.ObjectType == next.ObjectType && string.Equals(drop.Name, next.Name, StringComparison.OrdinalIgnoreCase);
+    private static bool IsDrop(SqlKind k) => k is SqlKind.DropTable or SqlKind.DropRoutine or SqlKind.DropIndex or SqlKind.DropColumn or SqlKind.DropConstraint;
+
+    private static bool Eq(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    private static bool SameObject(SqlCommand drop, SqlCommand next) => drop.Kind switch
+    {
+        SqlKind.DropTable => next.Kind == SqlKind.CreateTable && Eq(drop.Table, next.Table),
+        SqlKind.DropRoutine => next.Kind == SqlKind.CreateRoutine && drop.ObjectType == next.ObjectType && Eq(drop.Name, next.Name),
+        SqlKind.DropIndex => next.Kind == SqlKind.CreateIndex && Eq(drop.Table, next.Table) && Eq(drop.Name, next.Name),
+        SqlKind.DropColumn => next.Kind == SqlKind.AddColumn && Eq(drop.Table, next.Table) && Eq(drop.Column, next.Column),
+        SqlKind.DropConstraint => Eq(drop.Table, next.Table) && Eq(drop.Name, next.Name) &&
+                                  next.Kind is SqlKind.AddForeignKey or SqlKind.AddPrimaryKey or SqlKind.AddCheck or SqlKind.CreateIndex,
+        _ => false
+    };
 
     private static CheckedCommand R(SqlCommand c, CmdState s, string d) => new(c, s, d);
 
@@ -163,6 +204,23 @@ public static class ScriptChecker
                 return schema.Tables.ContainsKey(cmd.Table!) && HasIndex(schema, cmd.Table!, cmd.Name!)
                     ? R(cmd, CmdState.Missing, $"O índice {cmd.Name} ainda existe em {cmd.Table}.")
                     : R(cmd, CmdState.Exists, $"O índice {cmd.Name} já não existe em {cmd.Table}.");
+            case SqlKind.AddForeignKey:
+                return CheckForeignKey(cmd, schema);
+            case SqlKind.AddPrimaryKey:
+                return CheckPrimaryKey(cmd, schema);
+            case SqlKind.AddCheck:
+                if (!schema.Tables.ContainsKey(cmd.Table!)) return R(cmd, CmdState.Missing, $"A tabela {cmd.Table} não existe no banco.");
+                return schema.Constraints.TryGetValue(cmd.Table!, out var cks) && cks.ContainsKey(cmd.Name!)
+                    ? R(cmd, CmdState.Exists, $"A constraint {cmd.Name} já existe em {cmd.Table} (a condição não é comparada).")
+                    : R(cmd, CmdState.Missing, $"A constraint {cmd.Name} não existe em {cmd.Table}.");
+            case SqlKind.DropConstraint:
+                if (!schema.Tables.ContainsKey(cmd.Table!)) return R(cmd, CmdState.Exists, $"A tabela {cmd.Table} não existe: nada a remover.");
+                var stillThere = cmd.Name == "PRIMARY"
+                    ? schema.PrimaryKeys.ContainsKey(cmd.Table!)
+                    : schema.Constraints.TryGetValue(cmd.Table!, out var cs) && cs.ContainsKey(cmd.Name!);
+                return stillThere
+                    ? R(cmd, CmdState.Missing, $"A constraint {cmd.Name} ainda existe em {cmd.Table}.")
+                    : R(cmd, CmdState.Exists, $"A constraint {cmd.Name} já não existe em {cmd.Table}.");
             case SqlKind.CreateRoutine:
                 return CheckRoutine(cmd, schema);
             case SqlKind.DropRoutine:
@@ -203,6 +261,61 @@ public static class ScriptChecker
         if (missing.Count > 0) parts.Add("faltam as colunas " + string.Join(", ", missing));
         if (different.Count > 0) parts.Add("tipo diferente em " + string.Join(", ", different));
         return R(cmd, CmdState.Diverges, $"A tabela {cmd.Table} já existe, mas " + string.Join("; ", parts) + ".") with { Suggestions = fix };
+    }
+
+    private static string Rule(string? r)
+    {
+        var x = Regex.Replace((r ?? "").Trim().ToUpperInvariant(), @"\s+", " ");
+        return x is "" or "RESTRICT" ? "NO ACTION" : x;   // sem regra, RESTRICT e NO ACTION sao a mesma coisa no MySQL
+    }
+
+    private static bool SameList(IEnumerable<string> a, IEnumerable<string> b) => a.SequenceEqual(b, StringComparer.OrdinalIgnoreCase);
+
+    private static string Cols(IEnumerable<string> c) => "(" + string.Join(", ", c) + ")";
+
+    /// <summary>
+    /// Chave estrangeira: com nome, procura pelo nome; sem nome (o banco da um nome automatico), pelas colunas e pela tabela de destino.
+    /// Achou: confere colunas, tabela e colunas de destino e as regras ON UPDATE / ON DELETE; qualquer diferenca e Diverge.
+    /// </summary>
+    private static CheckedCommand CheckForeignKey(SqlCommand cmd, DbSchema schema)
+    {
+        var fk = cmd.ForeignKey!;
+        if (!schema.Tables.ContainsKey(cmd.Table!)) return R(cmd, CmdState.Missing, $"A tabela {cmd.Table} não existe no banco.");
+        schema.ForeignKeys.TryGetValue(cmd.Table!, out var list);
+        list ??= new List<ForeignKeyInfo>();
+        var found = cmd.Name is not null
+            ? list.FirstOrDefault(f => Eq(f.Name, cmd.Name))
+            : list.FirstOrDefault(f => SameList(f.Columns, fk.Columns) && Eq(f.RefTable, fk.RefTable) && SameList(f.RefColumns, fk.RefColumns));
+        var label = cmd.Name ?? Cols(fk.Columns);
+        if (found is null)
+        {
+            var why = schema.Tables.ContainsKey(fk.RefTable) ? "" : $" (a tabela de destino {fk.RefTable} também não existe)";
+            return R(cmd, CmdState.Missing, $"A chave estrangeira {label} não existe em {cmd.Table}{why}.");
+        }
+        var diffs = new List<string>();
+        if (!SameList(found.Columns, fk.Columns))
+            diffs.Add($"colunas {Cols(found.Columns)} no banco e {Cols(fk.Columns)} no script");
+        if (!Eq(found.RefTable, fk.RefTable) || !SameList(found.RefColumns, fk.RefColumns))
+            diffs.Add($"referencia {found.RefTable}{Cols(found.RefColumns)} no banco e {fk.RefTable}{Cols(fk.RefColumns)} no script");
+        if (Rule(found.DeleteRule) != Rule(fk.OnDelete))
+            diffs.Add($"ON DELETE {Rule(found.DeleteRule)} no banco e {Rule(fk.OnDelete)} no script");
+        if (Rule(found.UpdateRule) != Rule(fk.OnUpdate))
+            diffs.Add($"ON UPDATE {Rule(found.UpdateRule)} no banco e {Rule(fk.OnUpdate)} no script");
+        if (diffs.Count == 0)
+            return R(cmd, CmdState.Exists, $"A chave estrangeira {found.Name} já existe igual em {cmd.Table}: {Cols(found.Columns)} → {found.RefTable}{Cols(found.RefColumns)}, ON DELETE {Rule(found.DeleteRule)}, ON UPDATE {Rule(found.UpdateRule)}.");
+        return R(cmd, CmdState.Diverges, $"A chave estrangeira {found.Name} existe em {cmd.Table}, mas com diferenças: " + string.Join("; ", diffs) + ".")
+            with { Suggestions = new[] { new SqlCommand($"ALTER TABLE {cmd.Table} DROP FOREIGN KEY {found.Name};"), cmd } };
+    }
+
+    private static CheckedCommand CheckPrimaryKey(SqlCommand cmd, DbSchema schema)
+    {
+        if (!schema.Tables.ContainsKey(cmd.Table!)) return R(cmd, CmdState.Missing, $"A tabela {cmd.Table} não existe no banco.");
+        if (!schema.PrimaryKeys.TryGetValue(cmd.Table!, out var pk))
+            return R(cmd, CmdState.Missing, $"A tabela {cmd.Table} não tem chave primária.");
+        return SameList(pk, cmd.KeyColumns)
+            ? R(cmd, CmdState.Exists, $"A chave primária {Cols(pk)} já existe em {cmd.Table}.")
+            : R(cmd, CmdState.Diverges, $"{cmd.Table} já tem chave primária {Cols(pk)}, mas o script pede {Cols(cmd.KeyColumns)}.")
+                with { Suggestions = new[] { new SqlCommand($"ALTER TABLE {cmd.Table} DROP PRIMARY KEY;"), cmd } };
     }
 
     private static CheckedCommand CheckModify(SqlCommand cmd, string column, DbSchema schema)

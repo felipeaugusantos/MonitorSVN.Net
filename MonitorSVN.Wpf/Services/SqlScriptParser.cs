@@ -7,8 +7,12 @@ namespace MonitorSVN.Services;
 public enum SqlKind
 {
     Other, AddColumn, ModifyColumn, ChangeColumn, DropColumn,
-    CreateTable, DropTable, CreateIndex, DropIndex, CreateRoutine, DropRoutine
+    CreateTable, DropTable, CreateIndex, DropIndex, CreateRoutine, DropRoutine,
+    AddForeignKey, AddPrimaryKey, AddCheck, DropConstraint
 }
+
+/// <summary>Chave estrangeira lida de um ADD CONSTRAINT ... FOREIGN KEY. As regras vem vazias quando o script nao as escreve.</summary>
+public sealed record ForeignKeyDef(IReadOnlyList<string> Columns, string RefTable, IReadOnlyList<string> RefColumns, string OnUpdate, string OnDelete);
 
 /// <summary>
 /// Um comando de um script. <see cref="Table"/> e <see cref="Column"/> (nova coluna, no CHANGE) e <see cref="Type"/> valem
@@ -26,6 +30,10 @@ public sealed record SqlCommand(string Text, string? Table = null, string? Colum
     public IReadOnlyList<(string Name, string Type, string Definition)> Columns { get; init; } = Array.Empty<(string, string, string)>();
     /// <summary>Definicao completa da coluna num ADD COLUMN ("c DECIMAL(12,2) DEFAULT 0"), usada nas sugestoes.</summary>
     public string? Definition { get; init; }
+    /// <summary>Dados da chave estrangeira (AddForeignKey).</summary>
+    public ForeignKeyDef? ForeignKey { get; init; }
+    /// <summary>Colunas da chave primaria (AddPrimaryKey).</summary>
+    public IReadOnlyList<string> KeyColumns { get; init; } = Array.Empty<string>();
 
     public bool IsAddColumn => Kind == SqlKind.AddColumn;
     public bool IsCheckable => Kind != SqlKind.Other;
@@ -66,6 +74,20 @@ public static class SqlScriptParser
     private static readonly Regex ModifyClause = new($@"^MODIFY\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<c>\w+)`?\s+{TypeRx}", Opt);
     private static readonly Regex ChangeClause = new($@"^CHANGE\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<o>\w+)`?\s+`?(?<c>\w+)`?\s+{TypeRx}", Opt);
     private static readonly Regex DropColumnClause = new(@"^DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?`?(?<c>\w+)`?$", Opt);
+    private const string ConstraintName = @"(?:CONSTRAINT\s+(?:(?!FOREIGN\b|PRIMARY\b|UNIQUE\b|CHECK\b)`?(?<n>\w+)`?\s+)?)?";
+    private static readonly Regex FkClause = new($@"^ADD\s+{ConstraintName}FOREIGN\s+KEY\s*(?:`?(?<ix>\w+)`?\s*)?\((?<cols>[^)]*)\)\s*REFERENCES\s+{Db}`?(?<rt>\w+)`?\s*\((?<rcols>[^)]*)\)(?<rest>.*)$", Opt);
+    private static readonly Regex PkClause = new($@"^ADD\s+{ConstraintName}PRIMARY\s+KEY\s*(?:USING\s+\w+\s*)?\((?<cols>(?:[^()]|\(\d+\))*)\)", Opt);
+    private static readonly Regex UniqueConstraintClause = new(@"^ADD\s+CONSTRAINT\s+`?(?<n>\w+)`?\s+UNIQUE\s*(?:(?:KEY|INDEX)\s*)?(?:`?(?<ix>\w+)`?\s*)?\(", Opt);
+    private static readonly Regex CheckClause = new(@"^ADD\s+CONSTRAINT\s+`?(?<n>\w+)`?\s+CHECK\s*\(", Opt);
+    private static readonly Regex DropConstraintClause = new(@"^DROP\s+(?:FOREIGN\s+KEY|CONSTRAINT)\s+(?:IF\s+EXISTS\s+)?`?(?<n>\w+)`?$", Opt);
+    private static readonly Regex DropPkClause = new(@"^DROP\s+PRIMARY\s+KEY$", Opt);
+    private static readonly Regex OnDelete = new(@"\bON\s+DELETE\s+(?<a>RESTRICT|CASCADE|SET\s+NULL|NO\s+ACTION|SET\s+DEFAULT)", Opt);
+    private static readonly Regex OnUpdate = new(@"\bON\s+UPDATE\s+(?<a>RESTRICT|CASCADE|SET\s+NULL|NO\s+ACTION|SET\s+DEFAULT)", Opt);
+
+    private static List<string> ColList(string s) =>
+        s.Split(',').Select(x => Regex.Replace(x.Trim(), @"\s*\(\d+\)|\s+(ASC|DESC)$", "", RegexOptions.IgnoreCase).Trim().Trim('`'))
+         .Where(x => x.Length > 0).ToList();
+
     private static readonly Regex DropIndexClause = new(@"^DROP\s+(?:INDEX|KEY)\s+`?(?<n>\w+)`?$", Opt);
 
     private static readonly HashSet<string> NotColumns = new(StringComparer.OrdinalIgnoreCase)
@@ -274,6 +296,24 @@ public static class SqlScriptParser
     {
         clause = Clean(clause);
         Match m;
+        if ((m = FkClause.Match(clause)).Success)
+        {
+            var rest = m.Groups["rest"].Value;
+            var def = new ForeignKeyDef(ColList(m.Groups["cols"].Value), m.Groups["rt"].Value, ColList(m.Groups["rcols"].Value),
+                OnUpdate.Match(rest) is { Success: true } u ? Clean(u.Groups["a"].Value).ToUpperInvariant() : "",
+                OnDelete.Match(rest) is { Success: true } d ? Clean(d.Groups["a"].Value).ToUpperInvariant() : "");
+            return new SqlCommand(text, table) { Kind = SqlKind.AddForeignKey, Name = m.Groups["n"].Success ? m.Groups["n"].Value : null, ForeignKey = def };
+        }
+        if ((m = PkClause.Match(clause)).Success)
+            return new SqlCommand(text, table) { Kind = SqlKind.AddPrimaryKey, Name = "PRIMARY", KeyColumns = ColList(m.Groups["cols"].Value) };
+        if ((m = UniqueConstraintClause.Match(clause)).Success)
+            return new SqlCommand(text, table) { Kind = SqlKind.CreateIndex, Name = m.Groups["ix"].Success ? m.Groups["ix"].Value : m.Groups["n"].Value };
+        if ((m = CheckClause.Match(clause)).Success)
+            return new SqlCommand(text, table) { Kind = SqlKind.AddCheck, Name = m.Groups["n"].Value };
+        if ((m = DropConstraintClause.Match(clause)).Success)
+            return new SqlCommand(text, table) { Kind = SqlKind.DropConstraint, Name = m.Groups["n"].Value };
+        if (DropPkClause.IsMatch(clause))
+            return new SqlCommand(text, table) { Kind = SqlKind.DropConstraint, Name = "PRIMARY" };
         if ((m = AddIndexClause.Match(clause)).Success)
         {
             var n = m.Groups["n"].Value;

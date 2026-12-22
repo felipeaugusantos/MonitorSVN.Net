@@ -41,8 +41,6 @@ ALTER TABLE DEL_CADPAG ADD CTP_VAL_IS DECIMAL(12,2) DEFAULT 0;
     }
 
     [Theory]
-    [InlineData("ALTER TABLE T ADD PRIMARY KEY (a);")]
-    [InlineData("ALTER TABLE T ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES U(b);")]
     [InlineData("ALTER TABLE T ADD UNIQUE (a);")]
     [InlineData("ALTER TABLE T RENAME TO U;")]
     [InlineData("ALTER TABLE T ADD a INT, RENAME TO U;")]

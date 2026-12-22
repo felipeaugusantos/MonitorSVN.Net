@@ -30,9 +30,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMinutes(2) };
     private readonly System.Windows.Forms.NotifyIcon _tray = new();
 
-    // abaixo desta altura o painel esquerdo passa a rolar; acima, a lista de diretorios absorve o espaco
-    private const double LeftContentMinHeight = 910;
-
     private DateTime? _lastRun;
     private bool _running;
 
@@ -1185,8 +1182,10 @@ public partial class MainWindow : Window
         RefreshGrid();
     }
 
+    // MinHeight (e nao Height): com a janela grande a lista de diretorios absorve o espaco livre; com a janela baixa o
+    // conteudo cresce ate o tamanho natural e o painel rola. Uma altura fixa cortava o fim (Ignorar commits de).
     private void LeftScroll_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        leftContent.Height = Math.Max(leftScroll.ActualHeight, LeftContentMinHeight);
+        leftContent.MinHeight = leftScroll.ActualHeight;
 
     private void TxtSearch_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {

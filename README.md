@@ -171,13 +171,21 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   | `CREATE INDEX`, `ADD INDEX`, `ADD UNIQUE [KEY]` e `DROP INDEX` | o índice existe / já não existe |
   | `CREATE PROCEDURE`, `FUNCTION` e `TRIGGER` | existe **com o mesmo corpo** (comparado sem diferenciar espaços e maiúsculas). Com corpo diferente é *Diverge* |
   | `CREATE VIEW` | a view existe (o conteúdo da view não é comparado) |
+  | `ADD [CONSTRAINT nome] FOREIGN KEY (colunas) REFERENCES tabela(colunas) [ON UPDATE …] [ON DELETE …]` | a chave estrangeira existe **igual**: mesmas colunas, **mesma tabela e colunas de destino** e **mesmas regras** `ON UPDATE` / `ON DELETE`. Qualquer diferença é *Diverge*, e o detalhe diz o que está diferente (ex.: *ON DELETE CASCADE no banco e SET NULL no script*) |
+  | `ADD [CONSTRAINT] PRIMARY KEY (colunas)` | a tabela já tem essa chave primária, com as mesmas colunas e na mesma ordem. Se tem outra, é *Diverge* |
+  | `ADD CONSTRAINT nome UNIQUE …` | o índice único existe |
+  | `ADD CONSTRAINT nome CHECK (…)` | a constraint existe pelo nome (a condição não é comparada) |
+  | `DROP FOREIGN KEY`, `DROP CONSTRAINT` e `DROP PRIMARY KEY` | a constraint já não existe |
 
   Tipo escrito sem tamanho (`VARCHAR`) só confere o tipo; nos inteiros a largura de exibição (`int(11)`) é ignorada.
   Nomes de tabela, coluna e índice não diferenciam maiúscula de minúscula. Um `ALTER TABLE` com várias cláusulas
   (`ADD a …, ADD b …, DROP COLUMN c`) é conferido **cláusula por cláusula**. O `DELIMITER` é entendido, então procedures
   e triggers são conferidas e voltam ao arquivo com o `DELIMITER` certo.
-- **`DROP` seguido do `CREATE` do mesmo objeto** (padrão de recriar tabela, view ou procedure) segue a situação do
-  `CREATE`. Assim o `DROP` nunca vai sozinho para o arquivo e apaga o que já estava certo.
+- **Chave estrangeira sem nome** (`ADD FOREIGN KEY (…) REFERENCES …`): como o banco dá um nome automático, ela é
+  procurada pelas **colunas e pela tabela de destino**, não pelo nome.
+- **`DROP` seguido do `ADD`/`CREATE` do mesmo objeto** (padrão de recriar tabela, view, procedure, índice, coluna ou
+  constraint) segue a situação do `ADD`/`CREATE`. Assim o `DROP` nunca vai sozinho para o arquivo e apaga o que já
+  estava certo (por exemplo, `DROP FOREIGN KEY x` seguido de `ADD CONSTRAINT x FOREIGN KEY …` já aplicado).
 - **Situação de cada comando:** *Já existe*, *Falta*, *Diverge*, *Repetido* (veja abaixo) ou *Não verificável* (qualquer
   outro comando, como `INSERT` e `UPDATE`, que não dá para conferir só pela estrutura).
 - **Situação do script:** *Rodar* (falta algo), *Já aplicado* (tudo existe), *Divergente* (só há divergências),
@@ -203,7 +211,9 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     `DEFAULT`, `NOT NULL` etc. como no script);
   - tabela que existe, mas com colunas faltando ou de tipo diferente: `ADD COLUMN …` para as que faltam e
     `MODIFY COLUMN …` para as diferentes;
-  - procedure ou trigger com corpo diferente: `DROP … IF EXISTS` e o `CREATE` de novo, com o `DELIMITER`.
+  - procedure ou trigger com corpo diferente: `DROP … IF EXISTS` e o `CREATE` de novo, com o `DELIMITER`;
+  - chave estrangeira diferente: `DROP FOREIGN KEY nome` e o `ADD CONSTRAINT` do script; chave primária diferente:
+    `DROP PRIMARY KEY` e o `ADD PRIMARY KEY`.
 
   **Mudar o tipo de uma coluna que já existe pode perder dados**, e recriar uma procedure troca a versão que está no
   banco: por isso as sugestões nunca entram sozinhas. A mesma sugestão em dois scripts sai uma vez só, e script marcado
@@ -217,8 +227,15 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   entram mais no arquivo. O registro é **só deste computador** (`scripts_rodados.json`, na pasta de dados), por servidor,
   banco, nome e tamanho do script; nada é executado nem alterado no banco. **Desmarcar selecionado** tira a marca de um
   script. Só vale com um banco escolhido.
-- **Janela.** Ela se ajusta ao tamanho da tela; quando é baixa, a parte de cima (pasta, versões e MySQL) rola e o
-  resultado e os botões continuam visíveis.
+- **Janela e leitura da tabela.**
+  - Ela se ajusta ao tamanho da tela; quando é baixa, a configuração (pasta, versões e MySQL) rola e o resultado e os
+    botões continuam visíveis.
+  - **Depois de varrer, a configuração recolhe** e a tabela ganha o espaço. A barra *Configuração* no topo resume a pasta,
+    as versões marcadas e o banco; clique nela para abrir de novo.
+  - A coluna **Situação** é colorida: *Rodar* e *Não verificável* em amarelo, *Divergente* em vermelho, *Já aplicado* e
+    *Já rodado* em verde, *Repetido* e *Duplicado* em cinza.
+  - A divisória entre a tabela e o painel de detalhes pode ser arrastada para dar mais espaço a um ou ao outro. Os
+    botões ficam em duas linhas: as opções do arquivo e o **Varrer** à esquerda; as ações (CSV, .sql, marcar) à direita.
 
 ### Menu do botão direito na linha
 
