@@ -322,6 +322,10 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     o banco modelo. A **primeira mensagem** resume (requisitos, campos que faltam, em tabela ausente, já existentes); se
     você aceitar, a **segunda** mostra os `ALTER TABLE ... ADD` por requisito, montados como o Diário monta. Só leitura:
     nada é executado em nenhum banco. Alterações de campo existente (editar/remover) só entram na contagem.
+    A versão do DDL carrega sozinha (a marcada na lista de pastas, se existir no Diário; senão a mais recente), e a
+    configuração recolhe depois de uma leitura bem-sucedida. O usuário precisa de `SELECT` em `scrger` e `scrcam`.
+  - **Layout.** A tabela ocupa 2/3 da altura e o detalhe 1/3 (o divisor é arrastável). Mensagens de erro no rodapé
+    aparecem em vermelho. O tooltip de cada combo de banco mostra o nome completo.
 
 ### Menu do botão direito na linha
 

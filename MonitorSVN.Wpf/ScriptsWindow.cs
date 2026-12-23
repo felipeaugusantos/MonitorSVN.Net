@@ -169,6 +169,7 @@ public sealed class ScriptsWindow : Window
         _dPass.Password = settings.DiarioPassword;
         _dVersion.Text = settings.DiarioVersion;
         _dLoad.Click += async (_, _) => await LoadDiarioVersionsAsync();
+        _dVersion.DropDownOpened += async (_, _) => { if (_dVersion.Items.Count == 0 && !string.IsNullOrWhiteSpace(_dUser.Text)) await LoadDiarioVersionsAsync(); };
         _dCheck.Click += async (_, _) => await CheckDiarioAsync();
         _connect.Click += async (_, _) => await ConnectAsync();
 
@@ -383,7 +384,7 @@ public sealed class ScriptsWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 0 configuracao
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 1 cards de resumo
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 2 filtro e busca
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 110 });   // 3 tabela
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 110 });   // 3 tabela (2/3: o detalhe so precisa de espaco quando ha um script selecionado)
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 4 divisor
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 acoes do script selecionado
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 130 });   // 6 detalhe
@@ -550,10 +551,10 @@ public sealed class ScriptsWindow : Window
         combo.SetValue(FrameworkElement.HeightProperty, 24.0);
         combo.SetValue(Control.FontSizeProperty, 11.0);
         combo.SetValue(FrameworkElement.MarginProperty, new Thickness(20, 2, 0, 0));
-        combo.SetValue(FrameworkElement.ToolTipProperty, "Banco desta versão. Automático = sugerido pelo nome da versão (se existir) ou o banco padrão.");
+        combo.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(FolderItem.DatabaseChoice)) { StringFormat = "Banco desta versão: {0}\r\nAutomático = sugerido pelo nome da versão (se existir) ou o banco padrão." });
         var stack = new FrameworkElementFactory(typeof(StackPanel));
         stack.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 2, 2, 4));
-        stack.SetValue(FrameworkElement.WidthProperty, 250.0);
+        stack.SetValue(FrameworkElement.WidthProperty, 300.0);
         stack.AppendChild(check);
         stack.AppendChild(combo);
         return new DataTemplate { VisualTree = stack };
@@ -616,9 +617,11 @@ public sealed class ScriptsWindow : Window
         try
         {
             var list = await DiarioSource.ListVersionsAsync(_dHost.Text, DiarioPort, _dUser.Text, _dPass.Password, _dDb.Text, CancellationToken.None);
-            var keep = _dVersion.Text;
+            var keep = _dVersion.Text.Trim();
             _dVersion.ItemsSource = list;
-            _dVersion.Text = keep.Length > 0 ? keep : list.FirstOrDefault() ?? "";
+            // mantem o que estava; senao a versao marcada na lista de pastas (se existir no Diario); senao a mais recente
+            var marked = Items.Where(i => i.Checked).Select(i => i.Name).FirstOrDefault(n => list.Contains(n, StringComparer.OrdinalIgnoreCase));
+            _dVersion.Text = keep.Length > 0 ? keep : marked ?? list.FirstOrDefault() ?? "";
             SetStatus($"{list.Count} versão(ões) de DDL no Diário.");
         }
         catch (Exception ex) when (ex is InvalidOperationException or MySqlConnector.MySqlException or IOException)
@@ -635,6 +638,7 @@ public sealed class ScriptsWindow : Window
     /// </summary>
     private async Task CheckDiarioAsync()
     {
+        if (_dVersion.Text.Trim().Length == 0) await LoadDiarioVersionsAsync();   // carrega sozinho: nao precisa clicar em Carregar versões antes
         var version = _dVersion.Text.Trim();
         if (version.Length == 0) { SetStatus("Informe a versão do DDL do Diário (ex.: 48.2.30.72) ou use Carregar versões."); return; }
         if (string.IsNullOrWhiteSpace(_host.Text)) { SetStatus("Informe o servidor MySQL do banco modelo."); return; }
@@ -645,6 +649,7 @@ public sealed class ScriptsWindow : Window
         {
             SetStatus($"Lendo no Diário os requisitos da versão {version}…");
             var fields = await DiarioSource.LoadFieldsAsync(_dHost.Text, DiarioPort, _dUser.Text, _dPass.Password, _dDb.Text, version, CancellationToken.None);
+            SetConfigVisible(false);
             if (fields.Count == 0)
             {
                 SetStatus($"Nenhum requisito com campos na versão {version} do Diário.");
@@ -744,12 +749,19 @@ public sealed class ScriptsWindow : Window
         return null;
     }
 
-    private void SetStatus(string text) => _status.Text = text;
+    private void SetStatus(string text)
+    {
+        _status.Text = text;
+        // erro em vermelho: antes era o mesmo cinza do resto e passava despercebido
+        var error = text.StartsWith("Não foi possível", StringComparison.Ordinal) || text.StartsWith("A pasta não existe", StringComparison.Ordinal);
+        _status.SetResourceReference(TextBlock.ForegroundProperty, error ? "DangerBrush" : "TextMutedBrush");
+    }
 
     /// <summary>Mostra ou recolhe a configuracao; recolhida, o botao resume pasta, versoes marcadas e banco.</summary>
     private void SetConfigVisible(bool visible)
     {
         _topScroll.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible) _topScroll.ScrollToTop();
         if (visible) { _cfgText.Text = "▾ Configuração (recolher)"; return; }
         var root = string.IsNullOrWhiteSpace(_root.Text) ? "sem pasta" : _root.Text.Trim();
         var db = SelectedDatabase is { } d ? "banco " + d : "sem comparar com o banco";
