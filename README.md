@@ -154,7 +154,7 @@ se fecha tudo e cancela a varredura em andamento. A leitura da estrutura do banc
 - **Duplicado.** Um script com o **mesmo nome e o mesmo tamanho** de outro que já apareceu é marcado como
   *Duplicado*; os demais, como *Rodar*. Mesmo nome com tamanho diferente **não** é duplicado.
 - **`ScriptNT.SQL`** é sempre ignorado.
-- **Exportar CSV** grava as linhas que estão na tabela (respeita o filtro e a ordem da tela; veja *Filtro e busca*).
+- **Exportar ▾** (menu) grava o CSV das linhas que estão na tabela (respeita o filtro e a ordem da tela; veja *Filtro e busca*).
   **Gerar .sql único** junta, na ordem, só os scripts *Rodar*, com um comentário no início de cada um. O conteúdo de cada script é mantido byte a byte (só o BOM é retirado).
 - **Sem banco escolhido**, *Rodar* só significa "não é repetição de outra versão marcada"; o app não sabe o que o
   banco já executou. Para isso, use a comparação abaixo.
@@ -291,8 +291,11 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     as versões marcadas e o banco; clique nela para abrir de novo.
   - A coluna **Situação** é colorida: *Rodar* e *Não verificável* em amarelo, *Divergente* e *Tabela ausente* em vermelho, *Já aplicado* e
     *Já rodado* em verde, *Repetido* e *Duplicado* em cinza.
-  - **Filtro e busca.** Acima da tabela, a caixa **Mostrar** filtra por situação e mostra a contagem de cada uma (por
-    exemplo, *Divergente (234)*); o campo **Buscar** procura no nome do script (digitar `2856` acha o `SCRIPT_2856.SQL`),
+  - **Cards de resumo.** No topo da lista, um card por situação (*Todos*, *A rodar*, *Tabela ausente*, *Divergentes*,
+    *Não verificáveis*, *Já aplicados*) com a contagem. Clicar num card filtra a tabela; clicar de novo volta a *Todos*.
+  - **Filtro e busca.** O botão **Filtros ▾** abre a linha com **Situação** (com a contagem de cada uma, por
+    exemplo, *Divergente (234)*), **Divergência**, **Só com comandos destrutivos** e **Limpar filtros**; o botão mostra
+    quantos filtros estão ativos. O campo **Buscar**, sempre visível, procura no nome do script (digitar `2856` acha o `SCRIPT_2856.SQL`),
     na versão e no resumo dos comandos. Ao lado aparece *mostrando N de M*. Clicar no cabeçalho ordena a tabela (a coluna
     Script ordena pelo número). O filtro vale para a tabela e para os CSV, **não para o .sql único**, que sempre leva
     tudo o que falta.
@@ -303,6 +306,19 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     arquivo vem junto da listagem da pasta, sem uma consulta à rede por arquivo.
   - A divisória entre a tabela e o painel de detalhes pode ser arrastada para dar mais espaço a um ou ao outro. Os
     botões ficam em duas linhas: as opções do arquivo e o **Varrer** à esquerda; as ações (CSV, .sql, marcar) à direita.
+  - **Botões.** Os que valem para o script selecionado (**Abrir script**, **Copiar comandos**, **Desmarcar como rodado**)
+    ficam acima do detalhe, com o nome do script. Embaixo: **Varrer**, **Opções do .sql ▾** (comandos não verificáveis e
+    sugestões), **Gerar .sql único**, **Marcar como rodados**, **Exportar ▾** (CSV e CSV por comando) e **Fechar**.
+    As opções de conferência (sugerir o banco, NULL/DEFAULT, conferir dados) ficam em **Opções de conferência**, recolhida.
+  - **Tabelas ausentes e CREATE TABLE.** Ao fim da varredura, se há tabelas que não existem no banco, o app procura o
+    `CREATE TABLE` delas em **todas as versões** da pasta (não só nas marcadas) e abre um alerta com o mais recente de
+    cada uma, de onde veio e onde mais aparece, com **Copiar tudo** e **Salvar .sql**. O botão **Tabelas ausentes** reabre.
+  - **Requisitos do Diário.** Na configuração, a seção **Diário** (servidor, porta, banco `diariomsql`, usuário e senha
+    próprios, protegida pelo Windows) permite **Carregar versões** e **Conferir requisitos do Diário**: o app lê no
+    dicionário de DDL do Diário (`scrger`/`scrcam`) os campos novos (e renomeados) dos requisitos da versão e confere com
+    o banco modelo. A **primeira mensagem** resume (requisitos, campos que faltam, em tabela ausente, já existentes); se
+    você aceitar, a **segunda** mostra os `ALTER TABLE ... ADD` por requisito, montados como o Diário monta. Só leitura:
+    nada é executado em nenhum banco. Alterações de campo existente (editar/remover) só entram na contagem.
 
 ### Menu do botão direito na linha
 
