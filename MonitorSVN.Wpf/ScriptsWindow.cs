@@ -297,15 +297,16 @@ public sealed class ScriptsWindow : Window
         var root = new Grid { Margin = new Thickness(20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 0 configuracao
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 1 filtro
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 150 });   // 2 tabela
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 110 });   // 2 tabela
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 3 divisor
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 180 });   // 4 detalhe (metade da area: o resultado de cada comando precisa de espaco)
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 130 });   // 4 detalhe (metade da area: o resultado de cada comando precisa de espaco)
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 progresso e status
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 6 botoes
 
         // a configuracao rola quando a janela e baixa e recolhe depois da varredura, para a tabela ficar com o espaco
         _topScroll = new ScrollViewer { Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
-        SizeChanged += (_, _) => _topScroll.MaxHeight = Math.Max(170, ActualHeight * 0.65);
+        // reserva o espaco fixo (filtro, divisor, status, botoes) + minimos da tabela e do detalhe; o resto e da configuracao
+        SizeChanged += (_, _) => _topScroll.MaxHeight = Math.Max(120, ActualHeight - 40 - 36 - 400);
         _cfgToggle.Content = _cfgText;
         _cfgToggle.Click += (_, _) => SetConfigVisible(_topScroll.Visibility != Visibility.Visible);
         var config = new StackPanel();
