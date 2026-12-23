@@ -47,3 +47,31 @@ public class FindCreatesTests : IDisposable
         Assert.Contains("achado para 1", text);
     }
 }
+
+public class MissingReportTests
+{
+    private static MissingTable T(string name) => new("db", name, 2, new List<string> { "SCRIPT_1.SQL" }, null);
+
+    [Fact]
+    public void Report_says_where_the_create_is_even_outside_the_scan()
+    {
+        var creates = new List<TableCreate> { new("SELCON", "48.2.30.68", "SCRIPT_100.SQL", 100, "p", "CREATE TABLE SELCON (A INT)") };
+        var text = ScriptChecker.DescribeMissingTables(new[] { T("SELCON"), T("NADA") }, creates);
+        Assert.Contains("O CREATE TABLE está em SCRIPT_100.SQL (versão 48.2.30.68), fora desta varredura", text);
+        Assert.Contains("Nenhum script de nenhuma versão da pasta cria essa tabela", text);
+    }
+
+    [Fact]
+    public void History_tables_go_to_their_own_section_in_both_texts()
+    {
+        var list = new[] { T("DEL_JOT_CADJOT"), T("CADX"), T("MZI_CADMZI_DEL") };
+        var text = ScriptChecker.DescribeMissingTables(list, new List<TableCreate>());
+        Assert.Contains("1 comum(ns) e 2 provável(is) de histórico", text);
+        Assert.True(text.IndexOf("CADX") < text.IndexOf("Prováveis tabelas de histórico"));
+        Assert.True(text.IndexOf("Prováveis tabelas de histórico") < text.IndexOf("DEL_JOT_CADJOT"));
+        var create = ScriptScanner.DescribeCreates(list, new List<TableCreate>());
+        Assert.True(create.IndexOf("===== CADX") < create.IndexOf("PROVÁVEIS TABELAS DE HISTÓRICO"));
+        Assert.True(create.IndexOf("PROVÁVEIS TABELAS DE HISTÓRICO") < create.IndexOf("===== DEL_JOT_CADJOT"));
+        Assert.False(MissingTable.IsHistoryName("DELTA"));
+    }
+}

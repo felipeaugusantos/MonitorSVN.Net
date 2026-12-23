@@ -683,7 +683,7 @@ public sealed class ScriptsWindow : Window
     private void ShowAbsent()
     {
         _grid.SelectedItem = null;
-        _detail.Text = ScriptChecker.DescribeMissingTables(_absent);
+        _detail.Text = ScriptChecker.DescribeMissingTables(_absent, _creates);
         if (_absent.Count > 0) ShowCreates();
     }
 
@@ -984,7 +984,8 @@ public sealed class ScriptsWindow : Window
             _detail.Text = "";
             SetConfigVisible(false);
             AppLog.Info($"Scripts a rodar: {_rows.Count} em {chosen.Count} versão(ões), {toRun} a rodar, {problems.Count} problema(s).");
-            if (_absent.Count > 0) ShowCreates();
+            // so abre o alerta sozinho quando ha tabela comum ausente; so historico (DEL_/_DEL) fica no botao Tabelas ausentes
+            if (_absent.Any(a => !a.IsHistory)) ShowCreates();
         }
         catch (OperationCanceledException)
         {

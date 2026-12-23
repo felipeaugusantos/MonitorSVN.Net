@@ -375,18 +375,40 @@ public static class ScriptChecker
         return result.Values.OrderBy(m => m.Database, StringComparer.OrdinalIgnoreCase).ThenByDescending(m => m.Commands).ThenBy(m => m.Table, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    public static string DescribeMissingTables(IReadOnlyList<MissingTable> list)
+    /// <summary>
+    /// Relatorio das tabelas ausentes. Com <paramref name="creates"/> (busca em todas as versoes) diz onde esta o CREATE TABLE;
+    /// as tabelas de historico (DEL_xxx, xxx_DEL), em geral criadas pelo sistema, ficam numa secao a parte.
+    /// </summary>
+    public static string DescribeMissingTables(IReadOnlyList<MissingTable> list, IReadOnlyList<TableCreate>? creates = null)
     {
         if (list.Count == 0) return "Nenhum comando depende de tabela que não existe no banco.";
         var sb = new StringBuilder();
-        sb.Append($"{list.Count} tabela(s) que não existem no banco e que {list.Sum(m => m.Commands)} comando(s) pendente(s) usam:\r\n\r\n");
-        foreach (var m in list)
+        var normal = list.Where(m => !m.IsHistory).ToList();
+        var history = list.Where(m => m.IsHistory).ToList();
+        sb.Append($"{list.Count} tabela(s) que não existem no banco e que {list.Sum(m => m.Commands)} comando(s) pendente(s) usam");
+        if (history.Count > 0) sb.Append($" ({normal.Count} comum(ns) e {history.Count} provável(is) de histórico)");
+        sb.Append(":\r\n\r\n");
+
+        void Item(MissingTable m)
         {
             var scripts = m.Scripts.Count <= 6 ? string.Join(", ", m.Scripts) : string.Join(", ", m.Scripts.Take(6)) + $" e mais {m.Scripts.Count - 6}";
             sb.Append($"{(m.Database.Length > 0 ? $"[{m.Database}] " : "")}{m.Table}: {m.Commands} comando(s) em {m.Scripts.Count} script(s) ({scripts})\r\n");
-            sb.Append(m.CreatedBy is null
-                ? "        Nenhum script da lista cria essa tabela: o banco modelo está desatualizado ou falta um CREATE TABLE.\r\n"
-                : $"        O CREATE TABLE está em {m.CreatedBy}, mas só depois destes comandos na ordem da lista (ou o banco já devia tê-la).\r\n");
+            var found = creates?.Where(c => Eq(c.Table, m.Table)).ToList();
+            if (m.CreatedBy is not null)
+                sb.Append($"        O CREATE TABLE está em {m.CreatedBy}, mas só depois destes comandos na ordem da lista (ou o banco já devia tê-la).\r\n");
+            else if (found is { Count: > 0 })
+                sb.Append($"        O CREATE TABLE está em {found[0].Script} (versão {found[0].Version}), fora desta varredura"
+                          + (found.Count > 1 ? $"; também em {found.Count - 1} outro(s) script(s)" : "") + ". Veja o alerta de CREATE TABLE.\r\n");
+            else if (creates is not null)
+                sb.Append("        Nenhum script de nenhuma versão da pasta cria essa tabela: o banco modelo está desatualizado ou ela é criada pelo sistema.\r\n");
+            else
+                sb.Append("        Nenhum script da lista cria essa tabela: o banco modelo está desatualizado ou falta um CREATE TABLE.\r\n");
+        }
+        foreach (var m in normal) Item(m);
+        if (history.Count > 0)
+        {
+            sb.Append("\r\n--- Prováveis tabelas de histórico (DEL_* e *_DEL): o sistema costuma criá-las sozinho ---\r\n\r\n");
+            foreach (var m in history) Item(m);
         }
         return sb.ToString();
     }

@@ -49,6 +49,10 @@ public sealed class MissingTable
     public int Commands { get; set; }
     public List<string> Scripts { get; }
     public string? CreatedBy { get; set; }
+    /// <summary>Nome de tabela de historico de exclusao (DEL_xxx ou xxx_DEL): em geral criada pelo proprio sistema, nao por script.</summary>
+    public static bool IsHistoryName(string table) =>
+        table.StartsWith("DEL_", StringComparison.OrdinalIgnoreCase) || table.EndsWith("_DEL", StringComparison.OrdinalIgnoreCase);
+    public bool IsHistory => IsHistoryName(Table);
 }
 
 /// <summary>CREATE TABLE de uma tabela ausente, achado num script de alguma versao.</summary>
@@ -204,17 +208,25 @@ public static class ScriptScanner
         var withCreate = tables.Count(t => creates.Any(c => string.Equals(c.Table, t, StringComparison.OrdinalIgnoreCase)));
         sb.Append($"-- {tables.Count} tabela(s) usada(s) pelos scripts não existe(m) no banco; CREATE TABLE achado para {withCreate}.\r\n");
         sb.Append("-- Busca feita em todas as versões da pasta. Confira antes de rodar: o app nunca executa nada no banco.\r\n\r\n");
-        foreach (var t in tables)
+        void Block(string t)
         {
             var mine = creates.Where(c => string.Equals(c.Table, t, StringComparison.OrdinalIgnoreCase)).ToList();
             var use = missing.Where(m => string.Equals(m.Table, t, StringComparison.OrdinalIgnoreCase)).ToList();
             sb.Append($"-- ===== {t} ({use.Sum(m => m.Commands)} comando(s) pendente(s) em {use.SelectMany(m => m.Scripts).Distinct().Count()} script(s)) =====\r\n");
-            if (mine.Count == 0) { sb.Append("-- Nenhum script de nenhuma versão tem CREATE TABLE desta tabela.\r\n\r\n"); continue; }
+            if (mine.Count == 0) { sb.Append("-- Nenhum script de nenhuma versão tem CREATE TABLE desta tabela.\r\n\r\n"); return; }
             var best = mine[0];
             sb.Append($"-- CREATE mais recente: {best.Script} (versão {best.Version})\r\n");
             if (mine.Count > 1)
                 sb.Append("-- Também em: " + string.Join(", ", mine.Skip(1).Select(c => $"{c.Script} ({c.Version})")) + "\r\n");
             sb.Append(best.Text.TrimEnd().TrimEnd(';')).Append(";\r\n\r\n");
+        }
+        foreach (var t in tables.Where(t => !MissingTable.IsHistoryName(t))) Block(t);
+        var history = tables.Where(MissingTable.IsHistoryName).ToList();
+        if (history.Count > 0)
+        {
+            sb.Append($"-- ################ PROVÁVEIS TABELAS DE HISTÓRICO ({history.Count}): DEL_* e *_DEL ################\r\n");
+            sb.Append("-- O sistema costuma criar estas tabelas sozinho (histórico de exclusão). Confira antes de rodar o CREATE.\r\n\r\n");
+            foreach (var t in history) Block(t);
         }
         return sb.ToString();
     }

@@ -313,6 +313,9 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   - **Tabelas ausentes e CREATE TABLE.** Ao fim da varredura, se há tabelas que não existem no banco, o app procura o
     `CREATE TABLE` delas em **todas as versões** da pasta (não só nas marcadas) e abre um alerta com o mais recente de
     cada uma, de onde veio e onde mais aparece, com **Copiar tudo** e **Salvar .sql**. O botão **Tabelas ausentes** reabre.
+    O relatório do botão diz onde está o `CREATE` de cada tabela, mesmo fora da varredura. Nomes `DEL_*` e `*_DEL`
+    (histórico de exclusão, em geral criados pelo próprio sistema) ficam numa seção à parte, "Prováveis tabelas de
+    histórico"; o alerta só abre sozinho quando falta alguma tabela comum.
   - **Requisitos do Diário.** Na configuração, a seção **Diário** (servidor, porta, banco `diariomsql`, usuário e senha
     próprios, protegida pelo Windows) permite **Carregar versões** e **Conferir requisitos do Diário**: o app lê no
     dicionário de DDL do Diário (`scrger`/`scrcam`) os campos novos (e renomeados) dos requisitos da versão e confere com
