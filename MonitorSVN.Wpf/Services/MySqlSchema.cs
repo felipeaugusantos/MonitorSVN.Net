@@ -8,6 +8,9 @@ public static class MySqlSchema
     private static readonly HashSet<string> SystemDatabases = new(StringComparer.OrdinalIgnoreCase)
         { "information_schema", "mysql", "performance_schema", "sys" };
 
+    internal static string ConnectionStringFor(string host, int port, string user, string password, string database) =>
+        new MySqlConnectionStringBuilder(ConnectionString(host, port, user, password)) { Database = database }.ConnectionString;
+
     private static string ConnectionString(string host, int port, string user, string password) =>
         new MySqlConnectionStringBuilder
         {
@@ -44,7 +47,7 @@ public static class MySqlSchema
         try
         {
             await using var cmd = new MySqlCommand(
-                "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @db", conn);
+                "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @db ORDER BY TABLE_NAME, ORDINAL_POSITION", conn);
             cmd.Parameters.AddWithValue("@db", database);
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
@@ -80,7 +83,9 @@ public static class MySqlSchema
             r =>
             {
                 schema.AddIndex(r.GetString(0), r.GetString(1));
-                if (r.GetString(1) == "PRIMARY") schema.AddPrimaryKeyColumn(r.GetString(0), r.GetString(2));
+                var col = Str(r, 2) ?? "(expressão)";
+                schema.AddIndexColumn(r.GetString(0), r.GetString(1), col);
+                if (r.GetString(1) == "PRIMARY") schema.AddPrimaryKeyColumn(r.GetString(0), col);
             });
         await Query("constraints", "SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = @db",
             r => schema.AddConstraint(r.GetString(0), r.GetString(1), r.GetString(2)));
@@ -104,5 +109,63 @@ public static class MySqlSchema
         await Query("views", "SELECT TABLE_NAME FROM information_schema.VIEWS WHERE TABLE_SCHEMA = @db",
             r => schema.AddObject("VIEW", r.GetString(0), null));
         return schema;
+    }
+}
+
+/// <summary>
+/// Consultas de dados para conferir INSERT/UPDATE/DELETE. So SELECT, e a sessao e aberta como somente leitura
+/// (SET SESSION TRANSACTION READ ONLY): o servidor recusa qualquer escrita. Uma conexao por thread de trabalho.
+/// </summary>
+public sealed class MySqlProbe : IDisposable
+{
+    private readonly string _connectionString;
+    private readonly CancellationToken _ct;
+    private readonly ThreadLocal<MySqlConnection> _connection;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long[]? Values, string? Error)> _cache = new();
+
+    public MySqlProbe(string host, int port, string user, string password, string database, CancellationToken ct)
+    {
+        _connectionString = MySqlSchema.ConnectionStringFor(host, port, user, password, database);
+        _ct = ct;
+        _connection = new ThreadLocal<MySqlConnection>(Open, trackAllValues: true);
+    }
+
+    private MySqlConnection Open()
+    {
+        var c = new MySqlConnection(_connectionString);
+        c.Open();
+        using var ro = new MySqlCommand("SET SESSION TRANSACTION READ ONLY", c);
+        ro.ExecuteNonQuery();
+        return c;
+    }
+
+    public (long[]? Values, string? Error) Query(string select)
+    {
+        if (!select.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)) return (null, "só SELECT é permitido");
+        return _cache.GetOrAdd(select, Run);
+    }
+
+    private (long[]? Values, string? Error) Run(string select)
+    {
+        _ct.ThrowIfCancellationRequested();
+        try
+        {
+            using var cmd = new MySqlCommand(select, _connection.Value!) { CommandTimeout = 60 };
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return (null, "sem resultado");
+            var values = new long[r.FieldCount];
+            for (var i = 0; i < values.Length; i++) values[i] = Convert.ToInt64(r.GetValue(i));
+            return (values, null);
+        }
+        catch (Exception ex) when (ex is MySqlException or InvalidCastException or FormatException or OverflowException or InvalidOperationException)
+        {
+            return (null, ex.Message);
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var c in _connection.Values) c.Dispose();
+        _connection.Dispose();
     }
 }

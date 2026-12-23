@@ -68,6 +68,8 @@ public sealed class AppSettings
     public bool ScriptsSuggestDatabase { get; set; } = true;
     /// <summary>Confere tambem NULL/NOT NULL e DEFAULT das colunas (opcional: gera mais divergencias).</summary>
     public bool ScriptsCompareNullDefault { get; set; }
+    /// <summary>Confere INSERT/UPDATE/DELETE com SELECT no banco (so leitura).</summary>
+    public bool ScriptsCheckData { get; set; } = true;
 
     /// <summary>De quantos em quantos minutos o SVN e consultado (alinhado ao relogio: 60 = hora cheia).</summary>
     public int ScanIntervalMinutes { get; set; } = 60;

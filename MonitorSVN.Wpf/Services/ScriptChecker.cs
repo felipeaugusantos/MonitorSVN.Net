@@ -55,9 +55,22 @@ public sealed class DbSchema
 
     public void Add(string table, string column, string type)
     {
-        if (!Tables.TryGetValue(table, out var cols)) Tables[table] = cols = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!Tables.TryGetValue(table, out var cols)) { Tables[table] = cols = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); Canonical[table] = table; }
         cols[column] = type;
     }
+
+    /// <summary>tabela -> indice -> colunas na ordem do indice.</summary>
+    public Dictionary<string, Dictionary<string, List<string>>> IndexColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void AddIndexColumn(string table, string index, string column)
+    {
+        if (!IndexColumns.TryGetValue(table, out var d)) IndexColumns[table] = d = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (!d.TryGetValue(index, out var l)) d[index] = l = new List<string>();
+        l.Add(column);
+    }
+
+    /// <summary>Nome da tabela como o banco guarda (para montar os SELECT da conferencia de dados).</summary>
+    public Dictionary<string, string> Canonical { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public void AddIndex(string table, string index)
     {
@@ -97,6 +110,9 @@ public sealed record CheckedCommand(SqlCommand Cmd, CmdState State, string Detai
     /// <summary>A divergencia e so de NULL/NOT NULL ou DEFAULT (o tipo esta certo).</summary>
     public bool AttrDiff { get; init; }
 
+    /// <summary>Aviso quando o comando apaga ou altera dados em massa (DROP TABLE/COLUMN, DELETE, TRUNCATE, UPDATE sem WHERE); null = sem aviso.</summary>
+    public string? Danger { get; init; }
+
     public string StateText => RepeatedOf is not null ? "Repetido" : TableAbsent ? "Tabela ausente" : State switch
     {
         CmdState.Exists => "Já existe",
@@ -121,6 +137,9 @@ public sealed class ScriptCheck
     public int Count(CmdState s) => Commands.Count(c => c.State == s);
     public int Repeated => Commands.Count(c => c.RepeatedOf is not null);
     public bool HasSuggestions => Commands.Any(c => c.Suggestions.Count > 0);
+
+    /// <summary>Comandos destrutivos que ainda rodariam (os ja aplicados ou repetidos nao contam).</summary>
+    public int DangerCount => Commands.Count(c => c.Danger is not null && (c.PendingMissing || c.PendingUnverifiable));
 
     public string StatusText =>
         Commands.Count == 0 ? "Vazio"
@@ -150,6 +169,7 @@ public sealed class ScriptCheck
             Add(CmdState.Diverges, "divergem");
             Add(CmdState.Unverifiable, "não verificáveis");
             if (Repeated > 0) parts.Add($"{Repeated} repetidos em outro script");
+            if (DangerCount > 0) parts.Add($"⚠ {DangerCount} destrutivo(s)");
             return $"{Commands.Count} comando(s): " + string.Join(", ", parts);
         }
     }
@@ -158,18 +178,19 @@ public sealed class ScriptCheck
 /// <summary>Confere os comandos de um script com a estrutura do banco modelo (so leitura).</summary>
 public static class ScriptChecker
 {
-    public static ScriptCheck Check(string scriptText, DbSchema schema, bool strictAttrs = false)
+    public static ScriptCheck Check(string scriptText, DbSchema schema, bool strictAttrs = false, DataQuery? probe = null)
     {
         var check = new ScriptCheck();
         var cmds = SqlScriptParser.Parse(scriptText);
         for (var i = 0; i < cmds.Count; i++)
         {
-            var c = CheckCommand(cmds[i], schema, strictAttrs);
+            var c = CheckCommand(cmds[i], schema, strictAttrs, probe);
             // DROP seguido do CREATE do mesmo objeto (padrao de "recriar"): o DROP sozinho apagaria o que o CREATE excluido manteria
             if (IsDrop(cmds[i].Kind) && i + 1 < cmds.Count && SameObject(cmds[i], cmds[i + 1]))
             {
-                var create = CheckCommand(cmds[i + 1], schema, strictAttrs);
-                c = new CheckedCommand(cmds[i], create.State, "Segue o CREATE logo abaixo: " + create.Detail) { NoTableInDb = create.NoTableInDb, DivergenceKind = create.DivergenceKind };
+                var create = CheckCommand(cmds[i + 1], schema, strictAttrs, probe);
+                c = new CheckedCommand(cmds[i], create.State, "Segue o CREATE logo abaixo: " + create.Detail)
+                    { NoTableInDb = create.NoTableInDb, DivergenceKind = create.DivergenceKind, Danger = SqlDanger.Of(cmds[i]) };
             }
             check.Commands.Add(c);
         }
@@ -193,9 +214,12 @@ public static class ScriptChecker
 
     private static CheckedCommand R(SqlCommand c, CmdState s, string d) => new(c, s, d);
 
-    public static CheckedCommand CheckCommand(SqlCommand cmd, DbSchema schema, bool strictAttrs = false)
+    public static CheckedCommand CheckCommand(SqlCommand cmd, DbSchema schema, bool strictAttrs = false, DataQuery? probe = null)
     {
         var r = CheckCore(cmd, schema);
+        // INSERT/UPDATE/DELETE: com acesso ao banco, confere os dados por SELECT (so leitura)
+        if (probe is not null && cmd.Kind == SqlKind.Other && r.State == CmdState.Unverifiable)
+            r = DataChecker.Check(cmd, schema, probe) ?? r;
         var obj = cmd.Kind switch
         {
             SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn or SqlKind.DropColumn => $"{cmd.Table}.{cmd.Column}",
@@ -219,7 +243,11 @@ public static class ScriptChecker
         var noTable = r.State == CmdState.Missing && !string.IsNullOrEmpty(cmd.Table) && !schema.Tables.ContainsKey(cmd.Table) &&
                       cmd.Kind is SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn or SqlKind.CreateIndex
                           or SqlKind.AddForeignKey or SqlKind.AddPrimaryKey or SqlKind.AddCheck;
-        var result = r with { Object = obj, Expected = exp, Actual = act, NoTableInDb = noTable };
+        var result = r with
+        {
+            Object = obj.Length > 0 ? obj : r.Object, Expected = exp.Length > 0 ? exp : r.Expected, Actual = act.Length > 0 ? act : r.Actual,
+            NoTableInDb = noTable, Danger = SqlDanger.Of(cmd)
+        };
         if (strictAttrs) result = ApplyAttrs(cmd, schema, result);
         if (result.State == CmdState.Diverges) result = result with { DivergenceKind = DivergenceOf(cmd, result) };
         return result;
@@ -322,6 +350,8 @@ public static class ScriptChecker
             case SqlKind.AddPrimaryKey: return "Chave primária";
             case SqlKind.CreateRoutine: return "Corpo de procedure/função/trigger";
             case SqlKind.CreateTable: return "Colunas da tabela";
+            case SqlKind.CreateIndex: return "Colunas do índice";
+            case SqlKind.Other: return "Dados (INSERT parcial)";
             default: return "Outra";
         }
     }
@@ -403,9 +433,12 @@ public static class ScriptChecker
                     : R(cmd, CmdState.Exists, $"A tabela {cmd.Table} já não existe.");
             case SqlKind.CreateIndex:
                 if (!schema.Tables.ContainsKey(cmd.Table!)) return R(cmd, CmdState.Missing, $"A tabela {cmd.Table} não existe no banco.");
-                return HasIndex(schema, cmd.Table!, cmd.Name!)
-                    ? R(cmd, CmdState.Exists, $"O índice {cmd.Name} já existe em {cmd.Table}.")
-                    : R(cmd, CmdState.Missing, $"O índice {cmd.Name} não existe em {cmd.Table}.");
+                if (!HasIndex(schema, cmd.Table!, cmd.Name!)) return R(cmd, CmdState.Missing, $"O índice {cmd.Name} não existe em {cmd.Table}.");
+                if (cmd.KeyColumns.Count > 0 && schema.IndexColumns.TryGetValue(cmd.Table!, out var ixs) && ixs.TryGetValue(cmd.Name!, out var have) && !SameList(have, cmd.KeyColumns))
+                    return R(cmd, CmdState.Diverges, $"O índice {cmd.Name} existe em {cmd.Table} com as colunas {Cols(have)}, mas o script pede {Cols(cmd.KeyColumns)}.")
+                        with { Expected = Cols(cmd.KeyColumns), Actual = Cols(have), Object = $"{cmd.Table}.{cmd.Name}",
+                               Suggestions = new[] { new SqlCommand($"ALTER TABLE {cmd.Table} DROP INDEX {cmd.Name};"), cmd } };
+                return R(cmd, CmdState.Exists, $"O índice {cmd.Name} já existe em {cmd.Table}.");
             case SqlKind.DropIndex:
                 return schema.Tables.ContainsKey(cmd.Table!) && HasIndex(schema, cmd.Table!, cmd.Name!)
                     ? R(cmd, CmdState.Missing, $"O índice {cmd.Name} ainda existe em {cmd.Table}.")
@@ -618,6 +651,7 @@ public static class ScriptChecker
             if (c.State != CmdState.Exists && c.Expected.Length > 0)
                 sb.Append($"        Pede: {c.Expected}   |   Tem: {(c.Actual.Length > 0 ? c.Actual : "(não existe)")}\r\n");
             if (c.DivergenceKind.Length > 0) sb.Append($"        Divergência: {c.DivergenceKind}\r\n");
+            if (c.Danger is not null && c.State != CmdState.Exists) sb.Append($"        ATENÇÃO: {c.Danger}\r\n");
             if (c.RepeatedOf is not null) sb.Append($"        Já entra pelo script {c.RepeatedOf}; não é repetido no .sql único.\r\n");
             foreach (var sg in c.Suggestions) sb.Append($"        Sugestão (revise): {sg.Preview}\r\n");
         }

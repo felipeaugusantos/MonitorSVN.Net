@@ -84,6 +84,21 @@ public static class SqlScriptParser
     private static readonly Regex OnDelete = new(@"\bON\s+DELETE\s+(?<a>RESTRICT|CASCADE|SET\s+NULL|NO\s+ACTION|SET\s+DEFAULT)", Opt);
     private static readonly Regex OnUpdate = new(@"\bON\s+UPDATE\s+(?<a>RESTRICT|CASCADE|SET\s+NULL|NO\s+ACTION|SET\s+DEFAULT)", Opt);
 
+    /// <summary>Texto entre parenteses que comeca em <paramref name="from"/> (pula espacos antes do "("); null se nao houver.</summary>
+    private static string? ParenAt(string s, int from)
+    {
+        var i = from;
+        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        if (i >= s.Length || s[i] != '(') return null;
+        var depth = 0;
+        for (var j = i; j < s.Length; j++)
+        {
+            if (s[j] == '(') depth++;
+            else if (s[j] == ')' && --depth == 0) return s[(i + 1)..j];
+        }
+        return null;
+    }
+
     private static List<string> ColList(string s) =>
         s.Split(',').Select(x => Regex.Replace(x.Trim(), @"\s*\(\d+\)|\s+(ASC|DESC)$", "", RegexOptions.IgnoreCase).Trim().Trim('`'))
          .Where(x => x.Length > 0).ToList();
@@ -205,7 +220,11 @@ public static class SqlScriptParser
         if ((m = DropTable.Match(clean)).Success)
             return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.DropTable });
         if ((m = CreateIndex.Match(clean)).Success)
-            return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.CreateIndex, Name = m.Groups["n"].Value });
+            return Single(new SqlCommand(text, m.Groups["t"].Value)
+            {
+                Kind = SqlKind.CreateIndex, Name = m.Groups["n"].Value,
+                KeyColumns = ParenAt(clean, m.Index + m.Length) is { } ixCols ? ColList(ixCols) : Array.Empty<string>()
+            });
         if ((m = DropIndex.Match(clean)).Success)
             return Single(new SqlCommand(text, m.Groups["t"].Value) { Kind = SqlKind.DropIndex, Name = m.Groups["n"].Value });
 
@@ -307,7 +326,11 @@ public static class SqlScriptParser
         if ((m = PkClause.Match(clause)).Success)
             return new SqlCommand(text, table) { Kind = SqlKind.AddPrimaryKey, Name = "PRIMARY", KeyColumns = ColList(m.Groups["cols"].Value) };
         if ((m = UniqueConstraintClause.Match(clause)).Success)
-            return new SqlCommand(text, table) { Kind = SqlKind.CreateIndex, Name = m.Groups["ix"].Success ? m.Groups["ix"].Value : m.Groups["n"].Value };
+            return new SqlCommand(text, table)
+            {
+                Kind = SqlKind.CreateIndex, Name = m.Groups["ix"].Success ? m.Groups["ix"].Value : m.Groups["n"].Value,
+                KeyColumns = ParenAt(clause, m.Index + m.Length - 1) is { } ucols ? ColList(ucols) : Array.Empty<string>()
+            };
         if ((m = CheckClause.Match(clause)).Success)
             return new SqlCommand(text, table) { Kind = SqlKind.AddCheck, Name = m.Groups["n"].Value };
         if ((m = DropConstraintClause.Match(clause)).Success)
@@ -318,7 +341,11 @@ public static class SqlScriptParser
         {
             var n = m.Groups["n"].Value;
             return n.Equals("KEY", StringComparison.OrdinalIgnoreCase) || n.Equals("INDEX", StringComparison.OrdinalIgnoreCase)
-                ? null : new SqlCommand(text, table) { Kind = SqlKind.CreateIndex, Name = n };
+                ? null : new SqlCommand(text, table)
+                {
+                    Kind = SqlKind.CreateIndex, Name = n,
+                    KeyColumns = ParenAt(clause, m.Index + m.Length - 1) is { } icols ? ColList(icols) : Array.Empty<string>()
+                };
         }
         if ((m = AddClause.Match(clause)).Success)
         {

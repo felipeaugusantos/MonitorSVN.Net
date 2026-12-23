@@ -175,7 +175,7 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   | `DROP COLUMN` | a coluna já foi removida |
   | `CREATE TABLE` | a tabela existe **com todas as colunas do script** (mesmo tipo e tamanho; `PRIMARY KEY`, `KEY` e `CONSTRAINT` não entram). Se existe mas falta coluna ou o tipo é outro, é *Diverge* e o detalhe lista as colunas. `CREATE TABLE … LIKE` e `AS SELECT` só conferem a existência |
   | `DROP TABLE` | a tabela já não existe |
-  | `CREATE INDEX`, `ADD INDEX`, `ADD UNIQUE [KEY]` e `DROP INDEX` | o índice existe / já não existe |
+  | `CREATE INDEX`, `ADD INDEX`, `ADD UNIQUE [KEY]` e `DROP INDEX` | o índice existe (com as **mesmas colunas, na mesma ordem**; tamanho de prefixo e `ASC/DESC` são ignorados) / já não existe. Mesmo nome com outras colunas = *Diverge*, com a sugestão `DROP INDEX` + `CREATE` |
   | `CREATE PROCEDURE`, `FUNCTION` e `TRIGGER` | existe **com o mesmo corpo** (comparado sem diferenciar espaços e maiúsculas). Com corpo diferente é *Diverge* |
   | `CREATE VIEW` | a view existe (o conteúdo da view não é comparado) |
   | `ADD [CONSTRAINT nome] FOREIGN KEY (colunas) REFERENCES tabela(colunas) [ON UPDATE …] [ON DELETE …]` | a chave estrangeira existe **igual**: mesmas colunas, **mesma tabela e colunas de destino** e **mesmas regras** `ON UPDATE` / `ON DELETE`. Qualquer diferença é *Diverge*, e o detalhe diz o que está diferente (ex.: *ON DELETE CASCADE no banco e SET NULL no script*) |
@@ -194,7 +194,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   constraint) segue a situação do `ADD`/`CREATE`. Assim o `DROP` nunca vai sozinho para o arquivo e apaga o que já
   estava certo (por exemplo, `DROP FOREIGN KEY x` seguido de `ADD CONSTRAINT x FOREIGN KEY …` já aplicado).
 - **Situação de cada comando:** *Já existe*, *Falta*, *Tabela ausente*, *Diverge*, *Repetido* (veja abaixo) ou *Não verificável* (qualquer
-  outro comando, como `INSERT` e `UPDATE`, que não dá para conferir só pela estrutura).
+  outro comando que não dá para conferir só pela estrutura; com a opção abaixo, `INSERT`, `UPDATE` e `DELETE` simples
+  passam a ser conferidos nos dados).
 - **Tabela ausente.** Coluna, índice ou constraint numa tabela que **não existe no banco modelo** falharia ao rodar
   (erro 1146), então não conta como *Falta*: o comando fica como *Tabela ausente*, não entra no corpo do `.sql` único e
   aparece só como comentário numa seção no fim do arquivo. Se um `CREATE TABLE` da mesma tabela vier **antes** na ordem da
@@ -256,6 +257,21 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   DEFAULT diferente, passa a divergir (num `ADD COLUMN`) ou a faltar (num `MODIFY`/`CHANGE`, que ainda mudaria a
   coluna). `0` e `0.00` são iguais; `DEFAULT NULL` equivale a não ter default; sem `DEFAULT` no script, o default não é
   comparado. Vale para `ADD`, `MODIFY` e `CHANGE` de coluna, não para as colunas de um `CREATE TABLE`.
+- **Conferir INSERT/UPDATE/DELETE com SELECT** (caixa, ligada por padrão). Consulta os **dados** do banco para saber se
+  o comando já foi aplicado:
+  - **INSERT** pela chave primária (uma consulta por até 100 linhas): todas as linhas existem = *Já existe*; nenhuma =
+    *Falta* (entra no `.sql`); só algumas = *Diverge* (*Dados (INSERT parcial)*), pois rodar tudo daria chave duplicada.
+  - **UPDATE** `SET coluna = valor … [WHERE …]`: conta as linhas do `WHERE` que ainda não têm os valores; zero = já
+    aplicado. **DELETE**: conta as linhas que ainda existem; zero = já aplicado.
+  - Continuam *Não verificáveis*: `INSERT … SELECT`, `ON DUPLICATE KEY`, tabela sem chave primária ou chave não
+    informada/não literal, `SET` com expressão (`ID = ID + 1`, `UPPER(…)`), `UPDATE` com `JOIN`/`LIMIT`/`ORDER BY` e
+    `INSERT` com mais de 500 linhas. Se a consulta falhar, o detalhe diz o motivo.
+  - **Só leitura:** o app envia apenas `SELECT`, e a sessão abre com `SET SESSION TRANSACTION READ ONLY` (o servidor
+    recusa qualquer escrita). Deixa a varredura mais lenta; desligue a caixa se não precisar.
+- **Comandos destrutivos.** `DROP TABLE`, `DROP COLUMN`, `DROP DATABASE`, `TRUNCATE`, `DELETE` e `UPDATE` sem `WHERE`
+  ganham um aviso: *⚠ N destrutivo(s)* no resumo do script, *ATENÇÃO* no detalhe, a coluna *Atenção* no CSV por comando e
+  um comentário `-- ATENCAO: …` antes do comando no `.sql` único. Só contam os que ainda rodariam (um já aplicado não
+  conta). A caixa **Só com comandos destrutivos**, na barra do filtro, mostra só esses scripts.
 - **Abrir e copiar.** Duplo clique na linha (ou **Abrir script**) abre o `.sql` no programa padrão. **Copiar comandos**
   copia para a área de transferência só os comandos que faltam do script selecionado, para colar no Workbench.
 - **Marcar como rodados.** Os `INSERT`, `UPDATE` e outros comandos que não dá para conferir voltariam a cada varredura.
@@ -551,7 +567,7 @@ Tudo fica em `%APPDATA%\MonitorSVN` (ou na pasta indicada pela variável de ambi
 
 | Arquivo | Para quê |
 |---|---|
-| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`, o banco de cada versão em `ScriptsDatabases`, `ScriptsSuggestDatabase`, `ScriptsCompareNullDefault`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
+| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`, o banco de cada versão em `ScriptsDatabases`, `ScriptsSuggestDatabase`, `ScriptsCompareNullDefault`, `ScriptsCheckData`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
 | `entries.json` | Histórico da tabela (90 dias), com o item da fila e o número do build no Jenkins de cada linha. |
 | `scripts_rodados.json` | Scripts que você marcou como rodados na tela Scripts a rodar (servidor, banco, nome, tamanho e data). Só deste computador. |
 | `logs\monitorsvn-AAAAMMDD.log` | Log do dia. Registra também cada fechamento e cópia (com usuário, origem, destino e SHA-256). Apagado após 30 dias. |

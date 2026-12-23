@@ -36,6 +36,10 @@ public sealed class ScriptsWindow : Window
         ToolTip = "48.2.30.72 → BANCO_AUTCOM_379_48_02_30_72 (o 379 vem do nome da pasta das versões). Usa o banco sugerido se ele existir no servidor; senão, o banco padrão. A escolha manual de cada versão vale sempre." };
     private readonly CheckBox _strict = new() { Content = "Comparar também NULL e DEFAULT", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
         ToolTip = "Coluna que existe com o tipo certo, mas com NULL/NOT NULL ou DEFAULT diferente do script, passa a divergir. Gera mais divergências: ligue para uma conferência mais rigorosa." };
+    private readonly CheckBox _checkData = new() { Content = "Conferir INSERT/UPDATE/DELETE com SELECT", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+        ToolTip = "Consulta os dados do banco (só SELECT, em sessão somente leitura) para saber se um INSERT, UPDATE ou DELETE simples já foi aplicado. INSERT pela chave primária; UPDATE e DELETE contando as linhas que ainda não estão no estado pedido. O que não dá para entender com segurança continua não verificável. Deixa a varredura mais lenta." };
+    private readonly CheckBox _dangerOnly = new() { Content = "Só com comandos destrutivos", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0),
+        ToolTip = "Mostra só os scripts que ainda têm DROP TABLE/COLUMN, DELETE, TRUNCATE ou UPDATE sem WHERE para rodar." };
     private readonly ComboBox _divFilter = new() { Width = 250, Height = 30, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Filtra os scripts que têm divergência de um tipo (tipo, tamanho, sinal, NULL/DEFAULT, chave...)." };
     private List<string?> _divKeys = new() { null };
     private List<MissingTable> _absent = new();
@@ -122,6 +126,7 @@ public sealed class ScriptsWindow : Window
         _pass.Password = settings.MySqlPassword;
         _suggest.IsChecked = settings.ScriptsSuggestDatabase;
         _strict.IsChecked = settings.ScriptsCompareNullDefault;
+        _checkData.IsChecked = settings.ScriptsCheckData;
         AddDbChoices(settings.ScriptsDatabases.Values.Append(settings.MySqlDatabase));
         _db.Items.Add(NoCompare);
         _db.SelectedIndex = 0;
@@ -212,6 +217,7 @@ public sealed class ScriptsWindow : Window
         _copy.Click += (_, _) => CopyCommands();
         _absentBtn.Click += (_, _) => ShowAbsent();
         _divFilter.SelectionChanged += (_, _) => ApplyFilter();
+        _dangerOnly.Click += (_, _) => ApplyFilter();
         _detail.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         _detail.SetResourceReference(ForegroundProperty, "TextBrush");
 
@@ -235,6 +241,7 @@ public sealed class ScriptsWindow : Window
         options.Children.Add(_incUnverif);
         options.Children.Add(_incSuggest);
         options.Children.Add(_strict);
+        options.Children.Add(_checkData);
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         actions.Children.Add(_open);
         actions.Children.Add(_copy);
@@ -314,6 +321,7 @@ public sealed class ScriptsWindow : Window
         filterBar.Children.Add(showLbl);
         filterBar.Children.Add(_filter);
         filterBar.Children.Add(_divFilter);
+        filterBar.Children.Add(_dangerOnly);
         filterBar.Children.Add(findLbl);
         filterBar.Children.Add(_find);
         filterBar.Children.Add(_shown);
@@ -547,6 +555,7 @@ public sealed class ScriptsWindow : Window
         _settings.MySqlDatabase = SelectedDatabase ?? "";
         _settings.ScriptsSuggestDatabase = _suggest.IsChecked == true;
         _settings.ScriptsCompareNullDefault = _strict.IsChecked == true;
+        _settings.ScriptsCheckData = _checkData.IsChecked == true;
         if (_folders.Items.Count > 0)
         {
             _settings.ScriptsFolders = Items.Where(i => i.Checked).Select(i => i.Name).ToList();
@@ -575,6 +584,7 @@ public sealed class ScriptsWindow : Window
         var pass = _pass.Password;
         var suggest = _suggest.IsChecked == true;
         var strict = _strict.IsChecked == true;
+        var checkData = _checkData.IsChecked == true;
         _scanDatabases = new();
         _scanServer = $"{host.Trim()}:{port}";
         _exported = new();
@@ -625,6 +635,8 @@ public sealed class ScriptsWindow : Window
                     SetStatus($"Lendo a estrutura do banco {db}…");
                     var schema = await MySqlSchema.LoadAsync(host, port, user, pass, db, ct);
                     _progress.IsIndeterminate = false;
+                    using var probe = checkData ? new MySqlProbe(host, port, user, pass, db, ct) : null;
+                    DataQuery? dataQuery = probe is null ? null : probe.Query;
                     IProgress<int> progress = new Progress<int>(n =>
                     {
                         _progress.Value = n;
@@ -635,7 +647,7 @@ public sealed class ScriptsWindow : Window
                     {
                         Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, r =>
                         {
-                            try { r.Check = ScriptChecker.Check(r.ReadText(), schema, strict); }
+                            try { r.Check = ScriptChecker.Check(r.ReadText(), schema, strict, dataQuery); }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lock (problems) problems.Add($"{r.Name}: {ex.Message}"); }
                             var n = Interlocked.Increment(ref done);
                             if (n % 25 == 0 || n == total) progress.Report(n);
@@ -734,6 +746,7 @@ public sealed class ScriptsWindow : Window
     {
         if (o is not ScriptRow r) return false;
         if (SelectedDivergence is { } dk && !r.DivergenceKinds.Contains(dk)) return false;
+        if (_dangerOnly.IsChecked == true && !r.HasDanger) return false;
         if (SelectedStatus is { } st && r.Status != st) return false;
         var q = _find.Text.Trim();
         return q.Length == 0

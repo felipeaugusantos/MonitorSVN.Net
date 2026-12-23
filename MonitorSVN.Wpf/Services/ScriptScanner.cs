@@ -11,6 +11,8 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
     public ScriptCheck? Check { get; set; }
     /// <summary>Banco com o qual este script foi conferido (cada versao pode ter o seu); null = nao comparado.</summary>
     public string? Database { get; set; }
+    /// <summary>Tem comando destrutivo (DROP TABLE/COLUMN, DELETE, TRUNCATE, UPDATE sem WHERE) que ainda rodaria.</summary>
+    public bool HasDanger => !Duplicate && RunMark is null && (Check?.DangerCount ?? 0) > 0;
     /// <summary>Tipos de divergencia dos comandos deste script (para o filtro da tela).</summary>
     public IEnumerable<string> DivergenceKinds => Check is null ? Array.Empty<string>()
         : Check.Commands.Where(c => c.State == CmdState.Diverges && c.RepeatedOf is null && c.DivergenceKind.Length > 0).Select(c => c.DivergenceKind).Distinct();
@@ -151,10 +153,10 @@ public static class ScriptScanner
     public static string ToCommandsCsv(IEnumerable<ScriptRow> rows)
     {
         static string Q(string s) => "\"" + s.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
-        var sb = new StringBuilder("Situação do script;Versão;Script;Situação do comando;Comando;Objeto;Tipo pedido;Tipo no banco;Detalhe;Repetido em;Divergência;Banco").Append("\r\n");
+        var sb = new StringBuilder("Situação do script;Versão;Script;Situação do comando;Comando;Objeto;Tipo pedido;Tipo no banco;Detalhe;Repetido em;Divergência;Banco;Atenção").Append("\r\n");
         foreach (var r in rows.Where(r => !r.Duplicate && r.Check is not null))
             foreach (var c in r.Check!.Commands)
-                sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{c.StateText};{Q(c.Cmd.Preview)};{Q(c.Object)};{Q(c.Expected)};{Q(c.Actual)};{Q(c.Detail)};{Q(c.RepeatedOf ?? "")};{Q(c.DivergenceKind)};{Q(r.Database ?? "")}\r\n");
+                sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{c.StateText};{Q(c.Cmd.Preview)};{Q(c.Object)};{Q(c.Expected)};{Q(c.Actual)};{Q(c.Detail)};{Q(c.RepeatedOf ?? "")};{Q(c.DivergenceKind)};{Q(r.Database ?? "")};{Q(c.Danger ?? "")}\r\n");
         return sb.ToString();
     }
 
@@ -197,8 +199,9 @@ public static class ScriptScanner
     {
         using var ms = new MemoryStream();
         void Put(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
-        void Command(SqlCommand c, Encoding enc)
+        void Command(SqlCommand c, Encoding enc, string? danger = null)
         {
+            if (danger is not null) Put("-- ATENCAO: " + Ascii(danger) + "\r\n");
             var text = c.Text.Trim();
             var bytes = enc.GetBytes(text);
             if (c.Delimiter is null)
@@ -239,7 +242,7 @@ public static class ScriptScanner
                     Put("-- DIVERGE (nao incluido): " + OneLine(c.Detail) + "\r\n");
                 foreach (var c in r.Check.Commands.Where(c => c.RepeatedOf is not null))
                     Put($"-- REPETIDO (ja incluido por {Ascii(c.RepeatedOf!)}): {OneLine(c.Cmd.Preview)}\r\n");
-                foreach (var c in pending) Command(c.Cmd, r.TextEncoding);
+                foreach (var c in pending) Command(c.Cmd, r.TextEncoding, c.Danger);
                 Put("\r\n");
             }
             var un = r.Check.Commands.Where(c => c.PendingUnverifiable).ToList();
@@ -258,7 +261,7 @@ public static class ScriptScanner
             foreach (var (row, cmds) in unverifiable)
             {
                 Put($"-- ===== {Ascii(row.Name)} (versao {Ascii(row.Version)}): {cmds.Count} comando(s) nao verificavel(is) =====\r\n");
-                foreach (var c in cmds) Command(c.Cmd, row.TextEncoding);
+                foreach (var c in cmds) Command(c.Cmd, row.TextEncoding, c.Danger);
                 Put("\r\n");
             }
         }
