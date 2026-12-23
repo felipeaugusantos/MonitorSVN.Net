@@ -32,18 +32,28 @@ public sealed class ScriptsWindow : Window
     }
 
     private readonly System.Collections.ObjectModel.ObservableCollection<string> _dbChoices = new() { AutoDb };
-    private readonly CheckBox _suggest = new() { Content = "Sugerir o banco pelo nome da versão", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0),
+    private readonly CheckBox _suggest = new() { Content = "Sugerir o banco pelo nome da versão", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 0),
         ToolTip = "48.2.30.72 → BANCO_AUTCOM_379_48_02_30_72 (o 379 vem do nome da pasta das versões). Usa o banco sugerido se ele existir no servidor; senão, o banco padrão. A escolha manual de cada versão vale sempre." };
-    private readonly CheckBox _strict = new() { Content = "Comparar também NULL e DEFAULT", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+    private readonly CheckBox _strict = new() { Content = "Comparar também NULL e DEFAULT", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 0),
         ToolTip = "Coluna que existe com o tipo certo, mas com NULL/NOT NULL ou DEFAULT diferente do script, passa a divergir. Gera mais divergências: ligue para uma conferência mais rigorosa." };
-    private readonly CheckBox _checkData = new() { Content = "Conferir INSERT/UPDATE/DELETE com SELECT", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+    private readonly CheckBox _checkData = new() { Content = "Conferir INSERT/UPDATE/DELETE com SELECT", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 0),
         ToolTip = "Consulta os dados do banco (só SELECT, em sessão somente leitura) para saber se um INSERT, UPDATE ou DELETE simples já foi aplicado. INSERT pela chave primária; UPDATE e DELETE contando as linhas que ainda não estão no estado pedido. O que não dá para entender com segurança continua não verificável. Deixa a varredura mais lenta." };
-    private readonly CheckBox _dangerOnly = new() { Content = "Só com comandos destrutivos", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0),
+    private readonly CheckBox _dangerOnly = new() { Content = "Só com comandos destrutivos", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Mostra só os scripts que ainda têm DROP TABLE/COLUMN, DELETE, TRUNCATE ou UPDATE sem WHERE para rodar." };
     private readonly ComboBox _divFilter = new() { Width = 250, Height = 30, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Filtra os scripts que têm divergência de um tipo (tipo, tamanho, sinal, NULL/DEFAULT, chave...)." };
     private List<string?> _divKeys = new() { null };
     private List<MissingTable> _absent = new();
     private List<TableCreate> _creates = new();
+    private readonly TextBox _dHost = new() { Width = 130, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox _dPort = new() { Width = 70, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox _dDb = new() { Width = 120, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox _dUser = new() { Width = 110, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly PasswordBox _dPass = new() { Width = 120, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly ComboBox _dVersion = new() { Width = 170, Height = 32, IsEditable = true,
+        ToolTip = "Versão do DDL no Diário (scrger.SCR_VERSAO), ex.: 48.2.30.72. Carregar versões lista as que existem." };
+    private readonly Button _dLoad = new() { Content = "Carregar versões", Height = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _dCheck = new() { Content = "Conferir requisitos do Diário", Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
+        ToolTip = "Lê no Diário os campos novos dos requisitos da versão e confere com o banco modelo. Só leitura: gera os ALTER TABLE para você rodar." };
     private List<string> _scanDatabases = new();
     private readonly Button _open = new() { Content = "Abrir script", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Abre o script selecionado no programa padrão (também com duplo clique na linha)." };
@@ -75,9 +85,9 @@ public sealed class ScriptsWindow : Window
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _scan = new() { Content = "Varrer", Width = 110, Height = 34, IsDefault = true };
-    private readonly CheckBox _incUnverif = new() { Content = "Incluir no .sql os comandos que não dá para conferir", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+    private readonly MenuItem _incUnverif = new() { Header = "Incluir no .sql os comandos que não dá para conferir", IsCheckable = true, IsChecked = true, StaysOpenOnClick = true,
         ToolTip = "INSERT, UPDATE e outros comandos que não dá para conferir pela estrutura do banco. Vão numa seção própria, no fim do arquivo, para você revisar." };
-    private readonly CheckBox _incSuggest = new() { Content = "Incluir sugestões para o que diverge (revise)", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+    private readonly MenuItem _incSuggest = new() { Header = "Incluir sugestões para o que diverge (revise)", IsCheckable = true, IsChecked = false, StaysOpenOnClick = true,
         ToolTip = "Gera, numa seção à parte, ALTER ... MODIFY/ADD e DROP + CREATE para o que existe diferente no banco. Mudar uma coluna que já existe pode perder dados: revise antes de rodar." };
     private readonly Button _markRun = new() { Content = "Marcar como rodados", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Depois de rodar o .sql gerado, marque: nas próximas varreduras esses scripts saem da lista. É só um registro do app (nada é alterado no banco)." };
@@ -92,13 +102,26 @@ public sealed class ScriptsWindow : Window
     private readonly TextBlock _shown = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly ProgressBar _progress = new() { Height = 6, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 34, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly Button _csvCmd = new() { Content = "CSV por comando", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+    private readonly MenuItem _csvCmd = new() { Header = "CSV por comando", IsEnabled = false,
         ToolTip = "Uma linha por comando, com o tipo que o script pede e o que o banco tem. Serve para investigar divergências em planilha." };
     private System.ComponentModel.ICollectionView? _view;
-    private readonly Button _csv = new() { Content = "Exportar CSV", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly MenuItem _csv = new() { Header = "CSV dos scripts (o que está na tabela)", IsEnabled = false };
     private readonly Button _sql = new() { Content = "Gerar .sql único", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private List<ScriptRow> _rows = new();
     private CancellationTokenSource? _cts;
+    private readonly Button _export = new() { Content = "Exportar ▾", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0),
+        ToolTip = "CSV dos scripts, CSV por comando (uma linha por comando) ou o .sql único." };
+    private readonly Button _sqlOpts = new() { Content = "Opções do .sql ▾", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0),
+        ToolTip = "O que entra no .sql único: comandos não verificáveis e sugestões para o que diverge." };
+    private readonly Button _filtersBtn = new() { Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 12, 0),
+        ToolTip = "Filtrar por situação, tipo de divergência ou só os comandos destrutivos." };
+    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly StackPanel _filterRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
+    private readonly Button _optToggle = new() { HorizontalAlignment = HorizontalAlignment.Left, Height = 26, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 10, 0, 0) };
+    private readonly StackPanel _optPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _selName = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 12, 0) };
+    private readonly StackPanel _cards = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+    private readonly Dictionary<string, (Border Box, TextBlock Count)> _cardMap = new();
 
     public ScriptsWindow(Window owner, AppSettings settings, Action save, ScriptsRunStore runStore)
     {
@@ -139,6 +162,14 @@ public sealed class ScriptsWindow : Window
             _db.Items.Add(settings.MySqlDatabase);
             _db.SelectedItem = settings.MySqlDatabase;
         }
+        _dHost.Text = settings.DiarioHost;
+        _dPort.Text = settings.DiarioPort.ToString();
+        _dDb.Text = settings.DiarioDatabase;
+        _dUser.Text = settings.DiarioUser;
+        _dPass.Password = settings.DiarioPassword;
+        _dVersion.Text = settings.DiarioVersion;
+        _dLoad.Click += async (_, _) => await LoadDiarioVersionsAsync();
+        _dCheck.Click += async (_, _) => await CheckDiarioAsync();
         _connect.Click += async (_, _) => await ConnectAsync();
 
         var browse = new Button { Content = "Procurar…", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
@@ -237,27 +268,49 @@ public sealed class ScriptsWindow : Window
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
-        var options = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
-        options.Children.Add(_scan);
-        options.Children.Add(_cancel);
-        options.Children.Add(new Border { Width = 16 });
-        options.Children.Add(_incUnverif);
-        options.Children.Add(_incSuggest);
-        options.Children.Add(_strict);
-        options.Children.Add(_checkData);
-        var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-        actions.Children.Add(_open);
-        actions.Children.Add(_copy);
-        actions.Children.Add(_absentBtn);
-        actions.Children.Add(_csv);
-        actions.Children.Add(_csvCmd);
-        actions.Children.Add(_sql);
-        actions.Children.Add(_markRun);
-        actions.Children.Add(_unmark);
-        actions.Children.Add(close);
-        var buttons = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-        buttons.Children.Add(options);
-        buttons.Children.Add(actions);
+        // menus: exportar e opcoes do .sql (so abrem ao clicar)
+        var exportMenu = new ContextMenu();
+        exportMenu.Items.Add(_csv);
+        exportMenu.Items.Add(_csvCmd);
+        _export.Click += (_, _) => { exportMenu.PlacementTarget = _export; exportMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; exportMenu.IsOpen = true; };
+        var sqlMenu = new ContextMenu();
+        sqlMenu.Items.Add(_incUnverif);
+        sqlMenu.Items.Add(_incSuggest);
+        _sqlOpts.Click += (_, _) => { sqlMenu.PlacementTarget = _sqlOpts; sqlMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; sqlMenu.IsOpen = true; };
+        _sql.Content = "Gerar .sql único";
+        _sql.SetResourceReference(StyleProperty, "PrimaryButton");
+
+        var left = new StackPanel { Orientation = Orientation.Horizontal };
+        left.Children.Add(_scan);
+        left.Children.Add(_cancel);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        right.Children.Add(_sqlOpts);
+        right.Children.Add(_sql);
+        right.Children.Add(_markRun);
+        right.Children.Add(_export);
+        right.Children.Add(close);
+        var buttons = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+        buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(right, 1);
+        buttons.Children.Add(left);
+        buttons.Children.Add(right);
+
+        // acoes do script selecionado ficam junto do detalhe
+        foreach (var b in new[] { _open, _copy, _unmark }) { b.Height = 28; b.Padding = new Thickness(12, 0, 12, 0); b.Margin = new Thickness(0, 0, 8, 0); }
+        _unmark.Content = "Desmarcar como rodado";
+        _selName.Text = "Script selecionado: nenhum";
+        _selName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var detailBar = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        detailBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        detailBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var detailBtns = new StackPanel { Orientation = Orientation.Horizontal };
+        detailBtns.Children.Add(_open);
+        detailBtns.Children.Add(_copy);
+        detailBtns.Children.Add(_unmark);
+        Grid.SetColumn(detailBtns, 1);
+        detailBar.Children.Add(_selName);
+        detailBar.Children.Add(detailBtns);
 
         TextBlock Lbl(string t, double top = 0)
         {
@@ -285,50 +338,103 @@ public sealed class ScriptsWindow : Window
         var dbPick = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         dbPick.Children.Add(Small("banco padrão", new Thickness(0, 0, 8, 0)));
         dbPick.Children.Add(_db);
-        dbPick.Children.Add(_suggest);
 
         var top = new StackPanel();
         top.Children.Add(Lbl("Pasta das versões (cada subpasta é uma versão)"));
         top.Children.Add(rootRow);
-        top.Children.Add(Lbl("Versões a varrer (o combo de cada uma escolhe o banco dela; automático = sugerido pelo nome ou o banco padrão)", 10));
+        top.Children.Add(Lbl("Versões a varrer (o combo de cada uma escolhe o banco; automático = sugerido pelo nome)", 10));
         top.Children.Add(_folders);
         top.Children.Add(marks);
         top.Children.Add(Lbl("Servidor MySQL (opcional: compara os ADD de coluna com o banco modelo)", 10));
         top.Children.Add(dbRow);
         top.Children.Add(dbPick);
+        _optPanel.Children.Add(_suggest);
+        _optPanel.Children.Add(_strict);
+        _optPanel.Children.Add(_checkData);
+        _optToggle.Content = "▸ Opções de conferência";
+        _optToggle.Click += (_, _) =>
+        {
+            var open = _optPanel.Visibility != Visibility.Visible;
+            _optPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            _optToggle.Content = open ? "▾ Opções de conferência" : "▸ Opções de conferência";
+        };
+        var diRow = new StackPanel { Orientation = Orientation.Horizontal };
+        diRow.Children.Add(_dHost);
+        diRow.Children.Add(Small("porta", new Thickness(10, 0, 4, 0)));
+        diRow.Children.Add(_dPort);
+        diRow.Children.Add(Small("banco", new Thickness(10, 0, 4, 0)));
+        diRow.Children.Add(_dDb);
+        diRow.Children.Add(Small("usuário", new Thickness(10, 0, 4, 0)));
+        diRow.Children.Add(_dUser);
+        diRow.Children.Add(Small("senha", new Thickness(10, 0, 4, 0)));
+        diRow.Children.Add(_dPass);
+        var diRow2 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        diRow2.Children.Add(Small("versão do DDL", new Thickness(0, 0, 8, 0)));
+        diRow2.Children.Add(_dVersion);
+        diRow2.Children.Add(_dLoad);
+        diRow2.Children.Add(_dCheck);
+        top.Children.Add(Lbl("Diário (opcional: campos novos dos requisitos que faltam no banco modelo; só leitura)", 10));
+        top.Children.Add(diRow);
+        top.Children.Add(diRow2);
+        top.Children.Add(_optToggle);
+        top.Children.Add(_optPanel);
 
         var root = new Grid { Margin = new Thickness(20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 0 configuracao
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 1 filtro
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 110 });   // 2 tabela
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 3 divisor
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 130 });   // 4 detalhe (metade da area: o resultado de cada comando precisa de espaco)
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 progresso e status
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 6 botoes
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 1 cards de resumo
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 2 filtro e busca
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 110 });   // 3 tabela
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 4 divisor
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 acoes do script selecionado
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 130 });   // 6 detalhe
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 7 progresso e status
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 8 botoes
 
         // a configuracao rola quando a janela e baixa e recolhe depois da varredura, para a tabela ficar com o espaco
         _topScroll = new ScrollViewer { Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
         // reserva o espaco fixo (filtro, divisor, status, botoes) + minimos da tabela e do detalhe; o resto e da configuracao
-        SizeChanged += (_, _) => _topScroll.MaxHeight = Math.Max(120, ActualHeight - 40 - 36 - 400);
+        SizeChanged += (_, _) => _topScroll.MaxHeight = Math.Max(120, ActualHeight - 40 - 36 - 540);
         _cfgToggle.Content = _cfgText;
         _cfgToggle.Click += (_, _) => SetConfigVisible(_topScroll.Visibility != Visibility.Visible);
         var config = new StackPanel();
         config.Children.Add(_cfgToggle);
         config.Children.Add(_topScroll);
 
-        var filterBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        var showLbl = new TextBlock { Text = "Mostrar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-        var findLbl = new TextBlock { Text = "Buscar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 6, 0) };
-        showLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var findLbl = new TextBlock { Text = "Buscar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         findLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _shown.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        filterBar.Children.Add(showLbl);
-        filterBar.Children.Add(_filter);
-        filterBar.Children.Add(_divFilter);
-        filterBar.Children.Add(_dangerOnly);
+        _absentBtn.Height = 30; _absentBtn.Padding = new Thickness(12, 0, 12, 0); _absentBtn.Margin = new Thickness(12, 0, 0, 0);
+        var filterBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        filterBar.Children.Add(_filtersBtn);
         filterBar.Children.Add(findLbl);
         filterBar.Children.Add(_find);
         filterBar.Children.Add(_shown);
+        filterBar.Children.Add(_absentBtn);
+        var showLbl = new TextBlock { Text = "Situação", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        showLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _filterRow.Children.Add(showLbl);
+        _filterRow.Children.Add(_filter);
+        _filterRow.Children.Add(_divFilter);
+        _filterRow.Children.Add(_dangerOnly);
+        _filterRow.Children.Add(_clearFilters);
+        _filtersBtn.Click += (_, _) =>
+        {
+            _filterRow.Visibility = _filterRow.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            UpdateFilterButton();
+        };
+        _clearFilters.Click += (_, _) =>
+        {
+            _dangerOnly.IsChecked = false;
+            if (_divFilter.Items.Count > 0) _divFilter.SelectedIndex = 0;
+            if (_filter.Items.Count > 0) _filter.SelectedIndex = 0;
+            ApplyFilter();
+        };
+        BuildCards();
+        UpdateFilterButton();
+        var filterArea = new StackPanel();
+        filterArea.Children.Add(_cards);
+        filterArea.Children.Add(filterBar);
+        filterArea.Children.Add(_filterRow);
 
         var splitter = new GridSplitter
         {
@@ -343,17 +449,19 @@ public sealed class ScriptsWindow : Window
         statusPanel.Children.Add(_status);
 
         Grid.SetRow(config, 0);
-        Grid.SetRow(filterBar, 1);
-        Grid.SetRow(_grid, 2);
+        Grid.SetRow(filterArea, 1);
+        Grid.SetRow(_grid, 3);
         _grid.Margin = new Thickness(0);
-        Grid.SetRow(splitter, 3);
-        Grid.SetRow(_detail, 4);
-        Grid.SetRow(statusPanel, 5);
-        Grid.SetRow(buttons, 6);
+        Grid.SetRow(splitter, 4);
+        Grid.SetRow(detailBar, 5);
+        Grid.SetRow(_detail, 6);
+        Grid.SetRow(statusPanel, 7);
+        Grid.SetRow(buttons, 8);
         root.Children.Add(config);
-        root.Children.Add(filterBar);
+        root.Children.Add(filterArea);
         root.Children.Add(_grid);
         root.Children.Add(splitter);
+        root.Children.Add(detailBar);
         root.Children.Add(_detail);
         root.Children.Add(statusPanel);
         root.Children.Add(buttons);
@@ -368,6 +476,64 @@ public sealed class ScriptsWindow : Window
                 : "Informe a pasta das versões, marque as que entram e clique em Varrer.");
         };
         Closed += (_, _) => { _cts?.Cancel(); Persist(); };
+    }
+
+    /// <summary>Cards de resumo no topo: um por situacao; clicar filtra a tabela, clicar de novo mostra todos.</summary>
+    private void BuildCards()
+    {
+        void Add(string? status, string label, string brush)
+        {
+            var count = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, Text = "0" };
+            count.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            var text = new TextBlock { Text = label, FontSize = 11 };
+            text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            var inner = new StackPanel();
+            inner.Children.Add(count);
+            inner.Children.Add(text);
+            var box = new Border { Child = inner, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
+                ToolTip = status is null ? "Mostrar todos os scripts" : $"Mostrar só: {label}" };
+            box.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+            box.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            box.MouseLeftButtonUp += (_, _) => PickStatus(status);
+            _cardMap[status ?? ""] = (box, count);
+            _cards.Children.Add(box);
+        }
+        Add(null, "Todos", "TextBrush");
+        Add("Rodar", "A rodar", "WarningBrush");
+        Add("Tabela ausente", "Tabela ausente", "DangerBrush");
+        Add("Divergente", "Divergentes", "DangerBrush");
+        Add("Não verificável", "Não verificáveis", "WarningBrush");
+        Add("Já aplicado", "Já aplicados", "SuccessBrush");
+    }
+
+    private void PickStatus(string? status)
+    {
+        if (_rows.Count == 0) return;
+        var at = status is null || SelectedStatus == status ? 0 : _filterKeys.IndexOf(status);
+        if (at < 0) return;
+        _filter.SelectedIndex = at;
+    }
+
+    private void UpdateCards()
+    {
+        _cards.Visibility = _rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (key, (box, count)) in _cardMap)
+        {
+            var n = key.Length == 0 ? _rows.Count : _rows.Count(r => r.Status == key);
+            count.Text = n.ToString("N0");
+            var on = key.Length == 0 ? SelectedStatus is null : SelectedStatus == key;
+            box.SetResourceReference(Border.BorderBrushProperty, on ? "PrimaryBrush" : "BorderBrush");
+            box.BorderThickness = new Thickness(on ? 2 : 1);
+            box.Opacity = n == 0 && key.Length > 0 ? 0.5 : 1;
+        }
+    }
+
+    private void UpdateFilterButton()
+    {
+        var active = (SelectedStatus is not null ? 1 : 0) + (SelectedDivergence is not null ? 1 : 0) + (_dangerOnly.IsChecked == true ? 1 : 0);
+        var open = _filterRow.Visibility == Visibility.Visible;
+        _filtersBtn.Content = $"Filtros{(active > 0 ? $" ({active})" : "")} {(open ? "▴" : "▾")}";
+        _clearFilters.IsEnabled = active > 0;
     }
 
     private DataTemplate FolderTemplate()
@@ -402,6 +568,7 @@ public sealed class ScriptsWindow : Window
     private void UpdateRowButtons()
     {
         var row = _grid.SelectedItem as ScriptRow;
+        _selName.Text = row is null ? "Script selecionado: nenhum" : "Script selecionado: " + row.Name;
         _unmark.IsEnabled = row is { RunMark: not null };
         _open.IsEnabled = row is not null;
         _copy.IsEnabled = row is not null && row.NeedsRun(_incUnverif.IsChecked == true);
@@ -440,6 +607,79 @@ public sealed class ScriptsWindow : Window
         }
     }
 
+    private int DiarioPort => int.TryParse(_dPort.Text.Trim(), out var p) && p is > 0 and < 65536 ? p : 48658;
+
+    private async Task LoadDiarioVersionsAsync()
+    {
+        _dLoad.IsEnabled = false;
+        SetStatus("Lendo as versões no Diário…");
+        try
+        {
+            var list = await DiarioSource.ListVersionsAsync(_dHost.Text, DiarioPort, _dUser.Text, _dPass.Password, _dDb.Text, CancellationToken.None);
+            var keep = _dVersion.Text;
+            _dVersion.ItemsSource = list;
+            _dVersion.Text = keep.Length > 0 ? keep : list.FirstOrDefault() ?? "";
+            SetStatus($"{list.Count} versão(ões) de DDL no Diário.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or MySqlConnector.MySqlException or IOException)
+        {
+            AppLog.Warn("Diário: não foi possível ler as versões.", ex);
+            SetStatus("Não foi possível ler o Diário: " + ex.Message);
+        }
+        finally { _dLoad.IsEnabled = true; }
+    }
+
+    /// <summary>
+    /// Le no Diario os campos novos dos requisitos da versao, confere com o banco modelo e avisa em duas mensagens:
+    /// primeiro o resumo, depois (se o usuario quiser) os ALTER TABLE. So leitura: nada e executado em nenhum banco.
+    /// </summary>
+    private async Task CheckDiarioAsync()
+    {
+        var version = _dVersion.Text.Trim();
+        if (version.Length == 0) { SetStatus("Informe a versão do DDL do Diário (ex.: 48.2.30.72) ou use Carregar versões."); return; }
+        if (string.IsNullOrWhiteSpace(_host.Text)) { SetStatus("Informe o servidor MySQL do banco modelo."); return; }
+        _dCheck.IsEnabled = false;
+        Mouse.OverrideCursor = Cursors.AppStarting;
+        string stage = "Diário";
+        try
+        {
+            SetStatus($"Lendo no Diário os requisitos da versão {version}…");
+            var fields = await DiarioSource.LoadFieldsAsync(_dHost.Text, DiarioPort, _dUser.Text, _dPass.Password, _dDb.Text, version, CancellationToken.None);
+            if (fields.Count == 0)
+            {
+                SetStatus($"Nenhum requisito com campos na versão {version} do Diário.");
+                MessageBox.Show(this, $"O Diário não tem requisito com alteração de campos na versão {version}.", "Diário", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            stage = "banco modelo";
+            var available = await MySqlSchema.ListDatabasesAsync(_host.Text, PortValue, _user.Text, _pass.Password, CancellationToken.None);
+            var db = (_suggest.IsChecked == true ? ScriptScanner.SuggestDatabase(_root.Text, version, available) : null) ?? SelectedDatabase;
+            if (db is null) { SetStatus("Escolha o banco padrão (ou deixe a sugestão pelo nome achar o banco da versão)."); return; }
+            SetStatus($"Lendo a estrutura do banco {db}…");
+            var schema = await MySqlSchema.LoadAsync(_host.Text, PortValue, _user.Text, _pass.Password, db, CancellationToken.None);
+            var checks = DiarioChecker.Check(fields, schema);
+            SetStatus($"Diário: versão {version} conferida com o banco {db}.");
+            var missing = checks.Count(c => c.State is DiarioState.Missing or DiarioState.TableAbsent);
+            var summary = DiarioChecker.Summary(checks, version, db);
+            if (missing == 0)
+            {
+                MessageBox.Show(this, summary + "\r\nNenhum campo falta no banco modelo.", "Diário", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            // 1a mensagem: resumo
+            var ask = MessageBox.Show(this, summary + "\r\nVer os comandos ALTER TABLE para criar o que falta?\r\n(O app não altera o banco: você roda os comandos.)",
+                "Diário: campos que faltam", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            // 2a mensagem: os comandos
+            if (ask == MessageBoxResult.Yes) ShowTextWindow($"Diário: campos da versão {version} que faltam no {db}", DiarioChecker.Commands(checks, version, db), $"diario_{version}_campos.sql");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or MySqlConnector.MySqlException or IOException)
+        {
+            AppLog.Warn("Conferência com o Diário falhou.", ex);
+            SetStatus($"Não foi possível conferir ({stage}): " + ex.Message);
+        }
+        finally { Mouse.OverrideCursor = null; _dCheck.IsEnabled = true; }
+    }
+
     private void ShowAbsent()
     {
         _grid.SelectedItem = null;
@@ -448,12 +688,13 @@ public sealed class ScriptsWindow : Window
     }
 
     /// <summary>Alerta com o CREATE TABLE (achado em qualquer versao) de cada tabela que falta no banco.</summary>
-    private void ShowCreates()
+    private void ShowCreates() => ShowTextWindow("Tabelas ausentes: CREATE TABLE encontrados", ScriptScanner.DescribeCreates(_absent, _creates), "tabelas_ausentes.sql");
+
+    private void ShowTextWindow(string title, string text, string fileName)
     {
-        var text = ScriptScanner.DescribeCreates(_absent, _creates);
         var win = new Window
         {
-            Title = "Tabelas ausentes: CREATE TABLE encontrados", Owner = this, Width = 900, Height = 640,
+            Title = title, Owner = this, Width = 900, Height = 640,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = FontFamily, FontSize = 13
         };
         win.SetResourceReference(BackgroundProperty, "SurfaceBrush");
@@ -476,7 +717,7 @@ public sealed class ScriptsWindow : Window
         };
         save.Click += (_, _) =>
         {
-            var dlg = new SaveFileDialog { Filter = "Script SQL (*.sql)|*.sql", FileName = "tabelas_ausentes.sql" };
+            var dlg = new SaveFileDialog { Filter = "Script SQL (*.sql)|*.sql", FileName = fileName };
             if (dlg.ShowDialog(win) != true) return;
             try { File.WriteAllText(dlg.FileName, text, new System.Text.UTF8Encoding(false)); save.Content = "Salvo"; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { save.Content = "Não salvou: " + ex.Message; }
@@ -606,6 +847,12 @@ public sealed class ScriptsWindow : Window
         _settings.ScriptsSuggestDatabase = _suggest.IsChecked == true;
         _settings.ScriptsCompareNullDefault = _strict.IsChecked == true;
         _settings.ScriptsCheckData = _checkData.IsChecked == true;
+        _settings.DiarioHost = _dHost.Text.Trim();
+        _settings.DiarioPort = int.TryParse(_dPort.Text.Trim(), out var dp) && dp is > 0 and < 65536 ? dp : 48658;
+        _settings.DiarioDatabase = _dDb.Text.Trim();
+        _settings.DiarioUser = _dUser.Text.Trim();
+        _settings.DiarioPassword = _dPass.Password;
+        _settings.DiarioVersion = _dVersion.Text.Trim();
         if (_folders.Items.Count > 0)
         {
             _settings.ScriptsFolders = Items.Where(i => i.Checked).Select(i => i.Name).ToList();
@@ -647,6 +894,7 @@ public sealed class ScriptsWindow : Window
         _csv.IsEnabled = _csvCmd.IsEnabled = _sql.IsEnabled = false;
         _grid.ItemsSource = null;
         _view = null;
+        _cards.Visibility = Visibility.Collapsed;
         _progress.Visibility = Visibility.Visible;
         _progress.IsIndeterminate = true;
         SetStatus("Listando os scripts das pastas…");
@@ -742,6 +990,7 @@ public sealed class ScriptsWindow : Window
         {
             _rows = new();
             _grid.ItemsSource = null;
+            UpdateCards();
             SetStatus("Varredura cancelada.");
         }
         catch (Exception ex) when (wantsCompare && ex is not IOException)
@@ -820,6 +1069,8 @@ public sealed class ScriptsWindow : Window
         if (_view is null) return;
         _view.Refresh();
         _shown.Text = $"mostrando {_view.Cast<object>().Count():N0} de {_rows.Count:N0}";
+        UpdateCards();
+        UpdateFilterButton();
     }
 
     /// <summary>O que a tabela mostra agora (filtro e ordem da tela): vale para os CSV. O .sql unico nao usa o filtro.</summary>

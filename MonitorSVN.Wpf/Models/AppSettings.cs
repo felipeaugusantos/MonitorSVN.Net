@@ -62,6 +62,16 @@ public sealed class AppSettings
     [JsonIgnore] public string MySqlPassword { get; set; } = "";
     /// <summary>Banco escolhido para a comparacao. Vazio = nao compara.</summary>
     public string MySqlDatabase { get; set; } = "";
+
+    /// <summary>Banco do Diario (requisitos e dicionario de DDL). So leitura.</summary>
+    public string DiarioHost { get; set; } = "10.0.0.205";
+    public int DiarioPort { get; set; } = 48658;
+    public string DiarioDatabase { get; set; } = "diariomsql";
+    public string DiarioUser { get; set; } = "";
+    public string ProtectedDiarioPassword { get; set; } = "";
+    [JsonIgnore] public string DiarioPassword { get; set; } = "";
+    /// <summary>Ultima versao de DDL conferida (scrger.SCR_VERSAO).</summary>
+    public string DiarioVersion { get; set; } = "";
     /// <summary>Banco escolhido para cada versao (nome da pasta -> banco), quando o usuario nao deixa no automatico.</summary>
     public Dictionary<string, string> ScriptsDatabases { get; set; } = new();
     /// <summary>Sugere o banco pelo nome da versao (48.2.30.72 -> BANCO_AUTCOM_379_48_02_30_72) quando ele existe no servidor.</summary>
