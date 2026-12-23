@@ -274,7 +274,7 @@ ALTER TABLE DEL_CADPAG ADD CTP_VAL_IS DECIMAL(12,2) DEFAULT 0;
     {
         var rows = Rows(("SCRIPT_1.sql", "ALTER TABLE X ADD A INT;"), ("SCRIPT_2.sql", "ALTER TABLE X ADD A INT;\nALTER TABLE X ADD B INT;"));
         var texts = new[] { "ALTER TABLE X ADD A INT;", "ALTER TABLE X ADD A INT;\nALTER TABLE X ADD B INT;" };
-        for (var i = 0; i < rows.Count; i++) rows[i].Check = ScriptChecker.Check(texts[i], new DbSchema());
+        for (var i = 0; i < rows.Count; i++) rows[i].Check = ScriptChecker.Check(texts[i], TableX());
         ScriptChecker.MarkRepeated(rows);
 
         Assert.Null(rows[0].Check!.Commands[0].RepeatedOf);
@@ -292,7 +292,7 @@ ALTER TABLE DEL_CADPAG ADD CTP_VAL_IS DECIMAL(12,2) DEFAULT 0;
     public void Script_whose_missing_commands_are_all_repeated_does_not_enter_the_file()
     {
         var rows = Rows(("SCRIPT_1.sql", "ALTER TABLE X ADD A INT;"), ("SCRIPT_2.sql", "ALTER TABLE X ADD A INT;"));
-        foreach (var r in rows) r.Check = ScriptChecker.Check("ALTER TABLE X ADD A INT;", new DbSchema());
+        foreach (var r in rows) r.Check = ScriptChecker.Check("ALTER TABLE X ADD A INT;", TableX());
         ScriptChecker.MarkRepeated(rows);
         Assert.Equal("Repetido", rows[1].Status);
         Assert.False(rows[1].NeedsRun());
@@ -304,7 +304,7 @@ ALTER TABLE DEL_CADPAG ADD CTP_VAL_IS DECIMAL(12,2) DEFAULT 0;
     {
         var sql = "ALTER TABLE X ADD A INT;\nINSERT INTO X VALUES (1);\nALTER TABLE X ADD B INT;";
         var rows = Rows(("SCRIPT_1.sql", sql));
-        rows[0].Check = ScriptChecker.Check(sql, new DbSchema());
+        rows[0].Check = ScriptChecker.Check(sql, TableX());
 
         var with = Encoding.Latin1.GetString(ScriptScanner.Combine(rows, new List<string>(), includeUnverifiable: true));
         var iSec = with.IndexOf("NAO DA PARA CONFERIR", StringComparison.Ordinal);
@@ -338,8 +338,60 @@ ALTER TABLE DEL_CADPAG ADD CTP_VAL_IS DECIMAL(12,2) DEFAULT 0;
     public void Last_statement_without_semicolon_gets_one()
     {
         var rows = Rows(("SCRIPT_1.sql", "x"));
-        rows[0].Check = ScriptChecker.Check("ALTER TABLE X ADD A INT -- fim", new DbSchema());
+        rows[0].Check = ScriptChecker.Check("ALTER TABLE X ADD A INT -- fim", TableX());
         var text = Encoding.Latin1.GetString(ScriptScanner.Combine(rows, new List<string>()));
         Assert.Contains("-- fim\r\n;", text);
+    }
+
+    /// <summary>Banco em que a tabela X existe (sem a coluna A/B dos testes): "falta a coluna" de verdade, nao "tabela ausente".</summary>
+    private static DbSchema TableX() { var s = new DbSchema(); s.Add("X", "Z", "int"); return s; }
+
+    [Fact]
+    public void Column_in_a_table_that_does_not_exist_is_table_absent_and_stays_out_of_the_file()
+    {
+        var sql = "ALTER TABLE NOVA ADD A INT;\nALTER TABLE X ADD B INT;";
+        var rows = Rows(("SCRIPT_1.sql", sql));
+        rows[0].Check = ScriptChecker.Check(sql, TableX());
+        Assert.Equal("Tabela ausente", rows[0].Check!.Commands[0].StateText);
+        Assert.Equal("Falta", rows[0].Check!.Commands[1].StateText);
+        Assert.Equal("Rodar", rows[0].Status);   // o ADD B ainda roda
+        Assert.Contains("1 faltam", rows[0].Summary);
+        Assert.Contains("1 em tabela que não existe no banco", rows[0].Summary);
+
+        var text = Encoding.Latin1.GetString(ScriptScanner.Combine(rows, new List<string>()));
+        Assert.DoesNotContain("\r\nALTER TABLE NOVA ADD A INT", text);          // so como comentario
+        Assert.Contains("-- ALTER TABLE NOVA ADD A INT", text);
+        Assert.Contains("TABELA QUE NAO EXISTE NO BANCO MODELO", text);
+        Assert.Contains("ALTER TABLE X ADD B INT;", text);
+    }
+
+    [Fact]
+    public void Script_with_only_table_absent_commands_does_not_say_run_and_is_not_in_the_file_body()
+    {
+        var rows = Rows(("SCRIPT_1.sql", "ALTER TABLE NOVA ADD A INT;"));
+        rows[0].Check = ScriptChecker.Check("ALTER TABLE NOVA ADD A INT;", TableX());
+        Assert.Equal("Tabela ausente", rows[0].Status);
+        Assert.False(rows[0].NeedsRun());
+    }
+
+    [Fact]
+    public void Create_table_earlier_in_the_list_makes_the_column_command_runnable()
+    {
+        var rows = Rows(("SCRIPT_1.sql", "CREATE TABLE NOVA (ID INT);"), ("SCRIPT_2.sql", "ALTER TABLE NOVA ADD A INT;"));
+        rows[0].Check = ScriptChecker.Check("CREATE TABLE NOVA (ID INT);", TableX());
+        rows[1].Check = ScriptChecker.Check("ALTER TABLE NOVA ADD A INT;", TableX());
+        ScriptChecker.MarkRepeated(rows);
+        Assert.Equal("Rodar", rows[1].Status);
+        Assert.True(rows[1].NeedsRun());
+    }
+
+    [Fact]
+    public void Create_table_in_a_later_script_does_not_help_the_earlier_one()
+    {
+        var rows = Rows(("SCRIPT_1.sql", "ALTER TABLE NOVA ADD A INT;"), ("SCRIPT_2.sql", "CREATE TABLE NOVA (ID INT);"));
+        rows[0].Check = ScriptChecker.Check("ALTER TABLE NOVA ADD A INT;", TableX());
+        rows[1].Check = ScriptChecker.Check("CREATE TABLE NOVA (ID INT);", TableX());
+        ScriptChecker.MarkRepeated(rows);
+        Assert.Equal("Tabela ausente", rows[0].Status);
     }
 }

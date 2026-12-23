@@ -261,6 +261,23 @@ public static class ScriptScanner
             }
         }
 
+        // comandos em tabela que nao existe no banco modelo: rodariam com erro; ficam so como comentario
+        var absentRows = rows.Where(r => !r.Duplicate && r.RunMark is null && r.Check is not null && r.Check.Commands.Any(c => c.PendingTableAbsent)).ToList();
+        if (absentRows.Count > 0)
+        {
+            Put("-- ##########################################################################\r\n");
+            Put("-- COMANDOS EM TABELA QUE NAO EXISTE NO BANCO MODELO (nao incluidos).\r\n");
+            Put("-- Rodariam com erro: a tabela precisa ser criada antes (CREATE TABLE) ou o banco esta desatualizado.\r\n");
+            Put("-- ##########################################################################\r\n\r\n");
+            foreach (var r in absentRows)
+            {
+                var cmds = r.Check!.Commands.Where(c => c.PendingTableAbsent).ToList();
+                Put($"-- ===== {Ascii(r.Name)} (versao {Ascii(r.Version)}): {cmds.Count} comando(s) =====\r\n");
+                foreach (var c in cmds) Put("-- " + OneLine(c.Cmd.Preview) + "\r\n");
+                Put("\r\n");
+            }
+        }
+
         var body = ms.ToArray();
         // evita rodar no banco errado: o arquivo ja abre no banco escolhido
         if (string.IsNullOrWhiteSpace(database) || body.Length == 0) return body;

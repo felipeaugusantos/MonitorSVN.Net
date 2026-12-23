@@ -193,9 +193,13 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
 - **`DROP` seguido do `ADD`/`CREATE` do mesmo objeto** (padrão de recriar tabela, view, procedure, índice, coluna ou
   constraint) segue a situação do `ADD`/`CREATE`. Assim o `DROP` nunca vai sozinho para o arquivo e apaga o que já
   estava certo (por exemplo, `DROP FOREIGN KEY x` seguido de `ADD CONSTRAINT x FOREIGN KEY …` já aplicado).
-- **Situação de cada comando:** *Já existe*, *Falta*, *Diverge*, *Repetido* (veja abaixo) ou *Não verificável* (qualquer
+- **Situação de cada comando:** *Já existe*, *Falta*, *Tabela ausente*, *Diverge*, *Repetido* (veja abaixo) ou *Não verificável* (qualquer
   outro comando, como `INSERT` e `UPDATE`, que não dá para conferir só pela estrutura).
-- **Situação do script:** *Rodar* (falta algo), *Já aplicado* (tudo existe), *Divergente* (só há divergências),
+- **Tabela ausente.** Coluna, índice ou constraint numa tabela que **não existe no banco modelo** falharia ao rodar
+  (erro 1146), então não conta como *Falta*: o comando fica como *Tabela ausente*, não entra no corpo do `.sql` único e
+  aparece só como comentário numa seção no fim do arquivo. Se um `CREATE TABLE` da mesma tabela vier **antes** na ordem da
+  lista (no mesmo script ou em outro), o comando volta a ser *Falta*, pois rodando em ordem ele funciona.
+- **Situação do script:** *Rodar* (falta algo), *Tabela ausente* (só há comandos em tabela que não existe), *Já aplicado* (tudo existe), *Divergente* (só há divergências),
   *Repetido* (o que falta já entra por outro script), *Não verificável* ou *Vazio*. A coluna **Comandos** resume
   (ex.: *36 comando(s): 30 já existem, 6 faltam*) e, ao clicar na linha, o painel de baixo lista cada comando com o motivo.
 - **Gerar .sql único** leva **só os comandos que faltam**, na ordem; script *Já aplicado* fica de fora. Todo comando sai
@@ -244,7 +248,7 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     botões continuam visíveis.
   - **Depois de varrer, a configuração recolhe** e a tabela ganha o espaço. A barra *Configuração* no topo resume a pasta,
     as versões marcadas e o banco; clique nela para abrir de novo.
-  - A coluna **Situação** é colorida: *Rodar* e *Não verificável* em amarelo, *Divergente* em vermelho, *Já aplicado* e
+  - A coluna **Situação** é colorida: *Rodar* e *Não verificável* em amarelo, *Divergente* e *Tabela ausente* em vermelho, *Já aplicado* e
     *Já rodado* em verde, *Repetido* e *Duplicado* em cinza.
   - **Filtro e busca.** Acima da tabela, a caixa **Mostrar** filtra por situação e mostra a contagem de cada uma (por
     exemplo, *Divergente (234)*); o campo **Buscar** procura no nome do script (digitar `2856` acha o `SCRIPT_2856.SQL`),

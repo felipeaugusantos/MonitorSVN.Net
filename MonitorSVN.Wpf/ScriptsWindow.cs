@@ -159,6 +159,7 @@ public sealed class ScriptsWindow : Window
         Tint("Rodar", "WarningBrush");
         Tint("Não verificável", "WarningBrush");
         Tint("Divergente", "DangerBrush");
+        Tint("Tabela ausente", "DangerBrush");
         Tint("Já aplicado", "SuccessBrush");
         Tint("Já rodado", "SuccessBrush");
         Tint("Repetido", "TextMutedBrush");
@@ -533,23 +534,28 @@ public sealed class ScriptsWindow : Window
         }
     }
 
-    private sealed record FilterItem(string? Status, string Text);
+    // itens do combo sao texto puro (o tema do combo mostrava o objeto inteiro quando o item era um record); a situacao de cada posicao fica aqui
+    private List<string?> _filterKeys = new() { null };
 
-    private static readonly string[] StatusOrder = { "Rodar", "Divergente", "Não verificável", "Já aplicado", "Repetido", "Já rodado", "Duplicado", "Vazio" };
+    private string? SelectedStatus => _filter.SelectedIndex >= 0 && _filter.SelectedIndex < _filterKeys.Count ? _filterKeys[_filter.SelectedIndex] : null;
+
+    private static readonly string[] StatusOrder = { "Rodar", "Tabela ausente", "Divergente", "Não verificável", "Já aplicado", "Repetido", "Já rodado", "Duplicado", "Vazio" };
 
     /// <summary>Monta o filtro por situação, com a contagem de cada uma; com <paramref name="keep"/> mantém a situação escolhida.</summary>
     private void BuildFilter(bool keep)
     {
-        var current = keep ? (_filter.SelectedItem as FilterItem)?.Status : null;
-        var items = new List<FilterItem> { new(null, $"Todos ({_rows.Count:N0})") };
+        var current = keep ? SelectedStatus : null;
+        var keys = new List<string?> { null };
+        var items = new List<string> { $"Todos ({_rows.Count:N0})" };
         foreach (var st in StatusOrder)
         {
             var n = _rows.Count(r => r.Status == st);
-            if (n > 0) items.Add(new FilterItem(st, $"{st} ({n:N0})"));
+            if (n > 0) { keys.Add(st); items.Add($"{st} ({n:N0})"); }
         }
+        _filterKeys = keys;
         _filter.ItemsSource = items;
-        _filter.DisplayMemberPath = nameof(FilterItem.Text);
-        _filter.SelectedItem = items.FirstOrDefault(i => i.Status == current) ?? items[0];
+        var at = keys.IndexOf(current);
+        _filter.SelectedIndex = at >= 0 ? at : 0;
         if (!keep) _find.Clear();
         ApplyFilter();
     }
@@ -557,7 +563,7 @@ public sealed class ScriptsWindow : Window
     private bool Matches(object o)
     {
         if (o is not ScriptRow r) return false;
-        if (_filter.SelectedItem is FilterItem { Status: { } st } && r.Status != st) return false;
+        if (SelectedStatus is { } st && r.Status != st) return false;
         var q = _find.Text.Trim();
         return q.Length == 0
                || r.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
@@ -587,6 +593,7 @@ public sealed class ScriptsWindow : Window
             $"{N("Já aplicado"):N0} já aplicado(s)",
             $"{N("Divergente"):N0} divergente(s)"
         };
+        if (N("Tabela ausente") > 0) parts.Insert(1, $"{N("Tabela ausente"):N0} só com comandos em tabela que não existe no banco");
         if (N("Repetido") > 0) parts.Add($"{N("Repetido"):N0} repetido(s) em outro script");
         if (N("Já rodado") > 0) parts.Add($"{N("Já rodado"):N0} já rodado(s) (marcados)");
         if (N("Duplicado") > 0) parts.Add($"{N("Duplicado"):N0} duplicado(s)");

@@ -125,10 +125,11 @@ public class ScriptsRunStoreTests
     [Fact]
     public void Marked_script_does_not_take_the_place_of_another_in_repeated_detection()
     {
+        DbSchema Sx() { var s = new DbSchema(); s.Add("X", "Z", "int"); return s; }
         var a = Row("SCRIPT_1.sql", 10);
         var b = Row("SCRIPT_2.sql", 12);
-        a.Check = ScriptChecker.Check("ALTER TABLE X ADD A INT;", new DbSchema());
-        b.Check = ScriptChecker.Check("ALTER TABLE X ADD A INT;", new DbSchema());
+        a.Check = ScriptChecker.Check("ALTER TABLE X ADD A INT;", Sx());
+        b.Check = ScriptChecker.Check("ALTER TABLE X ADD A INT;", Sx());
         a.RunMark = new RunEntry("s", "db", a.Name, a.Size, DateTime.Now);
         ScriptChecker.MarkRepeated(new[] { a, b });
         Assert.Null(b.Check!.Commands[0].RepeatedOf);   // o primeiro ja foi rodado: este ainda precisa entrar

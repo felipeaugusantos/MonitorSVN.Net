@@ -71,7 +71,15 @@ public sealed record CheckedCommand(SqlCommand Cmd, CmdState State, string Detai
     /// <summary>Comandos que consertariam o que diverge (ALTER ... MODIFY/ADD, DROP + CREATE). Nunca entram sozinhos no .sql: so se o usuario pedir.</summary>
     public IReadOnlyList<SqlCommand> Suggestions { get; init; } = Array.Empty<SqlCommand>();
 
-    public string StateText => RepeatedOf is not null ? "Repetido" : State switch
+    /// <summary>A tabela do comando nao existe no banco modelo (o comando falharia ao rodar).</summary>
+    public bool NoTableInDb { get; init; }
+
+    /// <summary>Um CREATE TABLE anterior (neste ou em outro script da lista) cria a tabela: rodando em ordem, o comando funciona.</summary>
+    public bool CreatedEarlier { get; set; }
+
+    public bool TableAbsent => State == CmdState.Missing && NoTableInDb && !CreatedEarlier;
+
+    public string StateText => RepeatedOf is not null ? "Repetido" : TableAbsent ? "Tabela ausente" : State switch
     {
         CmdState.Exists => "Já existe",
         CmdState.Missing => "Falta",
@@ -80,7 +88,10 @@ public sealed record CheckedCommand(SqlCommand Cmd, CmdState State, string Detai
     };
 
     /// <summary>Entra no .sql: falta, e nao e repeticao de comando de outro script.</summary>
-    public bool PendingMissing => State == CmdState.Missing && RepeatedOf is null;
+    public bool PendingMissing => State == CmdState.Missing && RepeatedOf is null && !TableAbsent;
+
+    /// <summary>Comando em tabela que nao existe no banco e que nenhum CREATE TABLE da lista cria: nao entra no .sql (so como comentario).</summary>
+    public bool PendingTableAbsent => TableAbsent && RepeatedOf is null;
     public bool PendingUnverifiable => State == CmdState.Unverifiable && RepeatedOf is null;
 }
 
@@ -96,6 +107,7 @@ public sealed class ScriptCheck
     public string StatusText =>
         Commands.Count == 0 ? "Vazio"
         : Commands.Any(c => c.PendingMissing) ? "Rodar"
+        : Commands.Any(c => c.PendingTableAbsent) ? "Tabela ausente"
         : Count(CmdState.Missing) > 0 ? "Repetido"
         : Count(CmdState.Diverges) > 0 ? "Divergente"
         : Count(CmdState.Unverifiable) > 0 ? "Não verificável"
@@ -113,7 +125,10 @@ public sealed class ScriptCheck
             var parts = new List<string>();
             void Add(CmdState s, string text) { var n = Commands.Count(c => c.State == s && c.RepeatedOf is null); if (n > 0) parts.Add($"{n} {text}"); }
             Add(CmdState.Exists, "já existem");
-            Add(CmdState.Missing, "faltam");
+            var missing = Commands.Count(c => c.State == CmdState.Missing && c.RepeatedOf is null && !c.TableAbsent);
+            if (missing > 0) parts.Add($"{missing} faltam");
+            var absent = Commands.Count(c => c.PendingTableAbsent);
+            if (absent > 0) parts.Add($"{absent} em tabela que não existe no banco");
             Add(CmdState.Diverges, "divergem");
             Add(CmdState.Unverifiable, "não verificáveis");
             if (Repeated > 0) parts.Add($"{Repeated} repetidos em outro script");
@@ -136,7 +151,7 @@ public static class ScriptChecker
             if (IsDrop(cmds[i].Kind) && i + 1 < cmds.Count && SameObject(cmds[i], cmds[i + 1]))
             {
                 var create = CheckCommand(cmds[i + 1], schema);
-                c = new CheckedCommand(cmds[i], create.State, "Segue o CREATE logo abaixo: " + create.Detail);
+                c = new CheckedCommand(cmds[i], create.State, "Segue o CREATE logo abaixo: " + create.Detail) { NoTableInDb = create.NoTableInDb };
             }
             check.Commands.Add(c);
         }
@@ -182,7 +197,11 @@ public static class ScriptChecker
             exp = Cols(cmd.KeyColumns);
             if (schema.PrimaryKeys.TryGetValue(cmd.Table!, out var pk)) act = Cols(pk);
         }
-        return r with { Object = obj, Expected = exp, Actual = act };
+        // coluna/indice/constraint em tabela que nao existe: falharia ao rodar (diferente de "falta a coluna" numa tabela que existe)
+        var noTable = r.State == CmdState.Missing && !string.IsNullOrEmpty(cmd.Table) && !schema.Tables.ContainsKey(cmd.Table) &&
+                      cmd.Kind is SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn or SqlKind.CreateIndex
+                          or SqlKind.AddForeignKey or SqlKind.AddPrimaryKey or SqlKind.AddCheck;
+        return r with { Object = obj, Expected = exp, Actual = act, NoTableInDb = noTable };
     }
 
     private static CheckedCommand CheckCore(SqlCommand cmd, DbSchema schema)
@@ -413,17 +432,21 @@ public static class ScriptChecker
     public static void MarkRepeated(IEnumerable<ScriptRow> rowsInOrder)
     {
         var first = new Dictionary<string, ScriptRow>(StringComparer.Ordinal);
+        var created = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // tabelas que um CREATE TABLE da lista ainda vai criar
         foreach (var r in rowsInOrder)
         {
             if (r.Duplicate || r.Check is null) continue;
             foreach (var c in r.Check.Commands)
             {
                 c.RepeatedOf = null;
+                c.CreatedEarlier = false;
                 if (r.RunMark is not null) continue;   // marcado como rodado: nao leva nem "toma" o lugar de outro
                 if (c.State is not (CmdState.Missing or CmdState.Unverifiable)) continue;
+                if (c.NoTableInDb && c.Cmd.Table is { } depTable && created.Contains(depTable)) c.CreatedEarlier = true;
                 var key = Norm(SqlScriptParser.StripComments(c.Cmd.Text)).TrimEnd(';').Trim() + "|" + c.Cmd.Delimiter;
                 if (first.TryGetValue(key, out var owner) && !ReferenceEquals(owner, r)) c.RepeatedOf = owner.Name;
                 else first.TryAdd(key, r);
+                if (c.State == CmdState.Missing && c.Cmd.Kind == SqlKind.CreateTable && c.Cmd.Table is { } made) created.Add(made);
             }
         }
     }
