@@ -9,6 +9,11 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
 {
     /// <summary>Conferencia com o banco modelo; null = nao comparado.</summary>
     public ScriptCheck? Check { get; set; }
+    /// <summary>Banco com o qual este script foi conferido (cada versao pode ter o seu); null = nao comparado.</summary>
+    public string? Database { get; set; }
+    /// <summary>Tipos de divergencia dos comandos deste script (para o filtro da tela).</summary>
+    public IEnumerable<string> DivergenceKinds => Check is null ? Array.Empty<string>()
+        : Check.Commands.Where(c => c.State == CmdState.Diverges && c.RepeatedOf is null && c.DivergenceKind.Length > 0).Select(c => c.DivergenceKind).Distinct();
     /// <summary>Marca do usuario: este script ja foi rodado neste banco (registro do app). Null = sem marca.</summary>
     public RunEntry? RunMark { get; set; }
     public string Status => Duplicate ? "Duplicado" : RunMark is not null ? "Já rodado" : Check?.StatusText ?? "Rodar";
@@ -32,6 +37,18 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
     public System.Text.Encoding TextEncoding { get; private set; } = System.Text.Encoding.Latin1;
 }
 
+/// <summary>Tabela que nao existe no banco e que comandos pendentes usam.</summary>
+public sealed class MissingTable
+{
+    public MissingTable(string database, string table, int commands, List<string> scripts, string? createdBy)
+    { Database = database; Table = table; Commands = commands; Scripts = scripts; CreatedBy = createdBy; }
+    public string Database { get; }
+    public string Table { get; }
+    public int Commands { get; set; }
+    public List<string> Scripts { get; }
+    public string? CreatedBy { get; set; }
+}
+
 /// <summary>
 /// Varre as pastas de versao (uma por versao) atras dos scripts .sql, dentro da subpasta de scripts (SCRIPTS) e das
 /// pastas abaixo dela. Um script e duplicado quando outro de mesmo nome e mesmo tamanho ja apareceu antes.
@@ -42,6 +59,21 @@ public static class ScriptScanner
     /// <summary>Script antigo, sem numero, que nunca entra na lista.</summary>
     public const string IgnoredScript = "ScriptNT.sql";
     private static readonly Regex NumberRx = new(@"(\d+)\.sql$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Sugere o banco de uma versao pelo nome: raiz ...\379.48.2.30 e versao 48.2.30.72 -> BANCO_AUTCOM_379_48_02_30_72.
+    /// So devolve se esse banco existe em <paramref name="available"/>; senao null.
+    /// </summary>
+    public static string? SuggestDatabase(string root, string version, IEnumerable<string> available)
+    {
+        var name = System.IO.Path.GetFileName(root.Trim().TrimEnd('\\', '/'));
+        var product = name.Split('.')[0];
+        if (product.Length == 0 || !product.All(char.IsDigit)) return null;
+        var segs = version.Trim().Split('.');
+        if (segs.Length < 2 || segs.Any(s => s.Length == 0 || !s.All(char.IsDigit))) return null;
+        var guess = $"BANCO_AUTCOM_{product}_" + string.Join("_", segs.Select(s => s.PadLeft(2, '0')));
+        return available.FirstOrDefault(a => a.Equals(guess, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Nomes das pastas que ficam logo abaixo da raiz.</summary>
     public static List<string> ListFolders(string root)
@@ -110,8 +142,8 @@ public static class ScriptScanner
     public static string ToCsv(IEnumerable<ScriptRow> rows)
     {
         static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
-        var sb = new StringBuilder("Situação;Versão;Script;Tamanho (bytes);Comandos;Caminho").Append("\r\n");
-        foreach (var r in rows) sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{r.Size};{Q(r.Summary)};{Q(r.Path)}\r\n");
+        var sb = new StringBuilder("Situação;Versão;Script;Tamanho (bytes);Comandos;Caminho;Banco").Append("\r\n");
+        foreach (var r in rows) sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{r.Size};{Q(r.Summary)};{Q(r.Path)};{Q(r.Database ?? "")}\r\n");
         return sb.ToString();
     }
 
@@ -119,10 +151,10 @@ public static class ScriptScanner
     public static string ToCommandsCsv(IEnumerable<ScriptRow> rows)
     {
         static string Q(string s) => "\"" + s.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
-        var sb = new StringBuilder("Situação do script;Versão;Script;Situação do comando;Comando;Objeto;Tipo pedido;Tipo no banco;Detalhe;Repetido em").Append("\r\n");
+        var sb = new StringBuilder("Situação do script;Versão;Script;Situação do comando;Comando;Objeto;Tipo pedido;Tipo no banco;Detalhe;Repetido em;Divergência;Banco").Append("\r\n");
         foreach (var r in rows.Where(r => !r.Duplicate && r.Check is not null))
             foreach (var c in r.Check!.Commands)
-                sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{c.StateText};{Q(c.Cmd.Preview)};{Q(c.Object)};{Q(c.Expected)};{Q(c.Actual)};{Q(c.Detail)};{Q(c.RepeatedOf ?? "")}\r\n");
+                sb.Append($"{r.Status};{Q(r.Version)};{Q(r.Name)};{c.StateText};{Q(c.Cmd.Preview)};{Q(c.Object)};{Q(c.Expected)};{Q(c.Actual)};{Q(c.Detail)};{Q(c.RepeatedOf ?? "")};{Q(c.DivergenceKind)};{Q(r.Database ?? "")}\r\n");
         return sb.ToString();
     }
 

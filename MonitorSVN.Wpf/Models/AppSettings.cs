@@ -62,6 +62,12 @@ public sealed class AppSettings
     [JsonIgnore] public string MySqlPassword { get; set; } = "";
     /// <summary>Banco escolhido para a comparacao. Vazio = nao compara.</summary>
     public string MySqlDatabase { get; set; } = "";
+    /// <summary>Banco escolhido para cada versao (nome da pasta -> banco), quando o usuario nao deixa no automatico.</summary>
+    public Dictionary<string, string> ScriptsDatabases { get; set; } = new();
+    /// <summary>Sugere o banco pelo nome da versao (48.2.30.72 -> BANCO_AUTCOM_379_48_02_30_72) quando ele existe no servidor.</summary>
+    public bool ScriptsSuggestDatabase { get; set; } = true;
+    /// <summary>Confere tambem NULL/NOT NULL e DEFAULT das colunas (opcional: gera mais divergencias).</summary>
+    public bool ScriptsCompareNullDefault { get; set; }
 
     /// <summary>De quantos em quantos minutos o SVN e consultado (alinhado ao relogio: 60 = hora cheia).</summary>
     public int ScanIntervalMinutes { get; set; } = 60;

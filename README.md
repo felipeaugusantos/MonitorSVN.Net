@@ -235,8 +235,29 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
 - **CSV por comando.** O botão grava **uma linha por comando**, com situação do script, versão, script, situação do
   comando, o comando, o objeto (`tabela.coluna`, índice, procedure…), o **tipo que o script pede**, o **tipo que o banco
   tem**, o detalhe e, se for o caso, em qual script o comando já entra. Serve para investigar divergências em planilha
-  (por exemplo, achar um padrão como o banco guardar `double` e o script pedir `FLOAT`). Exige um banco escolhido e
-  respeita o filtro da tela.
+  (por exemplo, achar um padrão como o banco guardar `double` e o script pedir `FLOAT`). Termina com o **tipo de
+  divergência** e o **banco** usado. Exige um banco escolhido e respeita o filtro da tela. O CSV por script também
+  traz a coluna **Banco**.
+- **Um banco por versão.** Cada versão da lista tem um combo de banco. *Automático* usa o banco **sugerido pelo nome**
+  (`48.2.30.72` → `BANCO_AUTCOM_379_48_02_30_72`; o `379` vem do nome da pasta das versões, e cada parte da versão é
+  completada para dois dígitos) **se ele existir no servidor**; senão, usa o **banco padrão**. A sugestão pode ser
+  desligada em *Sugerir o banco pelo nome da versão*. A escolha manual de cada versão sempre vale e é lembrada
+  (`ScriptsDatabases`). Cada banco tem a estrutura lida uma vez, e a detecção de comandos repetidos vale só dentro do
+  mesmo banco. Com mais de um banco, o **.sql único** sai em **um arquivo por banco** (o nome escolhido ganha
+  `_NOMEDOBANCO`, cada um com o seu `USE`) e **Marcar como rodados** grava por banco. Com *(não comparar com o
+  banco)* no padrão e todas as versões no automático, nada é comparado.
+- **Tabelas ausentes.** O botão lista as tabelas que não existem no banco e que comandos pendentes usam: quantos
+  comandos e scripts, e qual script tem o `CREATE TABLE` (ou que nenhum tem, o que indica banco desatualizado).
+- **Divergências.** O detalhe de cada comando mostra *Pede* e *Tem* e o **tipo da divergência**: *Tipo diferente*,
+  *Tamanho / precisão*, *Sinal (unsigned)*, *NULL / DEFAULT*, *Chave estrangeira*, *Chave primária*, *Corpo de
+  procedure/função/trigger* ou *Colunas da tabela*. A caixa **Divergência**, ao lado de *Mostrar*, filtra por um deles
+  (com a contagem de scripts).
+- **Comparar também NULL e DEFAULT** (opcional, desligado). Coluna que existe com o tipo certo, mas com NULL/NOT NULL ou
+  DEFAULT diferente, passa a divergir (num `ADD COLUMN`) ou a faltar (num `MODIFY`/`CHANGE`, que ainda mudaria a
+  coluna). `0` e `0.00` são iguais; `DEFAULT NULL` equivale a não ter default; sem `DEFAULT` no script, o default não é
+  comparado. Vale para `ADD`, `MODIFY` e `CHANGE` de coluna, não para as colunas de um `CREATE TABLE`.
+- **Abrir e copiar.** Duplo clique na linha (ou **Abrir script**) abre o `.sql` no programa padrão. **Copiar comandos**
+  copia para a área de transferência só os comandos que faltam do script selecionado, para colar no Workbench.
 - **Marcar como rodados.** Os `INSERT`, `UPDATE` e outros comandos que não dá para conferir voltariam a cada varredura.
   Depois de gerar o `.sql` e rodá-lo, clique em **Marcar como rodados** (pede confirmação): os scripts do arquivo
   gerado ficam registrados e, nas próximas varreduras **desse banco**, aparecem como *Já rodado* (com a data) e não
@@ -530,7 +551,7 @@ Tudo fica em `%APPDATA%\MonitorSVN` (ou na pasta indicada pela variável de ambi
 
 | Arquivo | Para quê |
 |---|---|
-| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
+| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`, o banco de cada versão em `ScriptsDatabases`, `ScriptsSuggestDatabase`, `ScriptsCompareNullDefault`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
 | `entries.json` | Histórico da tabela (90 dias), com o item da fila e o número do build no Jenkins de cada linha. |
 | `scripts_rodados.json` | Scripts que você marcou como rodados na tela Scripts a rodar (servidor, banco, nome, tamanho e data). Só deste computador. |
 | `logs\monitorsvn-AAAAMMDD.log` | Log do dia. Registra também cada fechamento e cópia (com usuário, origem, destino e SHA-256). Apagado após 30 dias. |

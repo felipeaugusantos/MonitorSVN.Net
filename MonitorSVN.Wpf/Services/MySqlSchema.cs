@@ -44,11 +44,14 @@ public static class MySqlSchema
         try
         {
             await using var cmd = new MySqlCommand(
-                "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @db", conn);
+                "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @db", conn);
             cmd.Parameters.AddWithValue("@db", database);
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
+            {
                 schema.Add(reader.GetString(0), reader.GetString(1), reader.GetString(2));
+                schema.AddMeta(reader.GetString(0), reader.GetString(1), reader.GetString(3) == "YES", reader.IsDBNull(4) ? null : reader.GetString(4));
+            }
         }
         catch (MySqlException ex)
         {

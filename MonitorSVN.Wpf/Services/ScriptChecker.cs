@@ -7,8 +7,20 @@ namespace MonitorSVN.Services;
 /// <summary>Chave estrangeira como esta no banco.</summary>
 public sealed record ForeignKeyInfo(string Name, List<string> Columns, string RefTable, List<string> RefColumns, string UpdateRule, string DeleteRule);
 
+/// <summary>NULL/NOT NULL e DEFAULT de uma coluna, como estao no banco.</summary>
+public sealed record ColumnMeta(bool Nullable, string? Default);
+
 public sealed class DbSchema
 {
+    /// <summary>tabela -> coluna -> NULL e DEFAULT (so usado quando se pede para comparar isso).</summary>
+    public Dictionary<string, Dictionary<string, ColumnMeta>> Metas { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void AddMeta(string table, string column, bool nullable, string? defaultValue)
+    {
+        if (!Metas.TryGetValue(table, out var d)) Metas[table] = d = new Dictionary<string, ColumnMeta>(StringComparer.OrdinalIgnoreCase);
+        d[column] = new ColumnMeta(nullable, defaultValue);
+    }
+
     /// <summary>tabela -> nome da constraint -> tipo (PRIMARY KEY, FOREIGN KEY, UNIQUE, CHECK).</summary>
     public Dictionary<string, Dictionary<string, string>> Constraints { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, List<ForeignKeyInfo>> ForeignKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -79,6 +91,12 @@ public sealed record CheckedCommand(SqlCommand Cmd, CmdState State, string Detai
 
     public bool TableAbsent => State == CmdState.Missing && NoTableInDb && !CreatedEarlier;
 
+    /// <summary>Quando diverge: o tipo da divergencia (tipo, tamanho, sinal, NULL/DEFAULT, chave, corpo...). Serve para filtrar a tela.</summary>
+    public string DivergenceKind { get; init; } = "";
+
+    /// <summary>A divergencia e so de NULL/NOT NULL ou DEFAULT (o tipo esta certo).</summary>
+    public bool AttrDiff { get; init; }
+
     public string StateText => RepeatedOf is not null ? "Repetido" : TableAbsent ? "Tabela ausente" : State switch
     {
         CmdState.Exists => "Já existe",
@@ -140,18 +158,18 @@ public sealed class ScriptCheck
 /// <summary>Confere os comandos de um script com a estrutura do banco modelo (so leitura).</summary>
 public static class ScriptChecker
 {
-    public static ScriptCheck Check(string scriptText, DbSchema schema)
+    public static ScriptCheck Check(string scriptText, DbSchema schema, bool strictAttrs = false)
     {
         var check = new ScriptCheck();
         var cmds = SqlScriptParser.Parse(scriptText);
         for (var i = 0; i < cmds.Count; i++)
         {
-            var c = CheckCommand(cmds[i], schema);
+            var c = CheckCommand(cmds[i], schema, strictAttrs);
             // DROP seguido do CREATE do mesmo objeto (padrao de "recriar"): o DROP sozinho apagaria o que o CREATE excluido manteria
             if (IsDrop(cmds[i].Kind) && i + 1 < cmds.Count && SameObject(cmds[i], cmds[i + 1]))
             {
-                var create = CheckCommand(cmds[i + 1], schema);
-                c = new CheckedCommand(cmds[i], create.State, "Segue o CREATE logo abaixo: " + create.Detail) { NoTableInDb = create.NoTableInDb };
+                var create = CheckCommand(cmds[i + 1], schema, strictAttrs);
+                c = new CheckedCommand(cmds[i], create.State, "Segue o CREATE logo abaixo: " + create.Detail) { NoTableInDb = create.NoTableInDb, DivergenceKind = create.DivergenceKind };
             }
             check.Commands.Add(c);
         }
@@ -175,7 +193,7 @@ public static class ScriptChecker
 
     private static CheckedCommand R(SqlCommand c, CmdState s, string d) => new(c, s, d);
 
-    public static CheckedCommand CheckCommand(SqlCommand cmd, DbSchema schema)
+    public static CheckedCommand CheckCommand(SqlCommand cmd, DbSchema schema, bool strictAttrs = false)
     {
         var r = CheckCore(cmd, schema);
         var obj = cmd.Kind switch
@@ -201,7 +219,146 @@ public static class ScriptChecker
         var noTable = r.State == CmdState.Missing && !string.IsNullOrEmpty(cmd.Table) && !schema.Tables.ContainsKey(cmd.Table) &&
                       cmd.Kind is SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn or SqlKind.CreateIndex
                           or SqlKind.AddForeignKey or SqlKind.AddPrimaryKey or SqlKind.AddCheck;
-        return r with { Object = obj, Expected = exp, Actual = act, NoTableInDb = noTable };
+        var result = r with { Object = obj, Expected = exp, Actual = act, NoTableInDb = noTable };
+        if (strictAttrs) result = ApplyAttrs(cmd, schema, result);
+        if (result.State == CmdState.Diverges) result = result with { DivergenceKind = DivergenceOf(cmd, result) };
+        return result;
+    }
+
+    // ---- NULL / DEFAULT (opcional) ----
+
+    private sealed record Attrs(bool Nullable, bool HasDefault, string? Default);
+
+    private static readonly Regex TypeHead = new(@"^\w+\s*(\((?:[^()']|'[^']*')*\))?", RegexOptions.Compiled);
+    private static readonly Regex CommentClause = new(@"\bCOMMENT\s+'(?:[^']|'')*'", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex StringLit = new(@"'(?:[^']|'')*'", RegexOptions.Compiled);
+    private static readonly Regex DefaultClause = new(@"\bDEFAULT\s+(?<v>'(?:[^']|'')*'|\((?:[^()]|\([^()]*\))*\)|[^\s,;]+(?:\(\))?)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>O que vem depois do tipo na definicao da coluna (NOT NULL, DEFAULT...), ou null se nao achar.</summary>
+    private static string? AttrTail(SqlCommand cmd)
+    {
+        var text = SqlScriptParser.StripComments(cmd.Text);
+        var old = cmd.Kind == SqlKind.ChangeColumn && !string.IsNullOrEmpty(cmd.Name) ? $@"`?{Regex.Escape(cmd.Name)}`?\s+" : "";
+        var rx = new Regex($@"\b(?:ADD|MODIFY|CHANGE)\s+(?:COLUMN\s+)?{old}`?{Regex.Escape(cmd.Column!)}`?\s+(?<tail>.*)$",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        var m = rx.Match(text);
+        if (!m.Success) return null;
+        var tail = m.Groups["tail"].Value.Trim().TrimEnd(';');
+        var head = TypeHead.Match(tail);
+        return head.Success ? tail[head.Length..] : null;
+    }
+
+    private static Attrs ParseAttrs(string tail)
+    {
+        tail = CommentClause.Replace(tail, "");
+        var noStr = StringLit.Replace(tail, "''");
+        var notNull = Regex.IsMatch(noStr, @"\bNOT\s+NULL\b", RegexOptions.IgnoreCase) || Regex.IsMatch(noStr, @"\bPRIMARY\s+KEY\b", RegexOptions.IgnoreCase);
+        var m = DefaultClause.Match(tail);
+        return new Attrs(!notNull, m.Success, m.Success ? m.Groups["v"].Value : null);
+    }
+
+    private static string? NormDefault(string? s)
+    {
+        if (s is null) return null;
+        var t = s.Trim();
+        if (t.Equals("NULL", StringComparison.OrdinalIgnoreCase)) return null;
+        while (t.Length >= 2 && t[0] == '(' && t[^1] == ')') t = t[1..^1].Trim();
+        if (t.Length >= 2 && t[0] == '\'' && t[^1] == '\'') t = t[1..^1].Replace("''", "'");
+        if (t.EndsWith("()")) t = t[..^2];
+        return t;
+    }
+
+    private static bool DefaultEq(string? a, string? b)
+    {
+        if (a is null || b is null) return a is null && b is null;
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        if (decimal.TryParse(a, System.Globalization.NumberStyles.Float, ci, out var x) && decimal.TryParse(b, System.Globalization.NumberStyles.Float, ci, out var y)) return x == y;
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Show(string? d) => d is null ? "NULL (sem valor)" : d.Length == 0 ? "'' (vazio)" : d;
+
+    /// <summary>Com a opcao ligada: coluna que existe com o tipo certo mas com NULL/DEFAULT diferente do script.</summary>
+    private static CheckedCommand ApplyAttrs(SqlCommand cmd, DbSchema schema, CheckedCommand r)
+    {
+        if (r.State != CmdState.Exists || cmd.Kind is not (SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn)) return r;
+        if (!schema.Metas.TryGetValue(cmd.Table!, out var metas) || !metas.TryGetValue(cmd.Column!, out var meta)) return r;
+        if (AttrTail(cmd) is not { } tail) return r;
+        var want = ParseAttrs(tail);
+        var diffs = new List<string>();
+        if (want.Nullable != meta.Nullable)
+            diffs.Add(meta.Nullable ? "o banco aceita NULL e o script pede NOT NULL" : "o banco é NOT NULL e o script aceita NULL");
+        if (want.HasDefault && !DefaultEq(NormDefault(want.Default), NormDefault(meta.Default)))
+            diffs.Add($"DEFAULT no banco: {Show(NormDefault(meta.Default))}; no script: {Show(NormDefault(want.Default))}");
+        if (diffs.Count == 0) return r;
+        var actualType = schema.Tables[cmd.Table!][cmd.Column!];
+        var exp = $"{cmd.Type} {(want.Nullable ? "NULL" : "NOT NULL")}" + (want.HasDefault ? $" DEFAULT {want.Default}" : "");
+        var act = $"{actualType} {(meta.Nullable ? "NULL" : "NOT NULL")} DEFAULT {meta.Default ?? "NULL"}";
+        var detail = $"{cmd.Table}.{cmd.Column} tem o tipo certo, mas {string.Join("; ", diffs)}.";
+        if (cmd.Kind == SqlKind.AddColumn)
+            return r with
+            {
+                State = CmdState.Diverges, Detail = detail, Expected = exp, Actual = act, AttrDiff = true,
+                Suggestions = cmd.Definition is { Length: > 0 } ? new[] { new SqlCommand($"ALTER TABLE {cmd.Table} MODIFY COLUMN {cmd.Definition};") } : Array.Empty<SqlCommand>()
+            };
+        // MODIFY/CHANGE do script ainda mudaria a coluna: falta rodar
+        return r with { State = CmdState.Missing, Detail = detail + " O script ainda muda a coluna.", Expected = exp, Actual = act, AttrDiff = true };
+    }
+
+    /// <summary>Classifica a divergencia, para filtrar a tela por tipo.</summary>
+    private static string DivergenceOf(SqlCommand cmd, CheckedCommand r)
+    {
+        if (r.AttrDiff) return "NULL / DEFAULT";
+        switch (cmd.Kind)
+        {
+            case SqlKind.AddColumn or SqlKind.ModifyColumn or SqlKind.ChangeColumn:
+                if (r.Expected.Length == 0 || r.Actual.Length == 0) return "Tipo diferente";
+                var (eb, ea, eu) = Split(r.Expected);
+                var (ab, aa, au) = Split(r.Actual);
+                if (eb != ab) return "Tipo diferente";
+                if (eu != au) return "Sinal (unsigned)";
+                return "Tamanho / precisão";
+            case SqlKind.AddForeignKey: return "Chave estrangeira";
+            case SqlKind.AddPrimaryKey: return "Chave primária";
+            case SqlKind.CreateRoutine: return "Corpo de procedure/função/trigger";
+            case SqlKind.CreateTable: return "Colunas da tabela";
+            default: return "Outra";
+        }
+    }
+
+    /// <summary>Tabelas que faltam no banco e que os comandos pendentes dependem, agrupadas (tela: botao Tabelas ausentes).</summary>
+    public static List<MissingTable> MissingTables(IEnumerable<ScriptRow> rows)
+    {
+        var live = rows.Where(r => !r.Duplicate && r.RunMark is null && r.Check is not null).ToList();
+        var result = new Dictionary<(string Db, string Table), MissingTable>();
+        foreach (var r in live)
+            foreach (var c in r.Check!.Commands.Where(c => c.PendingTableAbsent))
+            {
+                var key = (r.Database ?? "", c.Cmd.Table!.ToUpperInvariant());
+                if (!result.TryGetValue(key, out var mt)) result[key] = mt = new MissingTable(r.Database ?? "", c.Cmd.Table!, 0, new List<string>(), null);
+                mt.Commands++;
+                if (!mt.Scripts.Contains(r.Name)) mt.Scripts.Add(r.Name);
+            }
+        foreach (var mt in result.Values)
+            mt.CreatedBy = live.Where(r => (r.Database ?? "") == mt.Database)
+                .FirstOrDefault(r => r.Check!.Commands.Any(c => c.Cmd.Kind == SqlKind.CreateTable && Eq(c.Cmd.Table, mt.Table)))?.Name;
+        return result.Values.OrderBy(m => m.Database, StringComparer.OrdinalIgnoreCase).ThenByDescending(m => m.Commands).ThenBy(m => m.Table, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public static string DescribeMissingTables(IReadOnlyList<MissingTable> list)
+    {
+        if (list.Count == 0) return "Nenhum comando depende de tabela que não existe no banco.";
+        var sb = new StringBuilder();
+        sb.Append($"{list.Count} tabela(s) que não existem no banco e que {list.Sum(m => m.Commands)} comando(s) pendente(s) usam:\r\n\r\n");
+        foreach (var m in list)
+        {
+            var scripts = m.Scripts.Count <= 6 ? string.Join(", ", m.Scripts) : string.Join(", ", m.Scripts.Take(6)) + $" e mais {m.Scripts.Count - 6}";
+            sb.Append($"{(m.Database.Length > 0 ? $"[{m.Database}] " : "")}{m.Table}: {m.Commands} comando(s) em {m.Scripts.Count} script(s) ({scripts})\r\n");
+            sb.Append(m.CreatedBy is null
+                ? "        Nenhum script da lista cria essa tabela: o banco modelo está desatualizado ou falta um CREATE TABLE.\r\n"
+                : $"        O CREATE TABLE está em {m.CreatedBy}, mas só depois destes comandos na ordem da lista (ou o banco já devia tê-la).\r\n");
+        }
+        return sb.ToString();
     }
 
     private static CheckedCommand CheckCore(SqlCommand cmd, DbSchema schema)
@@ -458,6 +615,9 @@ public static class ScriptChecker
         foreach (var c in check.Commands)
         {
             sb.Append($"[{c.StateText}] {c.Cmd.Preview}\r\n        {c.Detail}\r\n");
+            if (c.State != CmdState.Exists && c.Expected.Length > 0)
+                sb.Append($"        Pede: {c.Expected}   |   Tem: {(c.Actual.Length > 0 ? c.Actual : "(não existe)")}\r\n");
+            if (c.DivergenceKind.Length > 0) sb.Append($"        Divergência: {c.DivergenceKind}\r\n");
             if (c.RepeatedOf is not null) sb.Append($"        Já entra pelo script {c.RepeatedOf}; não é repetido no .sql único.\r\n");
             foreach (var sg in c.Suggestions) sb.Append($"        Sugestão (revise): {sg.Preview}\r\n");
         }

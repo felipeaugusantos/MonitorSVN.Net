@@ -16,24 +16,49 @@ namespace MonitorSVN;
 /// </summary>
 public sealed class ScriptsWindow : Window
 {
+    private const string AutoDb = "(automático)";
+
     private sealed class FolderItem
     {
         public string Name { get; init; } = "";
         public bool Checked { get; set; }
+        /// <summary>Banco escolhido para esta versao; vazio = automatico (sugerido pelo nome ou o banco padrao).</summary>
+        public string Database { get; set; } = "";
+        public string DatabaseChoice
+        {
+            get => Database.Length == 0 ? AutoDb : Database;
+            set => Database = value is null || value == AutoDb ? "" : value;
+        }
     }
+
+    private readonly System.Collections.ObjectModel.ObservableCollection<string> _dbChoices = new() { AutoDb };
+    private readonly CheckBox _suggest = new() { Content = "Sugerir o banco pelo nome da versão", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0),
+        ToolTip = "48.2.30.72 → BANCO_AUTCOM_379_48_02_30_72 (o 379 vem do nome da pasta das versões). Usa o banco sugerido se ele existir no servidor; senão, o banco padrão. A escolha manual de cada versão vale sempre." };
+    private readonly CheckBox _strict = new() { Content = "Comparar também NULL e DEFAULT", IsChecked = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0),
+        ToolTip = "Coluna que existe com o tipo certo, mas com NULL/NOT NULL ou DEFAULT diferente do script, passa a divergir. Gera mais divergências: ligue para uma conferência mais rigorosa." };
+    private readonly ComboBox _divFilter = new() { Width = 250, Height = 30, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Filtra os scripts que têm divergência de um tipo (tipo, tamanho, sinal, NULL/DEFAULT, chave...)." };
+    private List<string?> _divKeys = new() { null };
+    private List<MissingTable> _absent = new();
+    private List<string> _scanDatabases = new();
+    private readonly Button _open = new() { Content = "Abrir script", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+        ToolTip = "Abre o script selecionado no programa padrão (também com duplo clique na linha)." };
+    private readonly Button _copy = new() { Content = "Copiar comandos", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+        ToolTip = "Copia para a área de transferência só os comandos que faltam do script selecionado, para colar direto no Workbench." };
+    private readonly Button _absentBtn = new() { Content = "Tabelas ausentes", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+        ToolTip = "Lista as tabelas que não existem no banco e que comandos pendentes usam, e qual script as cria." };
 
     private readonly AppSettings _settings;
     private readonly Action _save;
     private readonly TextBox _root = new() { Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBox _sub = new() { Width = 120, Height = 32, VerticalContentAlignment = VerticalAlignment.Center,
         ToolTip = "Subpasta de cada versão onde ficam os .sql. Vazio = a própria pasta da versão." };
-    private readonly ListBox _folders = new() { Height = 132 };
+    private readonly ListBox _folders = new() { Height = 190 };
     private const string NoCompare = "(não comparar com o banco)";
     private readonly TextBox _host = new() { Width = 170, Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "IP ou nome do servidor MySQL." };
     private readonly TextBox _port = new() { Width = 70, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBox _user = new() { Width = 130, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly PasswordBox _pass = new() { Width = 150, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly ComboBox _db = new() { Width = 220, Height = 32, ToolTip = "Banco modelo da versão. O app só lê a estrutura (information_schema), nunca altera o banco." };
+    private readonly ComboBox _db = new() { Width = 220, Height = 32, ToolTip = "Banco padrão: usado nas versões sem banco próprio e sem sugestão. O app só lê a estrutura (information_schema), nunca altera o banco." };
     private readonly Button _connect = new() { Content = "Conectar", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
     private readonly TextBox _detail = new() { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13 };
@@ -54,7 +79,7 @@ public sealed class ScriptsWindow : Window
     private readonly ScriptsRunStore _runStore;
     private List<ScriptRow> _exported = new();
     private string _scanServer = "";
-    private string? _scanDatabase;
+
     private readonly ComboBox _filter = new() { Width = 230, Height = 30, ToolTip = "Filtra a tabela e o CSV por situação. O .sql único não usa o filtro: sempre leva tudo que falta." };
     private readonly TextBox _find = new() { Width = 260, Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Procura no nome do script (ex.: 2856), na versão e no resumo dos comandos." };
     private readonly TextBlock _shown = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -95,6 +120,9 @@ public sealed class ScriptsWindow : Window
         _port.Text = settings.MySqlPort.ToString();
         _user.Text = settings.MySqlUser;
         _pass.Password = settings.MySqlPassword;
+        _suggest.IsChecked = settings.ScriptsSuggestDatabase;
+        _strict.IsChecked = settings.ScriptsCompareNullDefault;
+        AddDbChoices(settings.ScriptsDatabases.Values.Append(settings.MySqlDatabase));
         _db.Items.Add(NoCompare);
         _db.SelectedIndex = 0;
         // o banco salvo ja vem escolhido: Varrer usa o servidor e a senha salvos; Conectar so serve para trocar de banco
@@ -172,7 +200,18 @@ public sealed class ScriptsWindow : Window
         _grid.Columns[2].SortMemberPath = nameof(ScriptRow.Number);   // SCRIPT_99 antes de SCRIPT_100
         _grid.Columns[3].SortMemberPath = nameof(ScriptRow.Size);
         _grid.VerticalAlignment = VerticalAlignment.Stretch;
-        _grid.SelectionChanged += (_, _) => { ShowDetail(); _unmark.IsEnabled = _grid.SelectedItem is ScriptRow { RunMark: not null }; };
+        _grid.SelectionChanged += (_, _) => { ShowDetail(); UpdateRowButtons(); };
+        _grid.MouseDoubleClick += (_, e) =>
+        {
+            var d = e.OriginalSource as DependencyObject;
+            while (d is not null && d is not DataGridRow)
+                d = d is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            if (d is not null) OpenScript();
+        };
+        _open.Click += (_, _) => OpenScript();
+        _copy.Click += (_, _) => CopyCommands();
+        _absentBtn.Click += (_, _) => ShowAbsent();
+        _divFilter.SelectionChanged += (_, _) => ApplyFilter();
         _detail.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         _detail.SetResourceReference(ForegroundProperty, "TextBrush");
 
@@ -195,7 +234,11 @@ public sealed class ScriptsWindow : Window
         options.Children.Add(new Border { Width = 16 });
         options.Children.Add(_incUnverif);
         options.Children.Add(_incSuggest);
+        options.Children.Add(_strict);
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        actions.Children.Add(_open);
+        actions.Children.Add(_copy);
+        actions.Children.Add(_absentBtn);
         actions.Children.Add(_csv);
         actions.Children.Add(_csvCmd);
         actions.Children.Add(_sql);
@@ -230,13 +273,14 @@ public sealed class ScriptsWindow : Window
         dbRow.Children.Add(_pass);
         dbRow.Children.Add(_connect);
         var dbPick = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        dbPick.Children.Add(Small("banco modelo", new Thickness(0, 0, 8, 0)));
+        dbPick.Children.Add(Small("banco padrão", new Thickness(0, 0, 8, 0)));
         dbPick.Children.Add(_db);
+        dbPick.Children.Add(_suggest);
 
         var top = new StackPanel();
         top.Children.Add(Lbl("Pasta das versões (cada subpasta é uma versão)"));
         top.Children.Add(rootRow);
-        top.Children.Add(Lbl("Versões a varrer", 10));
+        top.Children.Add(Lbl("Versões a varrer (o combo de cada uma escolhe o banco dela; automático = sugerido pelo nome ou o banco padrão)", 10));
         top.Children.Add(_folders);
         top.Children.Add(marks);
         top.Children.Add(Lbl("Servidor MySQL (opcional: compara os ADD de coluna com o banco modelo)", 10));
@@ -269,6 +313,7 @@ public sealed class ScriptsWindow : Window
         _shown.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         filterBar.Children.Add(showLbl);
         filterBar.Children.Add(_filter);
+        filterBar.Children.Add(_divFilter);
         filterBar.Children.Add(findLbl);
         filterBar.Children.Add(_find);
         filterBar.Children.Add(_shown);
@@ -313,16 +358,80 @@ public sealed class ScriptsWindow : Window
         Closed += (_, _) => { _cts?.Cancel(); Persist(); };
     }
 
-    private static DataTemplate FolderTemplate()
+    private DataTemplate FolderTemplate()
     {
-        var factory = new FrameworkElementFactory(typeof(CheckBox));
-        factory.SetBinding(ContentControl.ContentProperty, new System.Windows.Data.Binding(nameof(FolderItem.Name)));
-        factory.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
+        var check = new FrameworkElementFactory(typeof(CheckBox));
+        check.SetBinding(ContentControl.ContentProperty, new System.Windows.Data.Binding(nameof(FolderItem.Name)));
+        check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
             new System.Windows.Data.Binding(nameof(FolderItem.Checked)) { Mode = System.Windows.Data.BindingMode.TwoWay });
-        factory.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 2, 2, 2));
-        factory.SetValue(FrameworkElement.WidthProperty, 250.0);
-        factory.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(FolderItem.Name)));
-        return new DataTemplate { VisualTree = factory };
+        check.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(FolderItem.Name)));
+        var combo = new FrameworkElementFactory(typeof(ComboBox));
+        combo.SetValue(ItemsControl.ItemsSourceProperty, _dbChoices);
+        combo.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
+            new System.Windows.Data.Binding(nameof(FolderItem.DatabaseChoice)) { Mode = System.Windows.Data.BindingMode.TwoWay });
+        combo.SetValue(FrameworkElement.HeightProperty, 24.0);
+        combo.SetValue(Control.FontSizeProperty, 11.0);
+        combo.SetValue(FrameworkElement.MarginProperty, new Thickness(20, 2, 0, 0));
+        combo.SetValue(FrameworkElement.ToolTipProperty, "Banco desta versão. Automático = sugerido pelo nome da versão (se existir) ou o banco padrão.");
+        var stack = new FrameworkElementFactory(typeof(StackPanel));
+        stack.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 2, 2, 4));
+        stack.SetValue(FrameworkElement.WidthProperty, 250.0);
+        stack.AppendChild(check);
+        stack.AppendChild(combo);
+        return new DataTemplate { VisualTree = stack };
+    }
+
+    private void AddDbChoices(IEnumerable<string> names)
+    {
+        foreach (var n in names)
+            if (!string.IsNullOrWhiteSpace(n) && !_dbChoices.Contains(n, StringComparer.OrdinalIgnoreCase)) _dbChoices.Add(n);
+    }
+
+    private void UpdateRowButtons()
+    {
+        var row = _grid.SelectedItem as ScriptRow;
+        _unmark.IsEnabled = row is { RunMark: not null };
+        _open.IsEnabled = row is not null;
+        _copy.IsEnabled = row is not null && row.NeedsRun(_incUnverif.IsChecked == true);
+    }
+
+    private void OpenScript()
+    {
+        if (_grid.SelectedItem is not ScriptRow row) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(row.Path) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            SetStatus($"Não foi possível abrir {row.Name}: {ex.Message}");
+        }
+    }
+
+    private void CopyCommands()
+    {
+        if (_grid.SelectedItem is not ScriptRow row) return;
+        var include = _incUnverif.IsChecked == true;
+        try
+        {
+            string text;
+            if (row.Check is null) text = row.ReadText();
+            else
+            {
+                var bytes = ScriptScanner.Combine(new[] { row }, new List<string>(), include, null, false);
+                text = row.TextEncoding.GetString(bytes);
+            }
+            if (string.IsNullOrWhiteSpace(text)) { SetStatus($"{row.Name}: nada a copiar (nenhum comando falta)."); return; }
+            Clipboard.SetText(text);
+            SetStatus($"{row.Name}: comandos copiados para a área de transferência ({row.Check?.Commands.Count(c => c.PendingMissing || (include && c.PendingUnverifiable)) ?? 0} comando(s)).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
+        {
+            SetStatus("Não foi possível copiar: " + ex.Message);
+        }
+    }
+
+    private void ShowAbsent()
+    {
+        _grid.SelectedItem = null;
+        _detail.Text = ScriptChecker.DescribeMissingTables(_absent);
     }
 
     private static ScrollViewer? FindScrollViewer(DependencyObject root)
@@ -363,6 +472,7 @@ public sealed class ScriptsWindow : Window
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var dbs = await MySqlSchema.ListDatabasesAsync(_host.Text, PortValue, _user.Text, _pass.Password, cts.Token);
             var keep = SelectedDatabase ?? _settings.MySqlDatabase;
+            AddDbChoices(dbs);
             _db.Items.Clear();
             _db.Items.Add(NoCompare);
             foreach (var d in dbs) _db.Items.Add(d);
@@ -417,7 +527,12 @@ public sealed class ScriptsWindow : Window
         var saved = new HashSet<string>(_settings.ScriptsFolders, StringComparer.OrdinalIgnoreCase);
         var same = string.Equals(path, _settings.ScriptsRoot, StringComparison.OrdinalIgnoreCase);
         foreach (var name in ScriptScanner.ListFolders(path))
-            _folders.Items.Add(new FolderItem { Name = name, Checked = same && saved.Contains(name) });
+            _folders.Items.Add(new FolderItem
+            {
+                Name = name,
+                Checked = same && saved.Contains(name),
+                Database = same && _settings.ScriptsDatabases.TryGetValue(name, out var chosenDb) ? chosenDb : ""
+            });
         SetStatus(_folders.Items.Count == 0 ? "Não há subpastas nessa pasta." : $"{_folders.Items.Count} pasta(s). Marque as versões e clique em Varrer.");
     }
 
@@ -430,8 +545,13 @@ public sealed class ScriptsWindow : Window
         _settings.MySqlUser = _user.Text.Trim();
         _settings.MySqlPassword = _pass.Password;
         _settings.MySqlDatabase = SelectedDatabase ?? "";
+        _settings.ScriptsSuggestDatabase = _suggest.IsChecked == true;
+        _settings.ScriptsCompareNullDefault = _strict.IsChecked == true;
         if (_folders.Items.Count > 0)
+        {
             _settings.ScriptsFolders = Items.Where(i => i.Checked).Select(i => i.Name).ToList();
+            _settings.ScriptsDatabases = Items.Where(i => i.Database.Length > 0).ToDictionary(i => i.Name, i => i.Database);
+        }
         _save();
     }
 
@@ -439,22 +559,28 @@ public sealed class ScriptsWindow : Window
     {
         var chosen = Items.Where(i => i.Checked).Select(i => i.Name).ToList();
         if (chosen.Count == 0) { SetStatus("Marque ao menos uma versão."); return; }
-        if (SelectedDatabase is not null && string.IsNullOrWhiteSpace(_host.Text)) { SetStatus("Informe o servidor (IP) do MySQL, ou escolha \"(não comparar com o banco)\"."); return; }
+        var explicitDb = Items.Where(i => i.Checked && i.Database.Length > 0).ToDictionary(i => i.Name, i => i.Database, StringComparer.OrdinalIgnoreCase);
+        var database = SelectedDatabase;
+        var wantsCompare = database is not null || explicitDb.Count > 0;
+        if (wantsCompare && string.IsNullOrWhiteSpace(_host.Text)) { SetStatus("Informe o servidor (IP) do MySQL, ou escolha \"(não comparar com o banco)\" e deixe as versões no automático."); return; }
         Persist();
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         var root = _root.Text.Trim();
         var sub = _sub.Text.Trim();
-        var database = SelectedDatabase;
         var host = _host.Text;
         var port = PortValue;
         var user = _user.Text;
         var pass = _pass.Password;
-        _scanDatabase = database;
+        var suggest = _suggest.IsChecked == true;
+        var strict = _strict.IsChecked == true;
+        _scanDatabases = new();
         _scanServer = $"{host.Trim()}:{port}";
         _exported = new();
         _markRun.IsEnabled = false;
+        _absent = new();
+        _absentBtn.IsEnabled = false;
 
         _scan.IsEnabled = false;
         _cancel.Visibility = Visibility.Visible;
@@ -465,50 +591,76 @@ public sealed class ScriptsWindow : Window
         _progress.IsIndeterminate = true;
         SetStatus("Listando os scripts das pastas…");
         Mouse.OverrideCursor = Cursors.AppStarting;
+        string? reading = null;
         try
         {
             var problems = new List<string>();
             _rows = await Task.Run(() => ScriptScanner.Scan(root, chosen, sub, problems, ct), ct);
-            if (database is not null)
+            var dbNames = new List<string>();
+            if (wantsCompare)
             {
-                SetStatus($"Lendo a estrutura do banco {database}…");
-                var schema = await MySqlSchema.LoadAsync(host, port, user, pass, database, ct);
-                var rows = _rows;
-                var total = rows.Count(r => !r.Duplicate);
-                _progress.IsIndeterminate = false;
+                var available = new List<string>();
+                if (suggest)
+                {
+                    SetStatus("Consultando os bancos do servidor…");
+                    available = await MySqlSchema.ListDatabasesAsync(host, port, user, pass, ct);
+                    AddDbChoices(available);
+                }
+                string? DbFor(string version) =>
+                    explicitDb.TryGetValue(version, out var e) ? e
+                    : suggest && ScriptScanner.SuggestDatabase(root, version, available) is { } s ? s
+                    : database;
+                foreach (var r in _rows) r.Database = DbFor(r.Version);
+                var groups = _rows.Where(r => !r.Duplicate && r.Database is not null)
+                    .GroupBy(r => r.Database!, StringComparer.OrdinalIgnoreCase).Select(g => (Db: g.Key, Items: g.ToList())).ToList();
+                dbNames = groups.Select(g => g.Db).ToList();
+                var total = groups.Sum(g => g.Items.Count);
                 _progress.Maximum = Math.Max(1, total);
                 _progress.Value = 0;
-                IProgress<int> progress = new Progress<int>(n =>
-                {
-                    _progress.Value = n;
-                    SetStatus($"Conferindo os scripts com o banco: {n:N0} de {total:N0}…");
-                });
                 var done = 0;
-                // vários scripts ao mesmo tempo: a leitura pela rede é o que demora, e o schema só é lido
-                await Task.Run(() =>
+                foreach (var (db, items) in groups)
                 {
-                    Parallel.ForEach(rows.Where(r => !r.Duplicate), new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, r =>
+                    reading = db;
+                    _progress.IsIndeterminate = true;
+                    SetStatus($"Lendo a estrutura do banco {db}…");
+                    var schema = await MySqlSchema.LoadAsync(host, port, user, pass, db, ct);
+                    _progress.IsIndeterminate = false;
+                    IProgress<int> progress = new Progress<int>(n =>
                     {
-                        try { r.Check = ScriptChecker.Check(r.ReadText(), schema); }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lock (problems) problems.Add($"{r.Name}: {ex.Message}"); }
-                        var n = Interlocked.Increment(ref done);
-                        if (n % 25 == 0 || n == total) progress.Report(n);
+                        _progress.Value = n;
+                        SetStatus($"Conferindo os scripts com o banco {db}: {n:N0} de {total:N0}…");
                     });
-                    ct.ThrowIfCancellationRequested();
-                    _runStore.Apply(_scanServer, database, rows);
-                    ScriptChecker.MarkRepeated(rows);
-                }, ct);
+                    // vários scripts ao mesmo tempo: a leitura pela rede é o que demora, e o schema só é lido uma vez por banco
+                    await Task.Run(() =>
+                    {
+                        Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, r =>
+                        {
+                            try { r.Check = ScriptChecker.Check(r.ReadText(), schema, strict); }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lock (problems) problems.Add($"{r.Name}: {ex.Message}"); }
+                            var n = Interlocked.Increment(ref done);
+                            if (n % 25 == 0 || n == total) progress.Report(n);
+                        });
+                        ct.ThrowIfCancellationRequested();
+                        _runStore.Apply(_scanServer, db, items);
+                        ScriptChecker.MarkRepeated(items);
+                    }, ct);
+                }
+                reading = null;
             }
+            _scanDatabases = dbNames;
+            _absent = ScriptChecker.MissingTables(_rows);
             _grid.ItemsSource = _rows;
             _view = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows);
             _view.Filter = Matches;
             BuildFilter(keep: false);
             var toRun = _rows.Count(r => r.NeedsRun());
-            var text = Summary(database, chosen.Count);
+            var text = Summary(dbNames, chosen.Count);
+            if (_absent.Count > 0) text += $" {_absent.Count} tabela(s) usada(s) pelos scripts não existe(m) no banco (botão Tabelas ausentes).";
             if (problems.Count > 0) text += Environment.NewLine + string.Join(" | ", problems);
             SetStatus(text);
             _csv.IsEnabled = _rows.Count > 0;
-            _csvCmd.IsEnabled = database is not null && _rows.Count > 0;
+            _csvCmd.IsEnabled = dbNames.Count > 0 && _rows.Count > 0;
+            _absentBtn.IsEnabled = _absent.Count > 0;
             _sql.IsEnabled = toRun > 0 || _rows.Any(r => r.HasSuggestions);
             _detail.Text = "";
             SetConfigVisible(false);
@@ -520,10 +672,10 @@ public sealed class ScriptsWindow : Window
             _grid.ItemsSource = null;
             SetStatus("Varredura cancelada.");
         }
-        catch (Exception ex) when (database is not null && ex is not IOException)
+        catch (Exception ex) when (wantsCompare && ex is not IOException)
         {
             AppLog.Warn("Comparação com o banco falhou.", ex);
-            SetStatus("Não foi possível ler o banco " + database + ": " + ex.Message);
+            SetStatus(reading is null ? "Não foi possível consultar o servidor MySQL: " + ex.Message : "Não foi possível ler o banco " + reading + ": " + ex.Message);
         }
         finally
         {
@@ -556,13 +708,32 @@ public sealed class ScriptsWindow : Window
         _filter.ItemsSource = items;
         var at = keys.IndexOf(current);
         _filter.SelectedIndex = at >= 0 ? at : 0;
+        BuildDivergenceFilter(keep);
         if (!keep) _find.Clear();
         ApplyFilter();
+    }
+
+    private string? SelectedDivergence => _divFilter.SelectedIndex >= 0 && _divFilter.SelectedIndex < _divKeys.Count ? _divKeys[_divFilter.SelectedIndex] : null;
+
+    /// <summary>Filtro por tipo de divergencia (tipo, tamanho, sinal, NULL/DEFAULT, chave...), com a contagem de scripts de cada um.</summary>
+    private void BuildDivergenceFilter(bool keep)
+    {
+        var current = keep ? SelectedDivergence : null;
+        var counts = _rows.SelectMany(r => r.DivergenceKinds).GroupBy(k => k).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
+        var keys = new List<string?> { null };
+        var items = new List<string> { "Divergência: todas" };
+        foreach (var g in counts) { keys.Add(g.Key); items.Add($"{g.Key} ({g.Count():N0})"); }
+        _divKeys = keys;
+        _divFilter.ItemsSource = items;
+        var at = keys.IndexOf(current);
+        _divFilter.SelectedIndex = at >= 0 ? at : 0;
+        _divFilter.IsEnabled = counts.Count > 0;
     }
 
     private bool Matches(object o)
     {
         if (o is not ScriptRow r) return false;
+        if (SelectedDivergence is { } dk && !r.DivergenceKinds.Contains(dk)) return false;
         if (SelectedStatus is { } st && r.Status != st) return false;
         var q = _find.Text.Trim();
         return q.Length == 0
@@ -581,10 +752,10 @@ public sealed class ScriptsWindow : Window
     /// <summary>O que a tabela mostra agora (filtro e ordem da tela): vale para os CSV. O .sql unico nao usa o filtro.</summary>
     private List<ScriptRow> Visible() => _view is null ? _rows : _view.Cast<ScriptRow>().ToList();
 
-    private string Summary(string? database, int versions)
+    private string Summary(IReadOnlyList<string> databases, int versions)
     {
         int N(string st) => _rows.Count(r => r.Status == st);
-        if (database is null)
+        if (databases.Count == 0)
             return $"{_rows.Count:N0} script(s) em {versions} versão(ões): {_rows.Count(r => r.NeedsRun()):N0} a rodar, {N("Duplicado"):N0} duplicado(s) (mesmo nome e tamanho). Sem comparar com o banco.";
         var parts = new List<string>
         {
@@ -597,26 +768,35 @@ public sealed class ScriptsWindow : Window
         if (N("Repetido") > 0) parts.Add($"{N("Repetido"):N0} repetido(s) em outro script");
         if (N("Já rodado") > 0) parts.Add($"{N("Já rodado"):N0} já rodado(s) (marcados)");
         if (N("Duplicado") > 0) parts.Add($"{N("Duplicado"):N0} duplicado(s)");
-        return $"{_rows.Count:N0} script(s) em {versions} versão(ões), comparados com o banco {database}: " + string.Join(", ", parts) + ".";
+        return $"{_rows.Count:N0} script(s) em {versions} versão(ões), comparados com {(databases.Count == 1 ? "o banco " + databases[0] : databases.Count + " bancos (" + string.Join(", ", databases) + ")")}: " + string.Join(", ", parts) + ".";
     }
+
+    private List<ScriptRow> RowsOf(string db) => _rows.Where(r => string.Equals(r.Database, db, StringComparison.OrdinalIgnoreCase)).ToList();
 
     private void MarkRun()
     {
-        if (_scanDatabase is null || _exported.Count == 0) return;
+        var groups = _exported.Where(r => r.Database is not null).GroupBy(r => r.Database!, StringComparer.OrdinalIgnoreCase).ToList();
+        if (groups.Count == 0) return;
+        var count = groups.Sum(g => g.Count());
+        var where = groups.Count == 1 ? $"no banco {groups[0].Key}" : $"nos bancos {string.Join(", ", groups.Select(g => g.Key))}";
         var ask = MessageBox.Show(this,
-            $"Marcar {_exported.Count} script(s) como já rodados no banco {_scanDatabase}?{Environment.NewLine}{Environment.NewLine}" +
+            $"Marcar {count} script(s) como já rodados {where}?{Environment.NewLine}{Environment.NewLine}" +
             "Eles saem das próximas varreduras desse banco. É só um registro neste computador: nada é executado nem alterado no banco.",
             "Marcar como rodados", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (ask != MessageBoxResult.Yes) return;
         try
         {
-            _runStore.Mark(_scanServer, _scanDatabase, _exported, DateTime.Now);
-            _runStore.Apply(_scanServer, _scanDatabase, _rows);
-            ScriptChecker.MarkRepeated(_rows);
+            foreach (var g in groups)
+            {
+                _runStore.Mark(_scanServer, g.Key, g.ToList(), DateTime.Now);
+                var rows = RowsOf(g.Key);
+                _runStore.Apply(_scanServer, g.Key, rows);
+                ScriptChecker.MarkRepeated(rows);
+            }
             _grid.Items.Refresh();
             BuildFilter(keep: true);
-            SetStatus($"{_exported.Count} script(s) marcado(s) como rodados no banco {_scanDatabase}.");
-            AppLog.Info($"Scripts marcados como rodados em {_scanServer}/{_scanDatabase}: {_exported.Count}.");
+            SetStatus($"{count} script(s) marcado(s) como rodados {where}.");
+            AppLog.Info($"Scripts marcados como rodados em {_scanServer} ({where}): {count}.");
             _exported = new();
             _markRun.IsEnabled = false;
             _sql.IsEnabled = _rows.Any(r => r.NeedsRun() || r.HasSuggestions);
@@ -629,12 +809,12 @@ public sealed class ScriptsWindow : Window
 
     private void Unmark()
     {
-        if (_grid.SelectedItem is not ScriptRow { RunMark: not null } row || _scanDatabase is null) return;
+        if (_grid.SelectedItem is not ScriptRow { RunMark: not null, Database: { } db } row) return;
         try
         {
-            _runStore.Unmark(_scanServer, _scanDatabase, row);
+            _runStore.Unmark(_scanServer, db, row);
             row.RunMark = null;
-            ScriptChecker.MarkRepeated(_rows);
+            ScriptChecker.MarkRepeated(RowsOf(db));
             _grid.Items.Refresh();
             BuildFilter(keep: true);
             _unmark.IsEnabled = false;
@@ -662,7 +842,7 @@ public sealed class ScriptsWindow : Window
 
     private void ExportCommandsCsv()
     {
-        if (_scanDatabase is null) { SetStatus("O CSV por comando precisa de um banco escolhido (a comparação gera os tipos)."); return; }
+        if (_scanDatabases.Count == 0) { SetStatus("O CSV por comando precisa de um banco escolhido (a comparação gera os tipos)."); return; }
         var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "scripts_por_comando.csv" };
         if (dlg.ShowDialog(this) != true) return;
         try
@@ -674,28 +854,47 @@ public sealed class ScriptsWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("Não foi possível gravar o CSV: " + ex.Message); }
     }
 
+    private static string SafeName(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
     private void ExportSql()
     {
         var problems = new List<string>();
         var include = _incUnverif.IsChecked == true;
         var suggest = _incSuggest.IsChecked == true;
-        byte[] data;
-        try { data = ScriptScanner.Combine(_rows, problems, include, _scanDatabase, suggest); }
+        // um arquivo por banco: cada um abre com o USE do seu banco; versoes sem banco (nao comparadas) vao juntas
+        var outputs = new List<(string? Db, byte[] Data)>();
+        try
+        {
+            foreach (var g in _rows.GroupBy(r => r.Database ?? "", StringComparer.OrdinalIgnoreCase))
+            {
+                var data = ScriptScanner.Combine(g.ToList(), problems, include, g.Key.Length > 0 ? g.Key : null, suggest);
+                if (data.Length > 0) outputs.Add((g.Key.Length > 0 ? g.Key : null, data));
+            }
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("Não foi possível ler os scripts: " + ex.Message); return; }
-        if (data.Length == 0)
+        if (outputs.Count == 0)
         {
             SetStatus("Nada a gravar: nenhum script falta rodar" + (suggest ? "." : " (e as sugestões estão desmarcadas)."));
             return;
         }
         var dlg = new SaveFileDialog { Filter = "Script SQL (*.sql)|*.sql", FileName = "scripts_a_rodar.sql" };
+        if (outputs.Count > 1) dlg.Title = $"Há {outputs.Count} bancos: será gravado um arquivo por banco (o nome escolhido ganha o nome do banco)";
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            File.WriteAllBytes(dlg.FileName, data);
-            _exported = _rows.Where(r => r.NeedsRun(include)).ToList();
-            _markRun.IsEnabled = _scanDatabase is not null && _exported.Count > 0;
-            var text = $"Gravado em {dlg.FileName} ({_exported.Count} script(s) a rodar" +
-                       (suggest ? $", {_rows.Count(r => r.HasSuggestions)} com sugestões" : "") + ").";
+            var written = new List<string>();
+            var basePath = Path.Combine(Path.GetDirectoryName(dlg.FileName) ?? "", Path.GetFileNameWithoutExtension(dlg.FileName));
+            foreach (var (db, data) in outputs)
+            {
+                var file = outputs.Count == 1 ? dlg.FileName : $"{basePath}_{SafeName(db ?? "sem_banco")}.sql";
+                File.WriteAllBytes(file, data);
+                written.Add(file);
+            }
+            var done = outputs.Select(o => o.Db ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _exported = _rows.Where(r => done.Contains(r.Database ?? "") && r.NeedsRun(include)).ToList();
+            _markRun.IsEnabled = _exported.Any(r => r.Database is not null);
+            var text = (written.Count == 1 ? $"Gravado em {written[0]}" : $"Gravados {written.Count} arquivos: {string.Join(" | ", written)}") +
+                       $" ({_exported.Count} script(s) a rodar" + (suggest ? $", {_rows.Count(r => r.HasSuggestions)} com sugestões" : "") + ").";
             if (problems.Count > 0) text += Environment.NewLine + "Não leu: " + string.Join(" | ", problems);
             SetStatus(text);
         }
