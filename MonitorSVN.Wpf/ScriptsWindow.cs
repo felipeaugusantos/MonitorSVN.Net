@@ -36,7 +36,7 @@ public sealed class ScriptsWindow : Window
     private readonly ComboBox _db = new() { Width = 220, Height = 32, ToolTip = "Banco modelo da versão. O app só lê a estrutura (information_schema), nunca altera o banco." };
     private readonly Button _connect = new() { Content = "Conectar", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
     private readonly TextBox _detail = new() { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12 };
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13 };
     private readonly Button _cfgToggle = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Height = 30, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 0, 6) };
     private readonly TextBlock _cfgText = new() { TextTrimming = TextTrimming.CharacterEllipsis };
     private ScrollViewer _topScroll = new();
@@ -246,9 +246,9 @@ public sealed class ScriptsWindow : Window
         var root = new Grid { Margin = new Thickness(20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 0 configuracao
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 1 filtro
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 150 });   // 2 tabela
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 150 });   // 2 tabela
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 3 divisor
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 70 });    // 4 detalhe
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 180 });   // 4 detalhe (metade da area: o resultado de cada comando precisa de espaco)
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 progresso e status
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 6 botoes
 
@@ -275,7 +275,7 @@ public sealed class ScriptsWindow : Window
 
         var splitter = new GridSplitter
         {
-            Height = 4, Margin = new Thickness(0, 6, 0, 6), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
+            Height = 6, Margin = new Thickness(0, 6, 0, 6), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
             ResizeBehavior = GridResizeBehavior.PreviousAndNext, ResizeDirection = GridResizeDirection.Rows, Cursor = Cursors.SizeNS,
             ToolTip = "Arraste para dar mais espaço à tabela ou aos detalhes"
         };
