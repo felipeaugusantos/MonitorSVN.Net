@@ -51,6 +51,9 @@ public sealed class MissingTable
     public string? CreatedBy { get; set; }
 }
 
+/// <summary>CREATE TABLE de uma tabela ausente, achado num script de alguma versao.</summary>
+public sealed record TableCreate(string Table, string Version, string Script, int? Number, string Path, string Text);
+
 /// <summary>
 /// Varre as pastas de versao (uma por versao) atras dos scripts .sql, dentro da subpasta de scripts (SCRIPTS) e das
 /// pastas abaixo dela. Um script e duplicado quando outro de mesmo nome e mesmo tamanho ja apareceu antes.
@@ -139,6 +142,81 @@ public static class ScriptScanner
             rows.Add(new ScriptRow(x.Version, name, x.Size, x.Path, NumberOf(name), !seen.Add($"{name}|{x.Size}")));
         }
         return rows;
+    }
+
+    /// <summary>
+    /// Procura, em TODAS as pastas de versao da raiz (nao so nas marcadas), o CREATE TABLE de cada tabela de
+    /// <paramref name="tables"/>. So le o texto dos scripts que citam alguma delas e a palavra CREATE.
+    /// </summary>
+    public static List<TableCreate> FindCreates(string root, string subfolder, IEnumerable<string> tables, List<string> problems,
+        IProgress<int>? progress = null, CancellationToken ct = default)
+    {
+        var wanted = new HashSet<string>(tables, StringComparer.OrdinalIgnoreCase);
+        var files = new List<(string Version, string Path)>();
+        if (wanted.Count == 0) return new();
+        foreach (var folder in ListFolders(root))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var versionPath = System.IO.Path.Combine(root, folder);
+                var scripts = string.IsNullOrWhiteSpace(subfolder) ? versionPath
+                    : Directory.EnumerateDirectories(versionPath)
+                        .FirstOrDefault(d => string.Equals(System.IO.Path.GetFileName(d), subfolder, StringComparison.OrdinalIgnoreCase));
+                if (scripts is null) continue;
+                foreach (var fi in new DirectoryInfo(scripts).EnumerateFiles("*.sql", SearchOption.AllDirectories))
+                    if (!string.Equals(fi.Name, IgnoredScript, StringComparison.OrdinalIgnoreCase)) files.Add((folder, fi.FullName));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lock (problems) problems.Add($"{folder}: {ex.Message}"); }
+        }
+
+        var found = new System.Collections.Concurrent.ConcurrentBag<TableCreate>();
+        var done = 0;
+        Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, f =>
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(f.Path);
+                var start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+                var text = DetectEncoding(bytes).GetString(bytes, start, bytes.Length - start);
+                if (text.Contains("CREATE", StringComparison.OrdinalIgnoreCase) && wanted.Any(t => text.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var name = System.IO.Path.GetFileName(f.Path);
+                    foreach (var c in SqlScriptParser.Parse(text))
+                        if (c.Kind == SqlKind.CreateTable && c.Table is { } t && wanted.Contains(t))
+                            found.Add(new TableCreate(t, f.Version, name, NumberOf(name), f.Path, c.Text.Trim()));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lock (problems) problems.Add($"{f.Path}: {ex.Message}"); }
+            var n = Interlocked.Increment(ref done);
+            if (n % 50 == 0) progress?.Report(n);
+        });
+        // o mais recente primeiro (maior numero; empate: versao maior)
+        return found.OrderBy(c => c.Table, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(c => c.Number ?? -1).ThenByDescending(c => c.Version, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Texto do alerta: para cada tabela ausente, o CREATE TABLE mais recente achado e de onde veio.</summary>
+    public static string DescribeCreates(IReadOnlyList<MissingTable> missing, IReadOnlyList<TableCreate> creates)
+    {
+        var sb = new StringBuilder();
+        var tables = missing.Select(m => m.Table).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t, StringComparer.OrdinalIgnoreCase).ToList();
+        var withCreate = tables.Count(t => creates.Any(c => string.Equals(c.Table, t, StringComparison.OrdinalIgnoreCase)));
+        sb.Append($"-- {tables.Count} tabela(s) usada(s) pelos scripts não existe(m) no banco; CREATE TABLE achado para {withCreate}.\r\n");
+        sb.Append("-- Busca feita em todas as versões da pasta. Confira antes de rodar: o app nunca executa nada no banco.\r\n\r\n");
+        foreach (var t in tables)
+        {
+            var mine = creates.Where(c => string.Equals(c.Table, t, StringComparison.OrdinalIgnoreCase)).ToList();
+            var use = missing.Where(m => string.Equals(m.Table, t, StringComparison.OrdinalIgnoreCase)).ToList();
+            sb.Append($"-- ===== {t} ({use.Sum(m => m.Commands)} comando(s) pendente(s) em {use.SelectMany(m => m.Scripts).Distinct().Count()} script(s)) =====\r\n");
+            if (mine.Count == 0) { sb.Append("-- Nenhum script de nenhuma versão tem CREATE TABLE desta tabela.\r\n\r\n"); continue; }
+            var best = mine[0];
+            sb.Append($"-- CREATE mais recente: {best.Script} (versão {best.Version})\r\n");
+            if (mine.Count > 1)
+                sb.Append("-- Também em: " + string.Join(", ", mine.Skip(1).Select(c => $"{c.Script} ({c.Version})")) + "\r\n");
+            sb.Append(best.Text.TrimEnd().TrimEnd(';')).Append(";\r\n\r\n");
+        }
+        return sb.ToString();
     }
 
     public static string ToCsv(IEnumerable<ScriptRow> rows)

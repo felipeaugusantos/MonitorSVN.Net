@@ -250,6 +250,9 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   banco)* no padrão e todas as versões no automático, nada é comparado.
 - **Tabelas ausentes.** O botão lista as tabelas que não existem no banco e que comandos pendentes usam: quantos
   comandos e scripts, e qual script tem o `CREATE TABLE` (ou que nenhum tem, o que indica banco desatualizado).
+  Ao fim da varredura, se há tabelas ausentes, o app procura o `CREATE TABLE` delas em **todas as versões** da pasta
+  (não só nas marcadas) e abre um alerta com o `CREATE` mais recente de cada tabela, de onde veio e onde mais aparece,
+  com **Copiar tudo** e **Salvar .sql**. O app só mostra o texto: nunca executa nada no banco.
 - **Divergências.** O detalhe de cada comando mostra *Pede* e *Tem* e o **tipo da divergência**: *Tipo diferente*,
   *Tamanho / precisão*, *Sinal (unsigned)*, *NULL / DEFAULT*, *Chave estrangeira*, *Chave primária*, *Corpo de
   procedure/função/trigger* ou *Colunas da tabela*. A caixa **Divergência**, ao lado de *Mostrar*, filtra por um deles

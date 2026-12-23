@@ -43,6 +43,7 @@ public sealed class ScriptsWindow : Window
     private readonly ComboBox _divFilter = new() { Width = 250, Height = 30, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Filtra os scripts que têm divergência de um tipo (tipo, tamanho, sinal, NULL/DEFAULT, chave...)." };
     private List<string?> _divKeys = new() { null };
     private List<MissingTable> _absent = new();
+    private List<TableCreate> _creates = new();
     private List<string> _scanDatabases = new();
     private readonly Button _open = new() { Content = "Abrir script", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Abre o script selecionado no programa padrão (também com duplo clique na linha)." };
@@ -443,6 +444,52 @@ public sealed class ScriptsWindow : Window
     {
         _grid.SelectedItem = null;
         _detail.Text = ScriptChecker.DescribeMissingTables(_absent);
+        if (_absent.Count > 0) ShowCreates();
+    }
+
+    /// <summary>Alerta com o CREATE TABLE (achado em qualquer versao) de cada tabela que falta no banco.</summary>
+    private void ShowCreates()
+    {
+        var text = ScriptScanner.DescribeCreates(_absent, _creates);
+        var win = new Window
+        {
+            Title = "Tabelas ausentes: CREATE TABLE encontrados", Owner = this, Width = 900, Height = 640,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = FontFamily, FontSize = 13
+        };
+        win.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        win.SetResourceReference(ForegroundProperty, "TextBrush");
+        ThemeManager.Attach(win);
+        var box = new TextBox
+        {
+            Text = text, IsReadOnly = true, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+            Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 0, 0, 12)
+        };
+        var copy = new Button { Content = "Copiar tudo", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+        var save = new Button { Content = "Salvar .sql", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+        var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
+        copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(text); copy.Content = "Copiado"; }
+            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "Não copiou"; }
+        };
+        save.Click += (_, _) =>
+        {
+            var dlg = new SaveFileDialog { Filter = "Script SQL (*.sql)|*.sql", FileName = "tabelas_ausentes.sql" };
+            if (dlg.ShowDialog(win) != true) return;
+            try { File.WriteAllText(dlg.FileName, text, new System.Text.UTF8Encoding(false)); save.Content = "Salvo"; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { save.Content = "Não salvou: " + ex.Message; }
+        };
+        var bar = new StackPanel { Orientation = Orientation.Horizontal };
+        bar.Children.Add(copy); bar.Children.Add(save); bar.Children.Add(close);
+        var grid = new Grid { Margin = new Thickness(16) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(bar, 1);
+        grid.Children.Add(box); grid.Children.Add(bar);
+        win.Content = grid;
+        win.Show();
     }
 
     private static ScrollViewer? FindScrollViewer(DependencyObject root)
@@ -664,6 +711,15 @@ public sealed class ScriptsWindow : Window
             }
             _scanDatabases = dbNames;
             _absent = ScriptChecker.MissingTables(_rows);
+            _creates = new();
+            if (_absent.Count > 0)
+            {
+                // procura o CREATE TABLE em todas as versoes da pasta, nao so nas marcadas
+                _progress.IsIndeterminate = true;
+                SetStatus($"Procurando o CREATE TABLE de {_absent.Select(a => a.Table).Distinct(StringComparer.OrdinalIgnoreCase).Count()} tabela(s) ausente(s) em todas as versões…");
+                var wanted = _absent.Select(a => a.Table).ToList();
+                _creates = await Task.Run(() => ScriptScanner.FindCreates(root, sub, wanted, problems, null, ct), ct);
+            }
             _grid.ItemsSource = _rows;
             _view = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows);
             _view.Filter = Matches;
@@ -680,6 +736,7 @@ public sealed class ScriptsWindow : Window
             _detail.Text = "";
             SetConfigVisible(false);
             AppLog.Info($"Scripts a rodar: {_rows.Count} em {chosen.Count} versão(ões), {toRun} a rodar, {problems.Count} problema(s).");
+            if (_absent.Count > 0) ShowCreates();
         }
         catch (OperationCanceledException)
         {
