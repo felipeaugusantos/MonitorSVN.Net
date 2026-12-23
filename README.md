@@ -164,8 +164,9 @@ e a **senha** e clique em **Conectar**. O app lista os bancos do servidor (sem `
 `performance_schema`); escolha o **banco modelo da versão**. Ao clicar em **Varrer**, cada script é conferido com a
 estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem comparação.
 
-- **Só leitura.** O app executa apenas `SHOW DATABASES` e `SELECT` no `information_schema` (colunas, índices, rotinas,
-  triggers e views). Nunca roda script nem altera o banco. A senha fica protegida pelo Windows, como a do Jenkins.
+- **Só leitura.** O app executa apenas `SHOW DATABASES` e `SELECT`: no `information_schema` (colunas, índices, rotinas,
+  triggers e views) e, se a conferência de dados estiver ligada, nas tabelas (sessão somente leitura). Nunca roda
+  script nem altera o banco. A senha fica protegida pelo Windows, como a do Jenkins.
 - **O que é conferido.** Cada comando do script é comparado com a estrutura do banco:
 
   | Comando | Já existe quando… |
