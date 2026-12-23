@@ -49,7 +49,7 @@ public static class DiarioSource
         catch (MySqlException ex) { throw new InvalidOperationException("versões do Diário: " + ex.Message, ex); }
     }
 
-    public static async Task<List<DiarioField>> LoadFieldsAsync(string host, int port, string user, string password, string database, string ddlVersion, CancellationToken ct)
+    public static async Task<List<DiarioField>> LoadFieldsAsync(string host, int port, string user, string password, string database, string ddlVersion, CancellationToken ct, int? requirement = null)
     {
         try
         {
@@ -57,9 +57,10 @@ public static class DiarioSource
             await using var cmd = new MySqlCommand(
                 "SELECT g.SCR_CODVPL, g.SCR_NOMTAB, g.SCR_TIPOPE, c.CAM_NOMCAM, c.CAM_NOMATU, c.CAM_TIPCAM, c.CAM_TAMANH, c.CAM_NOTNUL, " +
                 "c.CAM_DEFAUL, c.CAM_AUTINC, c.CAM_PRIKEY, c.CAM_TIPOPE " +
-                "FROM scrger g JOIN scrcam c ON c.CAM_CODSCR = g.SCR_CODIGO WHERE g.SCR_VERSAO = @v " +
+                "FROM scrger g JOIN scrcam c ON c.CAM_CODSCR = g.SCR_CODIGO WHERE (@v = '' OR g.SCR_VERSAO = @v) AND (@r IS NULL OR g.SCR_CODVPL = @r) " +
                 "ORDER BY g.SCR_CODVPL, g.SCR_NOMTAB, c.CAM_ORDCAM, c.CAM_NOMCAM", conn);
-            cmd.Parameters.AddWithValue("@v", ddlVersion);
+            cmd.Parameters.AddWithValue("@v", ddlVersion ?? "");
+            cmd.Parameters.AddWithValue("@r", requirement.HasValue ? requirement.Value : DBNull.Value);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             var list = new List<DiarioField>();
             string S(int i) => r.IsDBNull(i) ? "" : Convert.ToString(r.GetValue(i)) ?? "";
@@ -118,13 +119,13 @@ public static class DiarioChecker
         return result;
     }
 
-    public static string Summary(IReadOnlyList<DiarioFieldCheck> c, string ddlVersion, string database)
+    public static string Summary(IReadOnlyList<DiarioFieldCheck> c, string scope, string database)
     {
         var missing = c.Where(x => x.State == DiarioState.Missing).ToList();
         var absent = c.Where(x => x.State == DiarioState.TableAbsent).ToList();
         var reqs = c.Select(x => x.Field.Requirement).Distinct().Count();
         var sb = new StringBuilder();
-        sb.Append($"Versão {ddlVersion} do Diário: {reqs} requisito(s) com alteração de campos ({c.Count} campo(s)).\r\n\r\n");
+        sb.Append($"{scope} do Diário: {reqs} requisito(s) com alteração de campos ({c.Count} campo(s)).\r\n\r\n");
         sb.Append($"No banco {database}:\r\n");
         sb.Append($"• {missing.Count} campo(s) novo(s) faltam ({missing.Select(x => x.Field.Requirement).Distinct().Count()} requisito(s))\r\n");
         sb.Append($"• {absent.Count} campo(s) em tabela que não existe no banco\r\n");
@@ -135,10 +136,10 @@ public static class DiarioChecker
     }
 
     /// <summary>Comandos para copiar: o que falta, por requisito. So gera texto: nada e executado.</summary>
-    public static string Commands(IReadOnlyList<DiarioFieldCheck> c, string ddlVersion, string database)
+    public static string Commands(IReadOnlyList<DiarioFieldCheck> c, string scope, string database)
     {
         var sb = new StringBuilder();
-        sb.Append($"-- Campos dos requisitos da versão {ddlVersion} (Diário) que faltam no banco {database}.\r\n");
+        sb.Append($"-- Campos dos requisitos ({scope}, Diário) que faltam no banco {database}.\r\n");
         sb.Append("-- Gerado pelo Monitor SVN a partir do dicionário de DDL do Diário. Revise antes de rodar: o app nunca executa nada no banco.\r\n\r\n");
         foreach (var g in c.Where(x => x.State is DiarioState.Missing or DiarioState.TableAbsent).GroupBy(x => x.Field.Requirement).OrderBy(g => g.Key))
         {

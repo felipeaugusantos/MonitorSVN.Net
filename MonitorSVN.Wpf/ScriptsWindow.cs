@@ -51,6 +51,8 @@ public sealed class ScriptsWindow : Window
     private readonly PasswordBox _dPass = new() { Width = 120, Height = 32, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly ComboBox _dVersion = new() { Width = 170, Height = 32, IsEditable = true,
         ToolTip = "Versão do DDL no Diário (scrger.SCR_VERSAO), ex.: 48.2.30.72. Carregar versões lista as que existem." };
+    private readonly TextBox _dReq = new() { Width = 90, Height = 32, VerticalContentAlignment = VerticalAlignment.Center,
+        ToolTip = "Opcional: código do requisito (PEN_CODIGO, o mesmo da aba Scripts DDL da Alteração). Preenchido, confere só ele; a versão do DDL pode ficar vazia." };
     private readonly Button _dLoad = new() { Content = "Carregar versões", Height = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _dCheck = new() { Content = "Conferir requisitos do Diário", Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Lê no Diário os campos novos dos requisitos da versão e confere com o banco modelo. Só leitura: gera os ALTER TABLE para você rodar." };
@@ -373,6 +375,8 @@ public sealed class ScriptsWindow : Window
         diRow2.Children.Add(Small("versão do DDL", new Thickness(0, 0, 8, 0)));
         diRow2.Children.Add(_dVersion);
         diRow2.Children.Add(_dLoad);
+        diRow2.Children.Add(Small("requisito", new Thickness(14, 0, 4, 0)));
+        diRow2.Children.Add(_dReq);
         diRow2.Children.Add(_dCheck);
         top.Children.Add(Lbl("Diário (opcional: campos novos dos requisitos que faltam no banco modelo; só leitura)", 10));
         top.Children.Add(diRow);
@@ -638,22 +642,30 @@ public sealed class ScriptsWindow : Window
     /// </summary>
     private async Task CheckDiarioAsync()
     {
-        if (_dVersion.Text.Trim().Length == 0) await LoadDiarioVersionsAsync();   // carrega sozinho: nao precisa clicar em Carregar versões antes
+        int? req = null;
+        if (_dReq.Text.Trim().Length > 0)
+        {
+            if (!int.TryParse(_dReq.Text.Trim(), out var r) || r <= 0) { SetStatus("O requisito deve ser o número do requisito (ex.: 474378)."); return; }
+            req = r;
+        }
+        // sem requisito: precisa da versao; carrega sozinho (nao precisa clicar em Carregar versões antes)
+        if (req is null && _dVersion.Text.Trim().Length == 0) await LoadDiarioVersionsAsync();
         var version = _dVersion.Text.Trim();
-        if (version.Length == 0) { SetStatus("Informe a versão do DDL do Diário (ex.: 48.2.30.72) ou use Carregar versões."); return; }
+        if (req is null && version.Length == 0) { SetStatus("Informe a versão do DDL do Diário (ex.: 48.2.30.72), use Carregar versões ou informe um requisito."); return; }
+        var scope = req is { } rq ? $"Requisito {rq}" + (version.Length > 0 ? $" (versão {version})" : "") : $"Versão {version}";
         if (string.IsNullOrWhiteSpace(_host.Text)) { SetStatus("Informe o servidor MySQL do banco modelo."); return; }
         _dCheck.IsEnabled = false;
         Mouse.OverrideCursor = Cursors.AppStarting;
         string stage = "Diário";
         try
         {
-            SetStatus($"Lendo no Diário os requisitos da versão {version}…");
-            var fields = await DiarioSource.LoadFieldsAsync(_dHost.Text, DiarioPort, _dUser.Text, _dPass.Password, _dDb.Text, version, CancellationToken.None);
+            SetStatus($"Lendo no Diário: {scope}…");
+            var fields = await DiarioSource.LoadFieldsAsync(_dHost.Text, DiarioPort, _dUser.Text, _dPass.Password, _dDb.Text, version, CancellationToken.None, req);
             SetConfigVisible(false);
             if (fields.Count == 0)
             {
-                SetStatus($"Nenhum requisito com campos na versão {version} do Diário.");
-                MessageBox.Show(this, $"O Diário não tem requisito com alteração de campos na versão {version}.", "Diário", MessageBoxButton.OK, MessageBoxImage.Information);
+                SetStatus($"{scope}: nada encontrado no Diário (sem campos em scrger/scrcam).");
+                MessageBox.Show(this, $"{scope}: o Diário não tem alteração de campos (scrger/scrcam) para esse filtro.", "Diário", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             stage = "banco modelo";
@@ -663,9 +675,9 @@ public sealed class ScriptsWindow : Window
             SetStatus($"Lendo a estrutura do banco {db}…");
             var schema = await MySqlSchema.LoadAsync(_host.Text, PortValue, _user.Text, _pass.Password, db, CancellationToken.None);
             var checks = DiarioChecker.Check(fields, schema);
-            SetStatus($"Diário: versão {version} conferida com o banco {db}.");
+            SetStatus($"Diário: {scope} conferido com o banco {db}.");
             var missing = checks.Count(c => c.State is DiarioState.Missing or DiarioState.TableAbsent);
-            var summary = DiarioChecker.Summary(checks, version, db);
+            var summary = DiarioChecker.Summary(checks, scope, db);
             if (missing == 0)
             {
                 MessageBox.Show(this, summary + "\r\nNenhum campo falta no banco modelo.", "Diário", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -675,7 +687,7 @@ public sealed class ScriptsWindow : Window
             var ask = MessageBox.Show(this, summary + "\r\nVer os comandos ALTER TABLE para criar o que falta?\r\n(O app não altera o banco: você roda os comandos.)",
                 "Diário: campos que faltam", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             // 2a mensagem: os comandos
-            if (ask == MessageBoxResult.Yes) ShowTextWindow($"Diário: campos da versão {version} que faltam no {db}", DiarioChecker.Commands(checks, version, db), $"diario_{version}_campos.sql");
+            if (ask == MessageBoxResult.Yes) ShowTextWindow($"Diário: {scope} — campos que faltam no {db}", DiarioChecker.Commands(checks, scope, db), req is { } q ? $"diario_req_{q}.sql" : $"diario_{version}_campos.sql");
         }
         catch (Exception ex) when (ex is InvalidOperationException or MySqlConnector.MySqlException or IOException)
         {

@@ -324,6 +324,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     nada é executado em nenhum banco. Alterações de campo existente (editar/remover) só entram na contagem.
     A versão do DDL carrega sozinha (a marcada na lista de pastas, se existir no Diário; senão a mais recente), e a
     configuração recolhe depois de uma leitura bem-sucedida. O usuário precisa de `SELECT` em `scrger` e `scrcam`.
+    O campo opcional **requisito** (o `PEN_CODIGO`, o mesmo da aba *Scripts DDL da Alteração* do Diário) confere só aquele
+    requisito, e aí a versão do DDL pode ficar vazia; serve para testar.
   - **Layout.** A tabela ocupa 2/3 da altura e o detalhe 1/3 (o divisor é arrastável). Mensagens de erro no rodapé
     aparecem em vermelho. O tooltip de cada combo de banco mostra o nome completo.
 
