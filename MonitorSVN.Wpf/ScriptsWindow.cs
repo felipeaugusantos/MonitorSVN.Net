@@ -65,7 +65,9 @@ public sealed class ScriptsWindow : Window
     private readonly ComboBox _db = new() { Width = 220, Height = 32, ToolTip = "Banco padrão: usado nas versões sem banco próprio e sem sugestão. O app só lê a estrutura (information_schema), nunca altera o banco." };
     private readonly Button _connect = new() { Content = "Conectar", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
     private readonly TextBox _detail = new() { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13 };
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
+        // o tema de TextBox fixa Height 32 e conteudo centralizado: aqui o campo ocupa a area toda, com a barra de rolagem na altura toda
+        Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Padding = new Thickness(8, 6, 8, 6) };
     private readonly Button _cfgToggle = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Height = 30, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 0, 6) };
     private readonly TextBlock _cfgText = new() { TextTrimming = TextTrimming.CharacterEllipsis };
     private ScrollViewer _topScroll = new();
