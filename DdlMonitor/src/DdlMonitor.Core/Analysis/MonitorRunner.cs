@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace DdlMonitor.Analysis;
 
-public sealed record ReportRow(int Req, string Version, string Database, ObjectResult Result, long Revision, string Author, DateTimeOffset Date);
+public sealed record ReportRow(int Req, string Version, string Database, ObjectResult Result, long Revision, string Author, DateTimeOffset Date, string? AlterationStatus = null);
 
 public sealed record NoScriptReq(int Req, IReadOnlyList<string> Versions, long Revision, string Author);
 
@@ -201,7 +201,7 @@ public sealed class MonitorRunner(
                 if (!onlyApplied)
                 {
                     foreach (var r in results)
-                        result.Rows.Add(new ReportRow(w.Req, version, db, r, w.Revision, w.Author, w.Date));
+                        result.Rows.Add(new ReportRow(w.Req, version, db, r, w.Revision, w.Author, w.Date, scripts.GetValueOrDefault(w.Req)?.Script?.Status));
                     reported.Add(w.Req);
                 }
             }

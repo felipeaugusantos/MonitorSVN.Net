@@ -276,3 +276,29 @@ public class DiarioFreeScriptTests
         Assert.Contains("UPDATE CAMETI", objs[0].Source);
     }
 }
+
+public class AlterationStatusTests
+{
+    [Theory]
+    [InlineData("N", "em andamento")]
+    [InlineData("a", "aberta")]
+    [InlineData("C", "a corrigir")]
+    [InlineData("B", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Status_text_maps_the_diario_codes(string? code, string? expected) =>
+        Assert.Equal(expected, DdlMonitor.Scripts.DiarioDdlBuilder.StatusText(code));
+
+    [Fact]
+    public void Notice_warns_when_the_alteration_is_still_in_progress()
+    {
+        var obj = DdlMonitor.Parsing.DdlParser.Parse("CREATE TABLE UNEXML(A int);")[0];
+        var r = new DdlMonitor.Analysis.RunResult();
+        r.Rows.Add(new DdlMonitor.Analysis.ReportRow(452883, "379.48.2.30.74.150.100", "DB_X",
+            new DdlMonitor.Analysis.ObjectResult(obj, DdlMonitor.Analysis.ObjectStatus.Pending, "tabela nao existe"), 1, "ana", DateTimeOffset.Now, "em andamento"));
+        var n = Assert.Single(DdlMonitor.Reporting.ReportFormatter.Notices(r));
+        Assert.Contains("alteracao no Diario esta em andamento", n);
+        r.Rows[0] = r.Rows[0] with { AlterationStatus = null };
+        Assert.DoesNotContain("Atencao", DdlMonitor.Reporting.ReportFormatter.Notices(r)[0]);
+    }
+}

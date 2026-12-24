@@ -14,7 +14,8 @@ namespace DdlMonitor.Scripts;
 public sealed record DdlPart(string? Version, string Text);
 
 /// <param name="Parts">Trechos por versao do DDL; nulo quando o texto nao tem versao (arquivos da pasta).</param>
-public sealed record DdlScript(int Req, string Text, string Origin, IReadOnlyList<DdlPart>? Parts = null)
+/// <param name="Status">Situacao da alteracao no Diario quando ainda nao esta baixada (ex.: "em andamento"); nulo = baixada ou desconhecida.</param>
+public sealed record DdlScript(int Req, string Text, string Origin, IReadOnlyList<DdlPart>? Parts = null, string? Status = null)
 {
     /// <summary>
     /// Texto que vale para uma pasta: os trechos sem versao mais os da versao dela. <paramref name="keys"/> nulo = pasta de formato
@@ -185,6 +186,15 @@ public sealed record DiarioRow(int Req, string Table, int ScriptType, string Col
 /// <summary>Monta o DDL de um req a partir das linhas do dicionario (mesma regra do gerador do Diario).</summary>
 public static class DiarioDdlBuilder
 {
+    /// <summary>movalt.ALT_BAIALT: A aberta, N andamento, C corrigir, B baixada.</summary>
+    public static string? StatusText(string? code) => (code ?? "").Trim().ToUpperInvariant() switch
+    {
+        "A" => "aberta",
+        "N" => "em andamento",
+        "C" => "a corrigir",
+        _ => null   // B (baixada) ou desconhecido: nada a dizer
+    };
+
     public const int OpNew = 100, OpEdit = 200, OpRename = 300, OpRemove = 400, ScriptCreate = 1;
     private static readonly HashSet<string> IntTypes = new(StringComparer.OrdinalIgnoreCase) { "TINYINT", "SMALLINT", "MEDIUMINT", "INT", "BIGINT" };
 
@@ -295,9 +305,10 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
             var after = new List<string>();
             var warnings = new List<string>();
             var freeRead = true;
+            var statuses = new List<string>();
             try
             {
-                await using var fc = new MySqlCommand("SELECT DISTINCT ALT_SCRIPT, ALT_SCRAPO FROM movalt WHERE PEN_CODIGO = @r", conn);
+                await using var fc = new MySqlCommand("SELECT DISTINCT ALT_SCRIPT, ALT_SCRAPO, ALT_BAIALT FROM movalt WHERE PEN_CODIGO = @r", conn);
                 fc.Parameters.AddWithValue("@r", req);
                 await using var fr = await fc.ExecuteReaderAsync(ct);
                 while (await fr.ReadAsync(ct))
@@ -306,6 +317,8 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
                     var a = DiarioDdlBuilder.FreeScript(fr.IsDBNull(1) ? null : fr.GetString(1));
                     if (b.Length > 0 && !before.Contains(b)) before.Add(b);
                     if (a.Length > 0 && !after.Contains(a)) after.Add(a);
+                    var st = DiarioDdlBuilder.StatusText(fr.IsDBNull(2) ? null : fr.GetString(2));
+                    if (st is not null && !statuses.Contains(st)) statuses.Add(st);
                 }
             }
             catch (MySqlException ex)
@@ -320,7 +333,7 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
             // so e "sem DDL" quando o dicionario E os scripts livres foram lidos e estao vazios
             return text.Length == 0
                 ? new DdlScriptResult(null, warnings, NoDdl: freeRead, SourceFailed: !freeRead)
-                : new DdlScriptResult(new DdlScript(req, text, freeRead ? "Diario (DDL + scripts livres)" : "Diario (so DDL do dicionario)", parts), warnings);
+                : new DdlScriptResult(new DdlScript(req, text, freeRead ? "Diario (DDL + scripts livres)" : "Diario (so DDL do dicionario)", parts, statuses.Count > 0 ? string.Join(" / ", statuses) : null), warnings);
         }
         catch (MySqlException ex)
         {

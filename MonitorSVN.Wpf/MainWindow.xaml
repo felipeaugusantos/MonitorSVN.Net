@@ -191,6 +191,8 @@
                                   ToolTip="Procura commits no SVN por número de revisão ou por texto"/>
                         <MenuItem Header="Scripts a _rodar" Click="MnuScripts_Click"
                                   ToolTip="Varre os scripts .sql das pastas de versão e mostra o que falta rodar"/>
+                        <MenuItem Header="Central de _avisos" Click="MnuAvisos_Click"
+                                  ToolTip="Histórico de tudo que o app avisou, com lido/não lido e ações"/>
                         <MenuItem Header="Conferência de _DDL" Click="MnuDdl_Click"
                                   ToolTip="Explica o que o monitor faz com um requisito e permite ignorar alarmes falsos"/>
                     </MenuItem>
@@ -604,6 +606,8 @@
                 Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="stNotices" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0" Cursor="Hand"
+                               MouseLeftButtonUp="StNotices_Click" ToolTip="Central de avisos: clique para abrir"/>
                     <TextBlock x:Name="stBuilds" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0"
                                ToolTip="Versões com build em andamento"/>
                     <TextBlock x:Name="stErrors" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0"

@@ -165,6 +165,14 @@ public sealed class DdlWindow : Window
         return b;
     }
 
+    /// <summary>Preenche o requisito e ja explica (usado pelos avisos da central).</summary>
+    public void ExplainReq(int req)
+    {
+        _req.Text = req.ToString();
+        Activate();
+        _ = ExplainAsync();
+    }
+
     private void SetStatus(string text) => _status.Text = text;
 
     private bool TryReq(out int req)

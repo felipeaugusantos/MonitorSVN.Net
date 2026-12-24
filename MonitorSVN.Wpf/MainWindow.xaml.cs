@@ -46,6 +46,8 @@ public partial class MainWindow : Window
 
         stVersion.Text = "v" + AppVersion();
         _settings = _store.Load();
+        _notices = new NoticeCenter(Path.Combine(_store.Folder, "avisos.json"));
+        _notices.Changed += () => Dispatcher.BeginInvoke(UpdateStatusBar);
         _entries = new ObservableCollection<LogEntry>(_store.LoadEntries());
         _dirs = new ObservableCollection<string>(_settings.Directories);
         _ignored = new ObservableCollection<string>(_settings.IgnoredUsers);
@@ -327,7 +329,7 @@ public partial class MainWindow : Window
         OpenSingle(ref _ddlWin, () => new DdlWindow(this, _settings, _store.Folder));
     }
 
-    private Window? _scriptsWin, _consultaWin, _ddlWin;
+    private Window? _scriptsWin, _consultaWin, _ddlWin, _noticesWin;
 
     /// <summary>Abre a janela sem bloquear a principal; se ja estiver aberta, so a traz para a frente.</summary>
     private static void OpenSingle(ref Window? slot, Func<Window> create)
@@ -471,6 +473,7 @@ public partial class MainWindow : Window
 
         var text = ScanWatchdog.Message(now, reference);
         AppLog.Warn(text);
+        Record(NoticeKind.Monitor, NoticeSeverity.Error, "Sem varredura completa", text);
         ShowWarning(text);
         _outbox.EnqueueNotice("Monitor SVN: sem varredura completa", text, _settings, now);
         _ = FlushOutboxAsync();
@@ -509,7 +512,11 @@ public partial class MainWindow : Window
                 messages.Insert(0, "Atenção: a URL do Jenkins usa HTTP (sem criptografia) em outra máquina. " +
                                    "Usuário e senha trafegam em texto legível na rede. Use HTTPS.");
             await RunDdlWatchAsync(messages);
-            foreach (var m in messages) AppLog.Warn(m);
+            foreach (var m in messages)
+            {
+                AppLog.Warn(m);
+                if (!m.StartsWith("DDL:", StringComparison.Ordinal)) Record(NoticeKind.Monitor, NoticeSeverity.Warning, "Aviso da varredura", m);
+            }
             AppLog.Info($"Varredura concluida em {(DateTime.Now - started).TotalSeconds:0.0}s com {messages.Count} aviso(s).");
             if (messages.Count > 0) ShowWarning(string.Join(Environment.NewLine, messages));
         }
@@ -547,6 +554,7 @@ public partial class MainWindow : Window
             if (outcome.Subject is null) return;
 
             AppLog.Warn($"DDL: {outcome.Subject}. Relatorio: {outcome.ReportPath}");
+            Record(NoticeKind.Ddl, NoticeSeverity.Warning, outcome.Subject, outcome.Text);
             try
             {
                 _tray.Visible = true;
@@ -611,7 +619,12 @@ public partial class MainWindow : Window
         var alerts = AlertCollector.Collect(_entries, DateTime.Now, TimeSpan.FromMinutes(_settings.SlowAfterMinutes), _settings.NotifySuccess);
         if (alerts.Count == 0) return;
 
-        foreach (var a in alerts) AppLog.Warn("Aviso: " + a.Message);
+        foreach (var a in alerts)
+        {
+            AppLog.Warn("Aviso: " + a.Message);
+            Record(NoticeKind.Build, a.Kind switch { AlertKind.Error => NoticeSeverity.Error, AlertKind.Slow => NoticeSeverity.Warning, _ => NoticeSeverity.Info },
+                a.Kind switch { AlertKind.Error => "Versão com erro", AlertKind.Slow => "Build demorando", _ => "Versão gerada" }, a.Message);
+        }
         var title = AlertCollector.Title(alerts);
         var text = AlertCollector.Describe(alerts);
 
@@ -631,6 +644,10 @@ public partial class MainWindow : Window
     }
 
     private readonly AlertOutbox _outbox;
+    private NoticeCenter _notices = new();
+
+    private void Record(NoticeKind kind, NoticeSeverity sev, string title, string text) =>
+        _notices.Add(kind, sev, title, text, DateTime.Now);
 
     private Task SendOutboxItemAsync(OutboxItem item, CancellationToken ct) => item.Channel switch
     {
@@ -1082,6 +1099,7 @@ public partial class MainWindow : Window
                 ok && !below ? System.Windows.Forms.ToolTipIcon.Info : System.Windows.Forms.ToolTipIcon.Warning);
         }
         catch (Exception ex) { AppLog.Warn("Nao foi possivel mostrar o aviso do fechamento na bandeja.", ex); }
+        Record(NoticeKind.Fechamento, ok && !below ? NoticeSeverity.Info : !ok ? NoticeSeverity.Error : NoticeSeverity.Warning, title, text);
         if (!ok && IsVisible) ShowWarning(title + Environment.NewLine + text);
         ProcessCopyPrompts();
     }
@@ -1263,7 +1281,25 @@ public partial class MainWindow : Window
         stErrors.FontWeight = errors > 0 ? FontWeights.SemiBold : FontWeights.Normal;
         stDdl.Text = _ddlText;
         stDdl.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, _ddlBrush);
+        var unread = _notices.Unread;
+        stNotices.Text = unread > 0 ? $"Avisos: {unread} novo(s)" : "Sem avisos novos";
+        stNotices.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,
+            _notices.WorstUnread switch { NoticeSeverity.Error => "DangerBrush", NoticeSeverity.Warning => "WarningBrush", _ => "TextMutedBrush" });
+        stNotices.FontWeight = unread > 0 ? FontWeights.SemiBold : FontWeights.Normal;
         stMode.Text = _role.Enabled && !_role.IsMonitor ? "Somente leitura" : "Monitorando";
+    }
+
+    private void StNotices_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => MnuAvisos_Click(sender, new RoutedEventArgs());
+
+    private void MnuAvisos_Click(object sender, RoutedEventArgs e) =>
+        OpenSingle(ref _noticesWin, () => new NoticesWindow(this, _notices, OpenDdlForReq));
+
+    /// <summary>Abre a Conferencia de DDL ja explicando o req (acao de um aviso de DDL).</summary>
+    private void OpenDdlForReq(int req)
+    {
+        CollectSettings();
+        OpenSingle(ref _ddlWin, () => new DdlWindow(this, _settings, _store.Folder));
+        if (_ddlWin is DdlWindow w) w.ExplainReq(req);
     }
 
     private void StDdl_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => MnuDdl_Click(sender, new RoutedEventArgs());
@@ -1371,7 +1407,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        var open = new[] { _scriptsWin, _consultaWin, _ddlWin }.Where(w => w is { IsLoaded: true }).Select(w => w!).ToList();
+        var open = new[] { _scriptsWin, _consultaWin, _ddlWin, _noticesWin }.Where(w => w is { IsLoaded: true }).Select(w => w!).ToList();
         if (open.Count > 0)
         {
             var names = string.Join(" e ", open.Select(w => $"\"{w.Title}\""));

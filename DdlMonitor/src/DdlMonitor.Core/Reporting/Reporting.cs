@@ -26,7 +26,9 @@ public static class ReportFormatter
                 var banks = g.GroupBy(x => x.Database, StringComparer.OrdinalIgnoreCase)
                     .Select(b => $"{b.Key} (faltam: {string.Join(", ", b.Select(x => x.Result.ShortName).Distinct())})");
                 var word = versions.Count == 1 ? "na versao" : "nas versoes";
-                return $"REQ {g.Key} saiu {word} {JoinPt(versions)}. Aplicar em: {string.Join("; ", banks)}.";
+                var status = g.Select(x => x.AlterationStatus).FirstOrDefault(s => !string.IsNullOrEmpty(s));
+                var note = status is null ? "" : $" Atencao: a alteracao no Diario esta {status}; o DDL pode mudar.";
+                return $"REQ {g.Key} saiu {word} {JoinPt(versions)}. Aplicar em: {string.Join("; ", banks)}.{note}";
             }).ToList();
 
     public static string ToText(RunResult r)

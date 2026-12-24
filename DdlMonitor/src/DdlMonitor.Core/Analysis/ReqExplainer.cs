@@ -80,6 +80,7 @@ public sealed class ReqExplainer(
             return sb.ToString();
         }
         sb.AppendLine("  Origem: " + sr.Script.Origin);
+        if (sr.Script.Status is { } st) sb.AppendLine($"  Situacao da alteracao no Diario: {st} (o DDL pode mudar ate a alteracao ser baixada).");
         if (sr.Script.Parts is null) sb.AppendLine($"  Texto unico, vale para todas as pastas ({DdlParser.Parse(sr.Script.Text).Count} objeto(s)).");
         else
             foreach (var p in sr.Script.Parts)
