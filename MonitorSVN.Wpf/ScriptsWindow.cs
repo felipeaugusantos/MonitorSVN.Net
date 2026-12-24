@@ -271,6 +271,7 @@ public sealed class ScriptsWindow : Window
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
+        close.Click += (_, _) => Close();   // IsCancel so fecha janela de dialogo; esta e independente (Show)
         // menus: exportar e opcoes do .sql (so abrem ao clicar)
         var exportMenu = new ContextMenu();
         exportMenu.Items.Add(_csv);
@@ -727,6 +728,7 @@ public sealed class ScriptsWindow : Window
         var copy = new Button { Content = "Copiar tudo", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
         var save = new Button { Content = "Salvar .sql", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
+        close.Click += (_, _) => win.Close();
         copy.Click += (_, _) =>
         {
             try { Clipboard.SetText(text); copy.Content = "Copiado"; }

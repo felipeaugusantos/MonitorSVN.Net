@@ -64,6 +64,7 @@ public sealed class ConsultaSvnWindow : Window
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
+        close.Click += (_, _) => Close();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         buttons.Children.Add(_copy);
         buttons.Children.Add(close);
