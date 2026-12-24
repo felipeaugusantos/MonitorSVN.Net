@@ -1,0 +1,187 @@
+using System.Globalization;
+using DdlMonitor.Configuration;
+using DdlMonitor.Database;
+using DdlMonitor.Parsing;
+using DdlMonitor.Scripts;
+using DdlMonitor.State;
+using DdlMonitor.Svn;
+using Microsoft.Extensions.Logging;
+
+namespace DdlMonitor.Analysis;
+
+public sealed record ReportRow(int Req, string Version, string Database, ObjectResult Result, long Revision, string Author, DateTimeOffset Date);
+
+public sealed record NoScriptReq(int Req, IReadOnlyList<string> Versions, long Revision, string Author);
+
+public sealed class RunResult
+{
+    public DateTimeOffset At { get; init; }
+    public List<ReportRow> Rows { get; } = [];
+    public List<NoScriptReq> NoScript { get; } = [];
+    public List<string> Warnings { get; } = [];
+    public List<string> Errors { get; } = [];
+
+    public bool HasPending => Rows.Any(r => r.Result.Status == ObjectStatus.Pending);
+    public bool HasContent => Rows.Count > 0 || NoScript.Count > 0 || Errors.Count > 0 || Warnings.Count > 0;
+
+    /// <summary>0 sem pendencias novas, 1 ha pendencias, 2 erro de execucao (tem precedencia).</summary>
+    public int ExitCode => Errors.Count > 0 ? 2 : HasPending ? 1 : 0;
+}
+
+public sealed class MonitorRunner(
+    DdlMonitorOptions options,
+    ISvnClient svn,
+    IDdlSource source,
+    ISchemaInspector schemaInspector,
+    VersionDatabaseMapper mapper,
+    IStateStore stateStore,
+    ILogger<MonitorRunner> log,
+    Func<DateTimeOffset>? clock = null)
+{
+    private const string NoScriptSignature = "SEM-SCRIPT";
+    private const string UnmappedSignature = "SEM-BANCO";
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.Now);
+
+    /// <param name="repeatNotified">Ignora o que ja foi avisado e reavisa tudo o que ainda esta em acompanhamento.</param>
+    /// <param name="extraWarnings">Avisos de fora (ex.: nomes de arquivo fora da convencao), mostrados so se houver relatorio.</param>
+    public async Task<RunResult> RunAsync(bool repeatNotified, IReadOnlyList<string> extraWarnings, CancellationToken ct)
+    {
+        var now = _now();
+        var result = new RunResult { At = now };
+        var state = stateStore.Load();
+        var fresh = new HashSet<(int, string)>();
+
+        // 1) commits novos -> itens em acompanhamento
+        var since = options.ResolveStartDate(DateOnly.FromDateTime(now.LocalDateTime));
+        foreach (var folder in options.Svn.Folders)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                long? last = state.LastRevision.TryGetValue(folder, out var l) ? l : null;
+                var commits = await svn.GetCommitsAsync(folder, last, since, ct);
+                log.LogInformation("{Folder}: {Count} commit(s) novo(s)", VersionDatabaseMapper.LastSegment(folder), commits.Count);
+                foreach (var c in commits.Where(c => c.Req is not null).OrderBy(c => c.Revision))
+                {
+                    var req = c.Req!.Value;
+                    var item = state.Watch.FirstOrDefault(w => w.Req == req && string.Equals(w.Folder, folder, StringComparison.OrdinalIgnoreCase));
+                    if (item is null)
+                    {
+                        item = new WatchItem { Req = req, Folder = folder };
+                        state.Watch.Add(item);
+                    }
+                    if (c.Revision > item.Revision)
+                    {
+                        item.Revision = c.Revision; item.Author = c.Author; item.Date = c.Date;
+                        item.Signature = null; // commit novo do mesmo req: reavalia e reavisa
+                    }
+                    fresh.Add((req, folder));
+                }
+                if (commits.Count > 0) state.LastRevision[folder] = Math.Max(last ?? 0, commits.Max(c => c.Revision));
+            }
+            catch (SvnException ex) { result.Errors.Add(ex.Message); }
+        }
+
+        // 2) script de cada req em acompanhamento
+        var scripts = new Dictionary<int, DdlScriptResult>();
+        var parsed = new Dictionary<int, IReadOnlyList<DdlObject>>();
+        foreach (var req in state.Watch.Select(w => w.Req).Distinct())
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var res = await source.GetAsync(req, ct);
+                scripts[req] = res;
+                if (res.Script is not null) parsed[req] = DdlParser.Parse(res.Script.Text);
+            }
+            catch (DdlSourceException ex) { result.Errors.Add(ex.Message); }
+        }
+
+        // 3) schema de cada banco (uma consulta por banco, so com as tabelas dos scripts)
+        var dbTables = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        var itemDb = new Dictionary<WatchItem, string>();
+        foreach (var w in state.Watch)
+        {
+            if (!parsed.ContainsKey(w.Req)) continue;
+            var db = mapper.Resolve(w.Folder)?.Database;
+            if (db is null) continue;
+            itemDb[w] = db;
+            if (!dbTables.TryGetValue(db, out var set)) dbTables[db] = set = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var o in parsed[w.Req].Where(o => o.Table.Length > 0)) set.Add(o.Table);
+        }
+        var schemas = new Dictionary<string, DbSchema>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (db, tables) in dbTables)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { schemas[db] = await schemaInspector.LoadAsync(db, tables, ct); }
+            catch (SchemaException ex) { result.Errors.Add(ex.Message); }
+        }
+
+        // 4) classificar e decidir o que avisar
+        var reported = new HashSet<int>();
+        var noScript = new Dictionary<int, List<WatchItem>>();
+        var done = new List<WatchItem>();
+        foreach (var w in state.Watch.OrderBy(w => w.Req).ThenBy(w => w.Folder, StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            var version = VersionDatabaseMapper.LastSegment(w.Folder);
+            if (!scripts.TryGetValue(w.Req, out var sr)) continue; // falha ao ler a fonte: tenta na proxima
+
+            if (sr.Script is null)
+            {
+                if (w.Signature != NoScriptSignature || repeatNotified)
+                {
+                    if (!noScript.TryGetValue(w.Req, out var l2)) noScript[w.Req] = l2 = [];
+                    l2.Add(w);
+                    w.Signature = NoScriptSignature;
+                    reported.Add(w.Req);
+                }
+                continue;
+            }
+
+            if (!itemDb.TryGetValue(w, out var db))
+            {
+                if (w.Signature != UnmappedSignature || repeatNotified)
+                {
+                    result.Warnings.Add($"Req {w.Req}: a pasta {version} nao tem banco no VersionMap; nao foi conferida.");
+                    w.Signature = UnmappedSignature;
+                    reported.Add(w.Req);
+                }
+                continue;
+            }
+            if (!schemas.TryGetValue(db, out var schema)) continue; // erro ja registrado
+
+            var results = ObjectClassifier.Classify(parsed[w.Req], schema);
+            var signature = string.Join(";", results.Select(r => $"{r.Object.Kind}:{r.DisplayName}={r.Status}").OrderBy(s => s, StringComparer.Ordinal));
+            var anyPending = results.Any(r => r.Status == ObjectStatus.Pending);
+            var onlyApplied = results.All(r => r.Status == ObjectStatus.Applied);
+
+            if (signature != w.Signature || repeatNotified)
+            {
+                w.Signature = signature;
+                if (!onlyApplied)
+                {
+                    foreach (var r in results)
+                        result.Rows.Add(new ReportRow(w.Req, version, db, r, w.Revision, w.Author, w.Date));
+                    reported.Add(w.Req);
+                }
+            }
+            if (!anyPending) done.Add(w); // tudo aplicado ou so conferencia manual: ja avisou, sai do acompanhamento
+        }
+        foreach (var w in done) state.Watch.Remove(w);
+
+        foreach (var (req, items) in noScript.OrderBy(k => k.Key))
+        {
+            var last = items.OrderByDescending(i => i.Revision).First();
+            result.NoScript.Add(new NoScriptReq(req, items.Select(i => VersionDatabaseMapper.LastSegment(i.Folder)).ToList(), last.Revision, last.Author));
+        }
+
+        // avisos de leitura dos scripts: so dos reqs que entraram no relatorio ou sao novos
+        foreach (var (req, sr) in scripts.OrderBy(k => k.Key))
+            if (reported.Contains(req) || fresh.Any(f => f.Item1 == req))
+                result.Warnings.AddRange(sr.Warnings.Select(x => $"Req {req}: {x}"));
+        if (result.HasContent) result.Warnings.AddRange(extraWarnings);
+
+        stateStore.Save(state);
+        return result;
+    }
+}

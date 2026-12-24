@@ -1,0 +1,13 @@
+-- Req:       {REQ}
+-- Descricao: {DESCRICAO}
+-- Data:      {DATA}
+--
+-- Cole abaixo o DDL do Diario (aba "Scripts DDL da Alteracao"). Exemplos do que e entendido:
+
+-- CREATE TABLE EXEMPLO(
+--   EXE_CODIGO INT NOT NULL,
+--   EXE_NOME VARCHAR(60) DEFAULT NULL
+-- ) ENGINE=INNODB CHARSET=LATIN1;
+--
+-- ALTER TABLE EXEMPLO ADD EXE_OBS VARCHAR(200) DEFAULT NULL AFTER EXE_NOME;
+-- ALTER TABLE EXEMPLO ADD UNIQUE INDEX IDX_EXEMPLO_01(EXE_CODIGO);

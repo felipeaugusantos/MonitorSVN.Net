@@ -1,0 +1,5 @@
+bin/
+obj/
+state.json
+reports/
+appsettings.json

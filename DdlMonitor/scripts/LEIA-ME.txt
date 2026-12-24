@@ -1,0 +1,26 @@
+PASTA DE SCRIPTS DDL
+====================
+
+Aqui ficam os scripts DDL dos requisitos (copiados do Diario, aba "Scripts DDL da Alteracao").
+O DdlMonitor le estes arquivos, confere nos bancos modelo se os objetos ja existem e avisa
+onde o script ainda precisa ser aplicado. Ele NUNCA executa nada nos bancos.
+
+COMO CADASTRAR
+  1. Rode:  DdlMonitor novo <req>      (cria <req>.sql a partir de _modelo.sql)
+     ou crie o arquivo a mao.
+  2. Cole o DDL do Diario no arquivo e salve.
+  3. Nao mova nem apague o arquivo: aplicado/pendente e calculado a cada execucao, pelo banco.
+
+NOMES
+  <req>.sql          um arquivo por requisito              ex.: 474378.sql
+  <req>_<sufixo>.sql se o requisito tiver mais de um       ex.: 474378_02.sql
+                     script. Todos que comecam com o mesmo numero sao lidos juntos,
+                     em ordem alfabetica.
+  Arquivos que comecam com _ sao ignorados (ex.: _modelo.sql).
+
+CODIFICACAO
+  UTF-8 ou Latin1 (detectada sozinha). O DDL do Diario costuma vir em Latin1.
+
+AVISOS
+  Arquivo vazio, sem nenhum comando reconhecivel ou com nome fora da convencao gera um
+  aviso no relatorio, mas nao interrompe o processamento dos demais.
