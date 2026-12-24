@@ -330,6 +330,12 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     aparecem em vermelho. O tooltip de cada combo de banco mostra o nome completo.
 
 
+### Tela e barra de status
+
+A janela principal cabe em telas menores (largura mínima de 1100 px). Com a janela estreita, as colunas *Início*, *Término* e *Hora* da lista somem sozinhas e voltam quando há espaço.
+
+A **barra de status** no rodapé mostra, à esquerda, a mensagem da varredura (com progresso) e, à direita: builds em andamento, versões com erro (em vermelho quando houver), situação da conferência de DDL (em dia, a aplicar, problemas, falhou ou desligado, com a hora; clique abre a *Conferência de DDL*), se esta instância está *Monitorando* ou em *Somente leitura* e a versão do app (clique abre o *Sobre*).
+
 ### Conferência dos scripts DDL dos requisitos
 
 A cada varredura o Monitor SVN também confere, **sem você pedir**, se o script DDL de cada requisito commitado já foi aplicado nos bancos modelo, e avisa onde ainda falta. É o [DdlMonitor](DdlMonitor/README.md) rodando por dentro do app: **não há nada a configurar à parte**. Ele usa o que já está preenchido:

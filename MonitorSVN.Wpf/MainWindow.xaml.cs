@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 40);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 20);
 
+        stVersion.Text = "v" + AppVersion();
         _settings = _store.Load();
         _entries = new ObservableCollection<LogEntry>(_store.LoadEntries());
         _dirs = new ObservableCollection<string>(_settings.Directories);
@@ -277,6 +278,7 @@ public partial class MainWindow : Window
         Title = readOnly ? "Monitor SVN — somente leitura" : "Monitor SVN";
         btnRun.IsEnabled = !readOnly && !_running;
         if (readOnly) lblInfo.Text = _role.Status;
+        UpdateStatusBar();
         RefreshFolderStates(force: true);   // botoes Fechar Local/Cloud acompanham o papel da instancia
     }
 
@@ -351,10 +353,7 @@ public partial class MainWindow : Window
 
     private void BtnAbout_Click(object sender, RoutedEventArgs e)
     {
-        var version = System.Reflection.Assembly.GetExecutingAssembly()
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
-        var plus = version.IndexOf('+');
-        if (plus >= 0) version = version[..plus];
+        var version = AppVersion();
 
         MessageDialog.Info(this, "Sobre",
             $"Nome: Monitor SVN{Environment.NewLine}Desenvolvedor: Felipe Santos{Environment.NewLine}Versão: {version}");
@@ -535,12 +534,16 @@ public partial class MainWindow : Window
     /// <summary>Confere os scripts DDL dos reqs commitados (so leitura). Falha aqui vira aviso e nunca derruba a varredura.</summary>
     private async Task RunDdlWatchAsync(List<string> messages)
     {
-        if (!DdlWatch.IsReady(_settings)) return;
+        if (!DdlWatch.IsReady(_settings)) { SetDdlStatus("DDL: desligado", "TextMutedBrush"); return; }
         try
         {
             lblInfo.Text = "Conferindo os scripts DDL dos requisitos...";
             var outcome = await DdlWatch.RunAsync(_settings, _store.Folder, CancellationToken.None);
             foreach (var p in outcome.Problems) messages.Add("DDL: " + p);
+            var at = DateTime.Now.ToString("HH:mm");
+            if (outcome.Problems.Count > 0) SetDdlStatus($"DDL: {outcome.Problems.Count} problema(s) às {at}", "DangerBrush");
+            else if (outcome.Subject is not null) SetDdlStatus($"DDL: a aplicar (aviso às {at})", "WarningBrush");
+            else SetDdlStatus($"DDL: em dia ({at})", "SuccessBrush");
             if (outcome.Subject is null) return;
 
             AppLog.Warn($"DDL: {outcome.Subject}. Relatorio: {outcome.ReportPath}");
@@ -556,6 +559,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             AppLog.Warn("Conferencia dos scripts DDL falhou.", ex);
+            SetDdlStatus("DDL: falhou", "DangerBrush");
             messages.Add("DDL: " + ex.Message);
         }
     }
@@ -1226,6 +1230,55 @@ public partial class MainWindow : Window
         if (_view is null) return;
         _grouping.Rebuild(_entries.Where(e => !e.Dismissed));
         _view.Refresh();
+        UpdateStatusBar();
+    }
+
+    private static string AppVersion()
+    {
+        var v = System.Reflection.Assembly.GetExecutingAssembly()
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
+        var plus = v.IndexOf('+');
+        return plus >= 0 ? v[..plus] : v;
+    }
+
+    private string _ddlText = "DDL: aguardando";
+    private string _ddlBrush = "TextMutedBrush";
+
+    private void SetDdlStatus(string text, string brushKey)
+    {
+        _ddlText = text;
+        _ddlBrush = brushKey;
+        UpdateStatusBar();
+    }
+
+    /// <summary>Atualiza os indicadores do rodape: builds em andamento, erros, DDL, papel da instancia.</summary>
+    private void UpdateStatusBar()
+    {
+        var live = _entries.Where(e => !e.Dismissed).ToList();
+        var running = live.Count(e => e.Status == BuildStatus.InProgress);
+        var errors = live.Count(e => e.Status == BuildStatus.Error);
+        stBuilds.Text = running > 0 ? $"Em andamento: {running}" : "Sem build em andamento";
+        stErrors.Text = errors > 0 ? $"Com erro: {errors}" : "Sem erros";
+        stErrors.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, errors > 0 ? "DangerBrush" : "TextMutedBrush");
+        stErrors.FontWeight = errors > 0 ? FontWeights.SemiBold : FontWeights.Normal;
+        stDdl.Text = _ddlText;
+        stDdl.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, _ddlBrush);
+        stMode.Text = _role.Enabled && !_role.IsMonitor ? "Somente leitura" : "Monitorando";
+    }
+
+    private void StDdl_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => MnuDdl_Click(sender, new RoutedEventArgs());
+    private void StVersion_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => BtnAbout_Click(sender, new RoutedEventArgs());
+
+    // Janela estreita: esconde as colunas de menor prioridade (horarios) em vez de forcar rolagem horizontal.
+    private void Grid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var w = grid.ActualWidth;
+        foreach (var c in grid.Columns)
+        {
+            var h = c.Header as string;
+            if (h is "Início" or "Término") c.Visibility = w >= 1150 ? Visibility.Visible : Visibility.Collapsed;
+            else if (h == "Hora") c.Visibility = w >= 900 ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private void BtnToggleGroup_Click(object sender, RoutedEventArgs e)
