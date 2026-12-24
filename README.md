@@ -586,6 +586,12 @@ Em **Configurações → Copiar: avisar que a cópia deve ser ignorada**, cadast
 
 Quando a versão casa com uma regra, a janela **Copiar** mostra no topo "Esta cópia está marcada para ser ignorada: Mazza (regra 74.150.100)" e grava o aviso no log de auditoria. É só um aviso: nada é bloqueado e a coluna Destino não muda.
 
+## Scripts DDL pendentes em arquivo
+
+A cada relatório de DDL com pendência, o monitor grava ao lado dele uma pasta `AAAA-MM-DD_HHmm_scripts` (em `reports`) com **um `.sql` por banco modelo**. Cada arquivo tem o `USE` do banco e, por req, um bloco entre `-- >>> REQ n` e `-- <<< REQ n` com versão, revisão, autor, o que está pendente e os comandos DDL (o comando completo do script; se um `ALTER` tem partes já aplicadas, confira antes de rodar). Se a alteração no Diário não está baixada, o bloco avisa que o DDL pode mudar. O aviso de DDL cita a pasta.
+
+O arquivo é só para rodar manualmente no Workbench: o monitor nunca o executa nem altera banco. Os marcadores por req deixam o formato pronto para uma execução automatizada com acompanhamento no futuro. A coluna **Autor** da lista foi alargada para caber nomes como `scheila.dornelles`.
+
 ## Fechamento automático
 
 Marque **Fechar a versão automaticamente ao gerar** (seção GERAÇÃO). Aí, a cada versão que passa para **Gerado**:

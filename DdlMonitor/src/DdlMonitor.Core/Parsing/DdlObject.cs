@@ -16,6 +16,7 @@ public enum ObjectKind
 /// <param name="Columns">So em indice: colunas na ordem.</param>
 /// <param name="Type">So em coluna/MODIFY/CHANGE: tipo normalizado (ex.: decimal(12,4), varchar(90)).</param>
 /// <param name="Source">Texto do comando (ou do trecho) que originou o objeto.</param>
+/// <param name="Command">Comando completo do script de onde o objeto saiu (um ALTER com varias clausulas repete o mesmo); usado para gerar o .sql de pendencias.</param>
 /// <param name="Reason">So em Unverifiable: por que nao da para verificar.</param>
 public sealed record DdlObject(
     ObjectKind Kind,
@@ -26,4 +27,5 @@ public sealed record DdlObject(
     IReadOnlyList<string>? Columns = null,
     bool Unique = false,
     string? Type = null,
-    string? Reason = null);
+    string? Reason = null,
+    string? Command = null);

@@ -28,7 +28,7 @@ public static class DdlParser
         var all = new List<DdlObject>();
         foreach (var cmd in SqlSplitter.Split(script))
         {
-            try { all.AddRange(ParseCommand(cmd)); }
+            try { all.AddRange(ParseCommand(cmd).Select(o => o with { Command = cmd })); }
             catch (Exception ex)
             {
                 all.Add(Unverifiable(cmd, "", $"erro ao interpretar: {ex.Message}"));

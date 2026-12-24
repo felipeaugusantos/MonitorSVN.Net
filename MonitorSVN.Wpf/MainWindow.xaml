@@ -386,7 +386,7 @@
                                                 ElementStyle="{StaticResource CellCenter}" Width="112"/>
                             <DataGridTextColumn Header="Autor" Binding="{Binding Author}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="112"/>
+                                                ElementStyle="{StaticResource CellCenter}" Width="150"/>
                             <DataGridTextColumn Header="Versão" Binding="{Binding Version}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
                                                 ElementStyle="{StaticResource CellCenter}" Width="*" MinWidth="165"/>

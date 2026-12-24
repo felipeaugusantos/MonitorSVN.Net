@@ -187,6 +187,8 @@ public static class DdlWatch
         }
         sb.AppendLine().AppendLine("Alarme falso ou req que não vale? Consultas → Conferência de DDL → Ignorar.");
         sb.Append("Relatório completo: ").Append(reportPath);
+        var scripts = DdlCore.Reporting.ScriptFileWriter.FolderFor(reportPath);
+        if (Directory.Exists(scripts)) sb.AppendLine().Append("Scripts pendentes por banco: ").Append(scripts);
         return (subject, sb.ToString());
     }
 }

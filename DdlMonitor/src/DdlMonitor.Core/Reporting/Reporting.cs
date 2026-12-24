@@ -123,7 +123,71 @@ public static class ReportWriter
         var enc = new UTF8Encoding(true);
         File.WriteAllText(stem + ".txt", ReportFormatter.ToText(r), enc);
         File.WriteAllText(stem + ".csv", ReportFormatter.ToCsv(r), enc);
+        ScriptFileWriter.Write(ScriptFileWriter.FolderFor(stem + ".txt"), r);
         return (stem + ".txt", stem + ".csv");
+    }
+}
+
+/// <summary>
+/// Gera, por banco modelo, um arquivo .sql com os comandos DDL PENDENTES, para rodar no Workbench (manual). O DdlMonitor nunca executa
+/// o arquivo. Cada req fica entre marcadores "-- >>> REQ n" / "-- <<< REQ n", para um executor futuro (com acompanhamento) poder
+/// ler bloco a bloco.
+/// </summary>
+public static class ScriptFileWriter
+{
+    /// <summary>Pasta dos scripts de um relatorio: ".../2026-12-24_1139.txt" -> ".../2026-12-24_1139_scripts".</summary>
+    public static string FolderFor(string reportPath) => Path.ChangeExtension(reportPath, null) + "_scripts";
+
+    /// <summary>Banco -> conteudo do .sql; so bancos com pendencia.</summary>
+    public static Dictionary<string, string> Build(RunResult r)
+    {
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var db in r.Rows.Where(x => x.Result.Status == ObjectStatus.Pending && x.Database.Length > 0)
+                     .Select(x => x.Database).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+        {
+            var nl = Environment.NewLine;
+            var sb = new StringBuilder();
+            sb.Append($"-- DdlMonitor - scripts pendentes - gerado em {r.At:yyyy-MM-dd HH:mm}{nl}");
+            sb.Append($"-- Banco modelo: {db}{nl}");
+            sb.Append($"-- ATENCAO: arquivo gerado automaticamente. Revise antes de rodar no Workbench; o DdlMonitor nunca o executa.{nl}");
+            sb.Append($"-- Um comando pode ter partes ja aplicadas: confira o resultado de cada bloco.{nl}{nl}");
+            sb.Append($"USE `{db.Replace("`", "")}`;{nl}");
+
+            foreach (var req in r.Rows.Where(x => x.Database.Equals(db, StringComparison.OrdinalIgnoreCase) && x.Result.Status == ObjectStatus.Pending)
+                         .GroupBy(x => x.Req).OrderBy(g => g.Key))
+            {
+                var first = req.First();
+                sb.Append($"{nl}-- >>> REQ {req.Key} | versao {string.Join(", ", req.Select(x => x.Version).Distinct())} | r{first.Revision} {first.Author}");
+                if (first.Date != default) sb.Append($" | {first.Date:yyyy-MM-dd HH:mm}");
+                sb.Append(nl);
+                foreach (var x in req) sb.Append($"-- Pendente: {x.Result.TypeName} {x.Result.DisplayName} ({x.Result.Detail}){nl}");
+                if (first.AlterationStatus is { Length: > 0 } st)
+                    sb.Append($"-- Atencao: a alteracao no Diario esta {st}; o DDL pode mudar.{nl}");
+
+                foreach (var cmd in req.Select(x => (x.Result.Object.Command ?? x.Result.Object.Source).Trim()).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal))
+                    sb.Append(cmd.EndsWith(';') ? cmd : cmd + ";").Append(nl);
+                sb.Append($"-- <<< REQ {req.Key}{nl}");
+            }
+            files[db] = sb.ToString();
+        }
+        return files;
+    }
+
+    /// <summary>Grava um .sql por banco na pasta (criada so se houver pendencia). Devolve os caminhos gravados.</summary>
+    public static List<string> Write(string folder, RunResult r)
+    {
+        var files = Build(r);
+        var written = new List<string>();
+        if (files.Count == 0) return written;
+        Directory.CreateDirectory(folder);
+        foreach (var (db, text) in files)
+        {
+            var name = new string(db.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
+            var path = Path.Combine(folder, name + ".sql");
+            File.WriteAllText(path, text, new UTF8Encoding(false));
+            written.Add(path);
+        }
+        return written;
     }
 }
 
