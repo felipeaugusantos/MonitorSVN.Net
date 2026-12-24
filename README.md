@@ -558,6 +558,17 @@ O app mostra o que vai ser apagado (arquivos, pastas e tamanho) e pede confirma�
 
 ---
 
+## Coluna Destino
+
+Nas versões **prontas para copiar** (geradas e com a pasta Local ou Cloud já em ZIP), a coluna **Destino** mostra, sem copiar nada, em qual subpasta de rede cada uma vai cair:
+
+- `Local ✓ 74.150\...`: uma pasta de destino encontrada (a dica tem o caminho completo).
+- `⚠ 2 destinos`: há mais de uma pasta com o nome; ao copiar você escolhe.
+- `✗ sem pasta de destino`: não existe; a dica avisa que a cópia vai propor criá-la em `_VERSOES_INDIVIDUAIS`.
+- `✗ destino inacessível`: a rede não respondeu.
+
+A busca é a mesma da janela Copiar, só lê as pastas, roda em segundo plano com cache e se atualiza ao abrir, após varredura/fechamento e a cada 5 minutos. Em telas estreitas (menos de 1100 px) a coluna some, e Início/Término/Hora só aparecem em telas largas.
+
 ## Fechamento automático
 
 Marque **Fechar a versão automaticamente ao gerar** (seção GERAÇÃO). Aí, a cada versão que passa para **Gerado**:

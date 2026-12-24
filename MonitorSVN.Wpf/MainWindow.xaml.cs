@@ -121,6 +121,10 @@ public partial class MainWindow : Window
             UiKit.ApplyScale(this);
             if (_store.LoadWarnings.Count > 0) ShowWarning(string.Join(Environment.NewLine, _store.LoadWarnings));
             _ = CheckUpdateAsync();
+            _ = RefreshDestinationsAsync();
+            var destTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+            destTimer.Tick += (_, _) => _ = RefreshDestinationsAsync();
+            destTimer.Start();
             // primeiro uso (sem repositorio ou diretorios): abre direto nas configuracoes
             if (string.IsNullOrWhiteSpace(_settings.SvnUrl) || _settings.Directories.Count == 0) tabs.SelectedIndex = 1;
             await UpdateRoleAsync();
@@ -389,6 +393,71 @@ public partial class MainWindow : Window
         MessageDialog.Info(this, "Pasta de controle", text);
     }
 
+    // ---------------------------------------------------------------- coluna Destino
+
+    private readonly Dictionary<(string Name, bool Cloud), (DateTime At, IReadOnlyList<string> Found)> _destCache = new();
+    private bool _destBusy;
+    private static readonly TimeSpan DestTtlFound = TimeSpan.FromMinutes(30), DestTtlMissing = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// Para cada versao pronta para copiar, procura (sem copiar) a pasta de destino e mostra na coluna Destino. A busca na rede roda em
+    /// segundo plano, com cache, e uma por vez; rede fora do ar vira "destino inacessivel" sem travar a tela.
+    /// </summary>
+    private async Task RefreshDestinationsAsync()
+    {
+        if (_destBusy) return;
+        _destBusy = true;
+        try
+        {
+            var roots = CopyRules.DefaultTargetRoots.Concat(_settings.ExtraCopyTargets)
+                .Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var today = DateTime.Today;
+            var jobs = new List<(LogEntry Entry, bool Cloud)>();
+            foreach (var e in _entries.Where(e => !e.Dismissed && e.Timestamp.Date >= today.AddDays(-7)))
+                foreach (var cloud in new[] { false, true })
+                {
+                    if (DestinationCheck.IsReady(e, cloud)) jobs.Add((e, cloud));
+                    else SetDest(e, cloud, DestinationInfo.None);
+                }
+            if (jobs.Count == 0) return;
+
+            var reachable = await WithTimeout(Task.Run(() => roots.Where(Directory.Exists).ToList()), TimeSpan.FromSeconds(20));
+            foreach (var (entry, cloud) in jobs.Take(40))
+            {
+                if (reachable is null || reachable.Count == 0) { SetDest(entry, cloud, DestinationCheck.Unreachable(cloud, roots)); continue; }
+                var name = Path.GetFileName(FolderFor(entry, cloud));
+                var key = (name, cloud);
+                IReadOnlyList<string>? found = null;
+                if (_destCache.TryGetValue(key, out var hit) &&
+                    DateTime.Now - hit.At < (hit.Found.Count > 0 ? DestTtlFound : DestTtlMissing)) found = hit.Found;
+                else
+                {
+                    var names = CopyRules.DestinationNames(name, cloud);
+                    found = await WithTimeout(Task.Run(() => DestinationFinder.Find(reachable, names, null, CancellationToken.None)), TimeSpan.FromSeconds(60));
+                    if (found is null) { SetDest(entry, cloud, DestinationCheck.Unreachable(cloud, roots)); continue; }   // nao guarda no cache
+                    _destCache[key] = (DateTime.Now, found);
+                }
+                SetDest(entry, cloud, DestinationCheck.Describe(name, cloud, roots, found));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Warn("Nao foi possivel conferir os destinos de copia.", ex);
+        }
+        finally { _destBusy = false; }
+    }
+
+    private static async Task<T?> WithTimeout<T>(Task<T> task, TimeSpan timeout) where T : class
+    {
+        var done = await Task.WhenAny(task, Task.Delay(timeout));
+        return done == task ? await task : null;
+    }
+
+    private static void SetDest(LogEntry e, bool cloud, DestinationInfo info)
+    {
+        if (cloud) e.CloudDest = info; else e.LocalDest = info;
+    }
+
     private CancellationTokenSource? _scanCts;
 
     /// <summary>Atalhos de teclado (lista em <see cref="Shortcuts"/>). Combinacoes com Ctrl nao atrapalham a digitacao nos campos.</summary>
@@ -608,6 +677,7 @@ public partial class MainWindow : Window
         {
             btnCancelScan.Visibility = Visibility.Collapsed;
             _ = CheckUpdateAsync();
+            _ = RefreshDestinationsAsync();
             _scanCts?.Dispose();
             _scanCts = null;
             if (cancelled)
@@ -1170,6 +1240,7 @@ public partial class MainWindow : Window
     {
         RefreshFolderStates(force: true);
         RefreshClosingTexts();
+        _ = RefreshDestinationsAsync();
         var chained = _chained.Remove(job.ProjectPath);
         if (chained && job.State == ClosingState.Done) _copyPrompts.Enqueue(job.ProjectPath);
         if (job.State == ClosingState.Cancelled) return;
@@ -1502,8 +1573,9 @@ public partial class MainWindow : Window
         foreach (var c in grid.Columns)
         {
             var h = c.Header as string;
-            if (h is "Início" or "Término") c.Visibility = w >= 1150 ? Visibility.Visible : Visibility.Collapsed;
-            else if (h == "Hora") c.Visibility = w >= 900 ? Visibility.Visible : Visibility.Collapsed;
+            if (h is "Início" or "Término") c.Visibility = w >= 1500 ? Visibility.Visible : Visibility.Collapsed;
+            else if (h == "Hora") c.Visibility = w >= 1350 ? Visibility.Visible : Visibility.Collapsed;
+            else if (h == "Destino") c.Visibility = w >= 1100 ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 

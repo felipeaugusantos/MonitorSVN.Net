@@ -85,6 +85,24 @@ public sealed class LogEntry : INotifyPropertyChanged
     [JsonIgnore] public bool LocalOpen => _localState == MonitorSVN.Services.FolderState.Open;
     [JsonIgnore] public bool CloudOpen => _cloudState == MonitorSVN.Services.FolderState.Open;
 
+    private MonitorSVN.Services.DestinationInfo _localDest = MonitorSVN.Services.DestinationInfo.None;
+    private MonitorSVN.Services.DestinationInfo _cloudDest = MonitorSVN.Services.DestinationInfo.None;
+
+    /// <summary>Onde a versao Local vai ser copiada (coluna Destino); vazio enquanto nao esta pronta para copiar. Nao e gravado.</summary>
+    [JsonIgnore]
+    public MonitorSVN.Services.DestinationInfo LocalDest
+    {
+        get => _localDest;
+        set { if (_localDest == value) return; _localDest = value; OnChanged(); }
+    }
+
+    [JsonIgnore]
+    public MonitorSVN.Services.DestinationInfo CloudDest
+    {
+        get => _cloudDest;
+        set { if (_cloudDest == value) return; _cloudDest = value; OnChanged(); }
+    }
+
     private bool _canCloseLocal;
     private bool _canCloseCloud;
 
