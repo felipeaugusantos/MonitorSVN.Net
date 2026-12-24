@@ -40,6 +40,7 @@ public sealed class MonitorRunner(
 {
     private const string NoScriptSignature = "SEM-SCRIPT";
     private const string UnmappedSignature = "SEM-BANCO";
+    private const string NoDdlSignature = "SEM-DDL";
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.Now);
 
     /// <param name="repeatNotified">Ignora o que ja foi avisado e reavisa tudo o que ainda esta em acompanhamento.</param>
@@ -129,6 +130,14 @@ public sealed class MonitorRunner(
             var version = VersionDatabaseMapper.LastSegment(w.Folder);
             if (!scripts.TryGetValue(w.Req, out var sr)) continue; // falha ao ler a fonte: tenta na proxima
 
+            if (sr.Script is null && sr.NoDdl)
+            {
+                // o Diario disse que o req nao tem DDL (a maioria): silencio, mas reconfere por um tempo caso o DDL entre depois
+                w.Signature = NoDdlSignature;
+                if (now - w.Date > TimeSpan.FromDays(Math.Max(1, options.NoDdlGraceDays))) done.Add(w);
+                continue;
+            }
+
             if (sr.Script is null)
             {
                 if (w.Signature != NoScriptSignature || repeatNotified)
@@ -154,7 +163,7 @@ public sealed class MonitorRunner(
             if (!schemas.TryGetValue(db, out var schema)) continue; // erro ja registrado
 
             var results = ObjectClassifier.Classify(parsed[w.Req], schema);
-            var signature = string.Join(";", results.Select(r => $"{r.Object.Kind}:{r.DisplayName}={r.Status}").OrderBy(s => s, StringComparer.Ordinal));
+            var signature = db + "|" + string.Join(";", results.Select(r => $"{r.Object.Kind}:{r.DisplayName}={r.Status}").OrderBy(s => s, StringComparer.Ordinal));
             var anyPending = results.Any(r => r.Status == ObjectStatus.Pending);
             var onlyApplied = results.All(r => r.Status == ObjectStatus.Applied);
 

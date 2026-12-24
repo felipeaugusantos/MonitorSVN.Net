@@ -98,7 +98,9 @@ O mesmo código (`DdlMonitor.Core`) roda dentro do Monitor SVN a cada varredura,
 
 **Pasta acima das versões:** em `Svn.Folders` pode entrar tanto a pasta de uma versão (`...379.48.2.30.72.461`) quanto uma pasta que contém várias (`...379.48.02.30.FECHADAS`); neste caso o req é associado às subpastas de versão que o commit alterou (cópias de pasta inteira não contam).
 
-**Sem VersionMap:** se a versão não casa com nenhum prefixo do `VersionMap`, vale a convenção `BANCO_AUTCOM_<versão sem a build>` quando o banco existe no servidor (modo Monitor SVN).
+**Sem VersionMap:** se a versão não casa com nenhum prefixo do `VersionMap`, vale a convenção `BANCO_AUTCOM_<versão>`, primeiro com o nome inteiro da pasta e depois sem a última parte (a build), quando o banco existe no servidor (modo Monitor SVN).
+
+**Req sem DDL:** quando o Diário responde que o req não tem DDL, ele não entra em "sem script cadastrado": fica em silêncio por `NoDdlGraceDays` (14) e sai da lista.
 
 ## Estrutura
 

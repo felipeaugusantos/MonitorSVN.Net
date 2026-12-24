@@ -48,8 +48,9 @@ public sealed class VersionDatabaseMapper : IDatabaseResolver
 }
 
 /// <summary>
-/// Mapa explicito primeiro; sem ele, pela convencao dos bancos modelo: a ultima parte da pasta e a build e nao entra.
-/// 379.48.2.30.74.150.100.21 -> BANCO_AUTCOM_379_48_02_30_74_150_100 (so vale se o banco existe em <c>available</c>).
+/// Mapa explicito primeiro; sem ele, pela convencao dos bancos modelo. Tenta o nome inteiro da pasta (pasta sem build:
+/// 379.48.2.30.74.150.100 -> BANCO_AUTCOM_379_48_02_30_74_150_100) e, se esse banco nao existe, sem a ultima parte, que e a
+/// build (379.48.2.30.74.150.100.21 -> BANCO_AUTCOM_379_48_02_30_74_150_100). So vale se o banco existe em <c>available</c>.
 /// Pasta com sufixo (74.111_CLIENTE) nao segue a convencao e fica sem banco.
 /// </summary>
 public sealed class ConventionDatabaseResolver(IDatabaseResolver explicitMap, IReadOnlyCollection<string> available) : IDatabaseResolver
@@ -63,8 +64,15 @@ public sealed class ConventionDatabaseResolver(IDatabaseResolver explicitMap, IR
     {
         var name = VersionDatabaseMapper.LastSegment(folderUrlOrName);
         if (!Plain.IsMatch(name)) return null;
-        var segs = name.Split('.').SkipLast(1).Select(int.Parse);
-        var guess = "BANCO_AUTCOM_" + string.Join("_", segs.Select(n => n.ToString("00")));
-        return available.FirstOrDefault(a => a.Equals(guess, StringComparison.OrdinalIgnoreCase));
+        var list = available as IReadOnlyCollection<string> ?? available.ToList();
+        var all = name.Split('.').Select(int.Parse).ToList();
+        foreach (var segs in new[] { all, all.SkipLast(1).ToList() })
+        {
+            if (segs.Count < 3) continue;
+            var guess = "BANCO_AUTCOM_" + string.Join("_", segs.Select(n => n.ToString("00")));
+            var hit = list.FirstOrDefault(a => a.Equals(guess, StringComparison.OrdinalIgnoreCase));
+            if (hit is not null) return hit;
+        }
+        return null;
     }
 }

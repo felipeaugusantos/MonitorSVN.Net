@@ -12,7 +12,8 @@ namespace DdlMonitor.Scripts;
 public sealed record DdlScript(int Req, string Text, string Origin);
 
 /// <summary>Script (ou null se nao ha) e avisos de validacao que vao para o relatorio.</summary>
-public sealed record DdlScriptResult(DdlScript? Script, IReadOnlyList<string> Warnings)
+/// <param name="NoDdl">Uma fonte confiavel (o Diario) respondeu que o req nao tem DDL: nao e falta de cadastro.</param>
+public sealed record DdlScriptResult(DdlScript? Script, IReadOnlyList<string> Warnings, bool NoDdl = false)
 {
     public static DdlScriptResult None { get; } = new(null, []);
 }
@@ -216,7 +217,7 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
 
             var text = DiarioDdlBuilder.Build(rows);
             return text.Length == 0
-                ? DdlScriptResult.None
+                ? new DdlScriptResult(null, [], NoDdl: true)
                 : new DdlScriptResult(new DdlScript(req, text, "Diario (scrger/scrcam)"), []);
         }
         catch (MySqlException ex)
@@ -232,6 +233,7 @@ public sealed class CompositeDdlSource(params IDdlSource[] sources) : IDdlSource
     public async Task<DdlScriptResult> GetAsync(int req, CancellationToken ct)
     {
         var warnings = new List<string>();
+        var noDdl = false;
         foreach (var s in sources)
         {
             try
@@ -239,9 +241,10 @@ public sealed class CompositeDdlSource(params IDdlSource[] sources) : IDdlSource
                 var res = await s.GetAsync(req, ct);
                 warnings.AddRange(res.Warnings);
                 if (res.Script is not null) return new DdlScriptResult(res.Script, warnings);
+                noDdl |= res.NoDdl;
             }
             catch (DdlSourceException ex) { warnings.Add(ex.Message); }
         }
-        return new DdlScriptResult(null, warnings);
+        return new DdlScriptResult(null, warnings, noDdl);
     }
 }

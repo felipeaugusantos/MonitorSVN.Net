@@ -1,6 +1,7 @@
 using DdlMonitor.Analysis;
 using DdlMonitor.Configuration;
 using DdlMonitor.Database;
+using DdlMonitor.Scripts;
 using DdlMonitor.Svn;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -100,5 +101,95 @@ public class RunnerWithParentFolderTests
         Assert.Equal(2, r.Rows.Select(x => x.Version).Distinct().Count());
         Assert.Equal(10, st.State.LastRevision[parent]);
         Assert.Equal(1, r.ExitCode);
+    }
+}
+
+public class FolderWithoutBuildTests
+{
+    private static readonly string[] Dbs =
+    [
+        "BANCO_AUTCOM_379_48_02_30_74_150", "BANCO_AUTCOM_379_48_02_30_74_150_100", "BANCO_AUTCOM_379_48_02_30_74_150_45",
+        "BANCO_AUTCOM_379_48_02_30_74_74", "BANCO_AUTCOM_379_48_02_30_74_111",
+    ];
+
+    [Theory]
+    [InlineData("379.48.2.30.74.150.100", "BANCO_AUTCOM_379_48_02_30_74_150_100")]      // pasta sem build: o nome inteiro
+    [InlineData("379.48.2.30.74.150.100.21", "BANCO_AUTCOM_379_48_02_30_74_150_100")]   // com build: sem a ultima parte
+    [InlineData("379.48.2.30.74.150.45", "BANCO_AUTCOM_379_48_02_30_74_150_45")]
+    [InlineData("379.48.2.30.74.150.45.65", "BANCO_AUTCOM_379_48_02_30_74_150_45")]
+    [InlineData("379.48.2.30.74.74.92", "BANCO_AUTCOM_379_48_02_30_74_74")]
+    [InlineData("379.48.2.30.74.150", "BANCO_AUTCOM_379_48_02_30_74_150")]
+    public void Full_name_first_then_without_build(string folder, string db) => Assert.Equal(db, ConventionDatabaseResolver.Guess(folder, Dbs));
+}
+
+public class NoDdlTests
+{
+    private const string F = "svn://h/x/379.48.2.30.72.461";
+
+    private sealed class NoDdlSource : IDdlSource
+    {
+        public DdlScriptResult Result { get; set; } = new(null, [], NoDdl: true);
+        public Task<DdlScriptResult> GetAsync(int req, CancellationToken ct) => Task.FromResult(Result);
+    }
+
+    private static MonitorRunner Runner(FakeSvn svn, IDdlSource src, MemoryState st, DateTimeOffset now) =>
+        new(new DdlMonitorOptions { Svn = { Folders = [F] }, NoDdlGraceDays = 14 }, svn, src,
+            new FakeInspector(new() { ["BANCO_AUTCOM_379_48_02_30_72"] = new DbSchema() }),
+            new ConventionDatabaseResolver(new VersionDatabaseMapper([]), ["BANCO_AUTCOM_379_48_02_30_72"]), st,
+            NullLogger<MonitorRunner>.Instance, () => now);
+
+    private static SvnCommit C() => new(5, "ana", new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), "Req. 9", []);
+    private static readonly DateTimeOffset Day1 = new(2026, 6, 2, 8, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Req_the_diario_says_has_no_ddl_is_silent_but_kept_for_a_while()
+    {
+        var st = new MemoryState();
+        var svn = new FakeSvn(new() { [F] = [C()] });
+        var src = new NoDdlSource();
+        var r1 = await Runner(svn, src, st, Day1).RunAsync(false, [], default);
+        Assert.False(r1.HasContent);
+        Assert.Empty(r1.NoScript);
+        Assert.Single(st.State.Watch);
+
+        // o DDL e cadastrado no Diario depois do commit: passa a ser conferido e avisado
+        src.Result = new DdlScriptResult(new DdlScript(9, "CREATE TABLE T (A int);", "Diario"), []);
+        var r2 = await Runner(svn, src, st, Day1.AddDays(2)).RunAsync(false, [], default);
+        Assert.Equal(1, r2.ExitCode);
+    }
+
+    [Fact]
+    public async Task No_ddl_req_leaves_the_watch_after_the_grace_period()
+    {
+        var st = new MemoryState();
+        var svn = new FakeSvn(new() { [F] = [C()] });
+        var src = new NoDdlSource();
+        await Runner(svn, src, st, Day1).RunAsync(false, [], default);
+        await Runner(svn, src, st, Day1.AddDays(10)).RunAsync(false, [], default);
+        Assert.Single(st.State.Watch);
+        await Runner(svn, src, st, Day1.AddDays(20)).RunAsync(false, [], default);
+        Assert.Empty(st.State.Watch);
+    }
+
+    [Fact]
+    public async Task Diario_failure_is_not_no_ddl_and_still_reports_missing_script()
+    {
+        var st = new MemoryState();
+        var src = new NoDdlSource { Result = new DdlScriptResult(null, ["Diario fora do ar"]) };
+        var r = await Runner(new FakeSvn(new() { [F] = [C()] }), src, st, Day1).RunAsync(false, [], default);
+        Assert.Single(r.NoScript);
+    }
+
+    [Fact]
+    public async Task Composite_propagates_no_ddl_only_when_nobody_has_the_script()
+    {
+        var folderNone = new NoDdlSource { Result = DdlScriptResult.None };
+        var r = await new CompositeDdlSource(folderNone, new NoDdlSource()).GetAsync(1, default);
+        Assert.True(r.NoDdl);
+        Assert.Null(r.Script);
+
+        var has = new NoDdlSource { Result = new DdlScriptResult(new DdlScript(1, "x", "pasta"), []) };
+        var r2 = await new CompositeDdlSource(has, new NoDdlSource()).GetAsync(1, default);
+        Assert.False(r2.NoDdl);
     }
 }

@@ -66,6 +66,8 @@ public sealed class DdlMonitorOptions
     /// <summary>yyyy-MM-dd. Vazio: usa DefaultLookbackDays. So vale na primeira execucao (sem state.json).</summary>
     public string StartDate { get; set; } = "";
     public int DefaultLookbackDays { get; set; } = 30;
+    /// <summary>Dias que um req que o Diario disse nao ter DDL continua sendo reconferido em silencio (o DDL pode ser cadastrado depois do commit).</summary>
+    public int NoDdlGraceDays { get; set; } = 14;
 
     public static DdlMonitorOptions Load(string? basePath = null)
     {
