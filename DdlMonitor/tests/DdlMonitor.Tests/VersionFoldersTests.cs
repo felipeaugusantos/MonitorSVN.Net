@@ -390,3 +390,28 @@ public class DdlVersionFilterTests
         Assert.Single(st.State.Watch);   // a pasta 40.5 saiu do acompanhamento, a 30 continua pendente
     }
 }
+
+public class MazzaTests
+{
+    private static readonly string[] Dbs = ["BANCO_AUTCOM_379_48_02_40_MAZZA", "BANCO_AUTCOM_379_48_02_40_MENIL"];
+
+    [Theory]
+    [InlineData("379.48.02.40_MAZZA_01012025")]
+    [InlineData("379.48.02.40_MAZA_01012025")]   // grafia com um Z so
+    public void Mazza_folder_maps_to_the_mazza_database(string folder) =>
+        Assert.Equal("BANCO_AUTCOM_379_48_02_40_MAZZA", ConventionDatabaseResolver.Guess(folder, Dbs));
+
+    [Theory]
+    [InlineData("379.48.02.40_MAZZA_01012025")]
+    [InlineData("379.48.02.40_MAZA_01012025")]
+    public void Mazza_folder_uses_the_ddl_written_as_MAZA(string folder) =>
+        Assert.True(DdlVersionKeys.Matches("48.02.40.MAZA", DdlVersionKeys.For(folder)!));
+
+    [Fact]
+    public void Other_clients_are_not_mixed_up()
+    {
+        Assert.False(DdlVersionKeys.Matches("48.02.40.MAZA", DdlVersionKeys.For("379.48.02.40_MENIL_1")!));
+        Assert.Equal(["MENIL"], ClientNames.Spellings("menil"));
+        Assert.Equal(["MAZA", "MAZZA"], ClientNames.Spellings("maza"));
+    }
+}

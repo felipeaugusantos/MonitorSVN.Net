@@ -13,6 +13,10 @@ using Microsoft.Extensions.Logging;
 //   DdlMonitor [rodar] [--tudo]          confere os commits novos e gera o relatorio  (0 ok, 1 pendencias, 2 erro)
 //   DdlMonitor novo <req> [descricao]    cria scripts/<req>.sql a partir do modelo
 //   DdlMonitor reqs [AAAA-MM-DD]         lista os reqs dos commits, a versao/banco e se ha script (nao confere nem grava estado)
+//   DdlMonitor ignorar <req> [pasta] [motivo]   para de conferir/avisar o req (todas as pastas, ou so a pasta dada)
+//   DdlMonitor designorar <req> [pasta]         volta a conferir
+//   DdlMonitor ignorados                        lista o que esta ignorado
+//   DdlMonitor explicar <req>                   mostra, sem gravar nada, o que o monitor faz com o req
 // O programa so le (svn log e SELECT). Nunca executa DDL.
 try
 {
@@ -31,9 +35,41 @@ try
         return 0;
     }
 
-    if (cmd is not ("rodar" or "reqs"))
+    if (cmd is "ignorar" or "designorar" or "ignorados")
     {
-        Console.Error.WriteLine("Uso: DdlMonitor [rodar] [--tudo] | DdlMonitor novo <req> [descricao] | DdlMonitor reqs [AAAA-MM-DD]");
+        var store = new JsonStateStore(options.StatePath);
+        var st = store.Load();
+        if (cmd == "ignorados")
+        {
+            if (st.Ignored.Count == 0) Console.WriteLine("Nada ignorado.");
+            foreach (var r in st.Ignored.OrderBy(r => r.Req))
+                Console.WriteLine($"Req {r.Req}  {(r.Folder ?? "todas as pastas")}  desde {r.Date.LocalDateTime:yyyy-MM-dd}  {r.Note}");
+            return 0;
+        }
+        if (args.Length < 2 || !int.TryParse(args[1], out var ireq) || ireq <= 0)
+        {
+            Console.Error.WriteLine($"Uso: DdlMonitor {cmd} <req> [pasta]{(cmd == "ignorar" ? " [motivo]" : "")}");
+            return 2;
+        }
+        var pasta = args.Length > 2 ? args[2] : null;
+        if (cmd == "ignorar")
+        {
+            st.Ignore(ireq, pasta, string.Join(' ', args.Skip(3)), DateTimeOffset.Now);
+            store.Save(st);
+            Console.WriteLine($"Req {ireq} ignorado ({(MonitorState.FolderKey(pasta) ?? "todas as pastas")}).");
+        }
+        else
+        {
+            var n = st.Unignore(ireq, pasta);
+            store.Save(st);
+            Console.WriteLine(n > 0 ? $"Req {ireq} volta a ser conferido." : "Nao havia regra de ignorar para esse req/pasta.");
+        }
+        return 0;
+    }
+
+    if (cmd is not ("rodar" or "reqs" or "explicar"))
+    {
+        Console.Error.WriteLine("Uso: DdlMonitor [rodar] [--tudo] | novo <req> [descricao] | reqs [AAAA-MM-DD] | explicar <req> | ignorar <req> [pasta] [motivo] | designorar <req> [pasta] | ignorados");
         return 2;
     }
 
@@ -47,6 +83,15 @@ try
         : folderSource;
     var svn = new SvnCliClient(options.Svn, new ProcessRunner());
     var mapper = new VersionDatabaseMapper(options.VersionMap);
+
+    if (cmd == "explicar")
+    {
+        if (args.Length < 2 || !int.TryParse(args[1], out var ereq) || ereq <= 0) { Console.Error.WriteLine("Uso: DdlMonitor explicar <req>"); return 2; }
+        var explainer = new ReqExplainer(options, svn, source, new MySqlSchemaInspector(options.Mysql),
+            mapper, new JsonStateStore(options.StatePath));
+        Console.WriteLine(await explainer.ExplainAsync(ereq, CancellationToken.None));
+        return 0;
+    }
 
     if (cmd == "reqs")
     {

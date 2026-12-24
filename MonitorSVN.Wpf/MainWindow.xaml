@@ -191,6 +191,8 @@
                                   ToolTip="Procura commits no SVN por número de revisão ou por texto"/>
                         <MenuItem Header="Scripts a _rodar" Click="MnuScripts_Click"
                                   ToolTip="Varre os scripts .sql das pastas de versão e mostra o que falta rodar"/>
+                        <MenuItem Header="Conferência de _DDL" Click="MnuDdl_Click"
+                                  ToolTip="Explica o que o monitor faz com um requisito e permite ignorar alarmes falsos"/>
                     </MenuItem>
                 </Menu>
                 <TextBlock Text="Monitor SVN" FontSize="22" FontWeight="SemiBold"/>

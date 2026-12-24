@@ -69,7 +69,11 @@ internal sealed class FakeSvn(Dictionary<string, List<SvnCommit>> commits) : ISv
         IReadOnlyList<SvnCommit> r = commits.GetValueOrDefault(folderUrl, []).Where(c => c.Revision > (afterRevision ?? 0)).ToList();
         return Task.FromResult(r);
     }
-    public Task<IReadOnlyList<SvnCommit>> FindReqAsync(string folderUrl, int req, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<SvnCommit>> FindReqAsync(string folderUrl, int req, CancellationToken ct)
+    {
+        IReadOnlyList<SvnCommit> r = commits.GetValueOrDefault(folderUrl, []).Where(c => c.Req == req).ToList();
+        return Task.FromResult(r);
+    }
 }
 
 internal sealed class FakeSource(Dictionary<int, string> scripts) : IDdlSource
@@ -332,5 +336,98 @@ public class ReportAndStateTests
         var m = SmtpNotifier.BuildMessage(new SmtpOptions { From = "a@x.com", To = "b@x.com; c@x.com" }, Sample());
         Assert.Equal(2, m.To.Count);
         Assert.Contains("1 req(s)", m.Subject);
+    }
+}
+
+public class IgnoreAndExplainTests
+{
+    private const string F = "svn://h/x/379.48.2.30.74.150.100.21";
+    private const string Script = "CREATE TABLE TCOCMD(A int);";
+    private static SvnCommit C(long rev, string msg) => new(rev, "ana", new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), msg, []);
+    private static DdlMonitorOptions Options() => new()
+    {
+        Svn = { Folders = [F] },
+        VersionMap = [new() { Prefix = "379.48.2.30.74.150.100", Database = "DB_X" }],
+    };
+    private static MonitorRunner Runner(DdlMonitorOptions o, FakeSvn svn, FakeInspector insp, MemoryState st) =>
+        new(o, svn, new FakeSource(new() { [1] = Script }), insp, new VersionDatabaseMapper(o.VersionMap), st, NullLogger<MonitorRunner>.Instance,
+            () => new DateTimeOffset(2026, 6, 2, 8, 30, 0, TimeSpan.Zero));
+
+    [Fact]
+    public void State_rules_match_by_folder_name_and_unignore_is_exact()
+    {
+        var st = new MonitorState();
+        st.Watch.Add(new WatchItem { Req = 1, Folder = F });
+        st.Ignore(1, "379.48.2.30.74.150.100.21", "falso alerta", DateTimeOffset.Now);
+        Assert.Empty(st.Watch);
+        Assert.True(st.IsIgnored(1, F));
+        Assert.False(st.IsIgnored(1, "svn://h/x/outra"));
+        Assert.False(st.IsIgnored(2, F));
+        st.Ignore(3, "todas as pastas", "", DateTimeOffset.Now);
+        Assert.True(st.IsIgnored(3, "svn://h/x/qualquer"));
+        Assert.Equal(0, st.Unignore(1, null));   // regra e de uma pasta
+        Assert.Equal(1, st.Unignore(1, F));
+        Assert.False(st.IsIgnored(1, F));
+    }
+
+    [Fact]
+    public async Task Ignored_req_is_never_checked_or_reported()
+    {
+        var o = Options();
+        var st = new MemoryState();
+        st.State.Ignore(1, null, "x", DateTimeOffset.Now);
+        var insp = new FakeInspector(new() { ["DB_X"] = new DbSchema() });
+        var r = await Runner(o, new FakeSvn(new() { [F] = [C(10, "Req. 1")] }), insp, st).RunAsync(false, [], default);
+        Assert.False(r.HasContent);
+        Assert.Empty(insp.Loaded);
+        Assert.Empty(st.State.Watch);
+    }
+
+    [Fact]
+    public async Task Ignoring_a_watched_item_drops_it_silently()
+    {
+        var o = Options();
+        var st = new MemoryState();
+        var svn = new FakeSvn(new() { [F] = [C(10, "Req. 1")] });
+        var insp = new FakeInspector(new() { ["DB_X"] = new DbSchema() });
+        Assert.True((await Runner(o, svn, insp, st).RunAsync(false, [], default)).HasPending);
+        st.State.Ignored.Add(new IgnoreRule { Req = 1 });
+        var again = await Runner(o, svn, insp, st).RunAsync(true, [], default);
+        Assert.False(again.HasContent);
+        Assert.Empty(st.State.Watch);
+    }
+
+    [Fact]
+    public async Task Explainer_tells_commits_database_and_pending_objects()
+    {
+        var o = Options();
+        var text = await new ReqExplainer(o, new FakeSvn(new() { [F] = [C(10, "Req. 1 x")] }), new FakeSource(new() { [1] = Script }),
+            new FakeInspector(new() { ["DB_X"] = new DbSchema() }), new VersionDatabaseMapper(o.VersionMap), new MemoryState()).ExplainAsync(1, default);
+        Assert.Contains("r10", text);
+        Assert.Contains("Banco modelo: DB_X", text);
+        Assert.Contains("[Pendente]", text);
+        Assert.Contains("TCOCMD", text);
+    }
+
+    [Fact]
+    public async Task Explainer_says_when_ignored_and_does_not_change_state()
+    {
+        var o = Options();
+        var st = new MemoryState();
+        st.State.Ignore(1, null, "nao vale", DateTimeOffset.Now);
+        var text = await new ReqExplainer(o, new FakeSvn(new() { [F] = [C(10, "Req. 1")] }), new FakeSource(new() { [1] = Script }),
+            new FakeInspector([]), new VersionDatabaseMapper(o.VersionMap), st).ExplainAsync(1, default);
+        Assert.Contains("IGNORADO", text);
+        Assert.Contains("nao vale", text);
+        Assert.Empty(st.State.Watch);
+    }
+
+    [Fact]
+    public async Task Explainer_reports_no_script()
+    {
+        var o = Options();
+        var text = await new ReqExplainer(o, new FakeSvn(new() { [F] = [C(10, "Req. 9")] }), new FakeSource([]),
+            new FakeInspector([]), new VersionDatabaseMapper(o.VersionMap), new MemoryState()).ExplainAsync(9, default);
+        Assert.Contains("Sem script cadastrado", text);
     }
 }

@@ -67,6 +67,7 @@ public sealed class MonitorRunner(
                     var req = c.Req!.Value;
                     foreach (var versionFolder in SvnVersionFolders.Expand(folder, c))
                     {
+                        if (state.IsIgnored(req, versionFolder)) continue;
                         var item = state.Watch.FirstOrDefault(w => w.Req == req && string.Equals(w.Folder, versionFolder, StringComparison.OrdinalIgnoreCase));
                         if (item is null)
                         {
@@ -85,6 +86,8 @@ public sealed class MonitorRunner(
             }
             catch (SvnException ex) { result.Errors.Add(ex.Message); }
         }
+
+        state.Watch.RemoveAll(w => state.IsIgnored(w.Req, w.Folder));   // ignorado depois de entrar: sai sem aviso
 
         // 2) script de cada req em acompanhamento
         var scripts = new Dictionary<int, DdlScriptResult>();

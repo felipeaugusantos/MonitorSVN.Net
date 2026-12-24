@@ -16,8 +16,58 @@ public sealed class WatchItem
     public int FailCount { get; set; }
 }
 
+/// <summary>Req (e, opcionalmente, uma pasta de versao) que o usuario mandou ignorar: nao e conferido nem avisado.</summary>
+public sealed class IgnoreRule
+{
+    public int Req { get; set; }
+    /// <summary>Nome da pasta de versao (ex.: 379.48.2.40.5). Nulo = todas as pastas.</summary>
+    public string? Folder { get; set; }
+    public string Note { get; set; } = "";
+    public DateTimeOffset Date { get; set; }
+}
+
 public sealed class MonitorState
 {
+    /// <summary>Req/pastas ignorados de proposito (falso alerta, req que nao vale para aquela versao).</summary>
+    public List<IgnoreRule> Ignored { get; set; } = [];
+
+    /// <summary>"svn://h/x/379.48.2.40.5/" -> "379.48.2.40.5"; vazio ou "todas" -> null.</summary>
+    public static string? FolderKey(string? urlOrName)
+    {
+        if (string.IsNullOrWhiteSpace(urlOrName)) return null;
+        var last = urlOrName.Trim().TrimEnd('/', '\\').Split('/', '\\').Last();
+        return last.Equals("todas", StringComparison.OrdinalIgnoreCase) || last.Equals("todas as pastas", StringComparison.OrdinalIgnoreCase) ? null : last;
+    }
+
+    public bool IsIgnored(int req, string folderUrlOrName)
+    {
+        var f = FolderKey(folderUrlOrName);
+        return Ignored.Any(r => r.Req == req && (r.Folder is null || string.Equals(r.Folder, f, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Regra que ignora o req/pasta (null se nao ha). Serve para dizer o motivo na explicacao.</summary>
+    public IgnoreRule? FindRule(int req, string folderUrlOrName)
+    {
+        var f = FolderKey(folderUrlOrName);
+        return Ignored.FirstOrDefault(r => r.Req == req && (r.Folder is null || string.Equals(r.Folder, f, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Passa a ignorar. Repetir o mesmo req/pasta so atualiza o motivo. Tira o req/pasta do acompanhamento.</summary>
+    public void Ignore(int req, string? folder, string note, DateTimeOffset at)
+    {
+        var key = FolderKey(folder);
+        Ignored.RemoveAll(r => r.Req == req && string.Equals(r.Folder, key, StringComparison.OrdinalIgnoreCase));
+        Ignored.Add(new IgnoreRule { Req = req, Folder = key, Note = note.Trim(), Date = at });
+        Watch.RemoveAll(w => IsIgnored(w.Req, w.Folder));
+    }
+
+    /// <summary>Remove a regra exata (mesmo req e mesma pasta; sem pasta = a regra de todas). Devolve quantas removeu.</summary>
+    public int Unignore(int req, string? folder)
+    {
+        var key = FolderKey(folder);
+        return Ignored.RemoveAll(r => r.Req == req && string.Equals(r.Folder, key, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Ultima revisao processada por pasta (URL).</summary>
     public Dictionary<string, long> LastRevision { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<WatchItem> Watch { get; set; } = [];

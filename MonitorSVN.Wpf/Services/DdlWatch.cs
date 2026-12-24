@@ -50,7 +50,78 @@ public static class DdlWatch
         return o;
     }
 
+    /// <summary>Uma operacao por vez sobre o state.json (varredura, ignorar, explicar): evita regravar o estado por cima.</summary>
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
+    private static string StatePath(string dataFolder) => Path.Combine(WorkFolder(dataFolder), "state.json");
+
     public static async Task<DdlWatchOutcome> RunAsync(AppSettings s, string dataFolder, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try { return await RunCoreAsync(s, dataFolder, ct); }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>Conta, sem gravar nada, o que o monitor faz com o req (commits, DDL, banco, pendencias).</summary>
+    public static async Task<string> ExplainAsync(AppSettings s, string dataFolder, int req, CancellationToken ct)
+    {
+        var o = BuildOptions(s, dataFolder);
+        DdlCore.Scripts.ScriptFolderInitializer.EnsureFolder(o.ScriptsFolder);
+        List<string> available;
+        try { available = await MySqlSchema.ListDatabasesAsync(o.Mysql.Host, o.Mysql.Port, o.Mysql.User, o.Mysql.Password, ct); }
+        catch (MySqlConnector.MySqlException ex) { return $"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}"; }
+
+        var folderSource = new DdlCore.Scripts.FolderDdlSource(o.ScriptsFolder);
+        DdlCore.Scripts.IDdlSource source = o.Diario.Enabled
+            ? new DdlCore.Scripts.CompositeDdlSource(folderSource, new DdlCore.Scripts.DiarioDdlSource(o.Diario))
+            : folderSource;
+        var explainer = new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner()), source,
+            new DdlCore.Database.MySqlSchemaInspector(o.Mysql),
+            new DdlCore.Database.ConventionDatabaseResolver(new DdlCore.Database.VersionDatabaseMapper([]), available),
+            new DdlCore.State.JsonStateStore(o.StatePath));
+        await Gate.WaitAsync(ct);   // so le o estado; espera uma varredura em andamento terminar de gravar
+        try { return await explainer.ExplainAsync(req, ct); }
+        catch (Exception ex) when (ex is DdlCore.Svn.SvnException or DdlCore.State.StateException or InvalidOperationException)
+        { return "Erro: " + ex.Message; }
+        finally { Gate.Release(); }
+    }
+
+    public static async Task<List<DdlCore.State.IgnoreRule>> ListIgnoredAsync(string dataFolder, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try { return new DdlCore.State.JsonStateStore(StatePath(dataFolder)).Load().Ignored.OrderBy(r => r.Req).ToList(); }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>Passa a ignorar o req (em todas as pastas se <paramref name="folder"/> for vazio).</summary>
+    public static async Task IgnoreAsync(string dataFolder, int req, string? folder, string note, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var store = new DdlCore.State.JsonStateStore(StatePath(dataFolder));
+            var st = store.Load();
+            st.Ignore(req, folder, note, DateTimeOffset.Now);
+            store.Save(st);
+        }
+        finally { Gate.Release(); }
+    }
+
+    public static async Task<int> UnignoreAsync(string dataFolder, int req, string? folder, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var store = new DdlCore.State.JsonStateStore(StatePath(dataFolder));
+            var st = store.Load();
+            var n = st.Unignore(req, folder);
+            store.Save(st);
+            return n;
+        }
+        finally { Gate.Release(); }
+    }
+
+    private static async Task<DdlWatchOutcome> RunCoreAsync(AppSettings s, string dataFolder, CancellationToken ct)
     {
         var o = BuildOptions(s, dataFolder);
         DdlCore.Scripts.ScriptFolderInitializer.EnsureFolder(o.ScriptsFolder);
@@ -114,7 +185,8 @@ public static class DdlWatch
             foreach (var w in r.Warnings.Take(5)) sb.AppendLine("- " + w);
             if (r.Warnings.Count > 5) sb.AppendLine($"- ... e mais {r.Warnings.Count - 5} (veja o relatório)");
         }
-        sb.AppendLine().Append("Relatório completo: ").Append(reportPath);
+        sb.AppendLine().AppendLine("Alarme falso ou req que não vale? Consultas → Conferência de DDL → Ignorar.");
+        sb.Append("Relatório completo: ").Append(reportPath);
         return (subject, sb.ToString());
     }
 }

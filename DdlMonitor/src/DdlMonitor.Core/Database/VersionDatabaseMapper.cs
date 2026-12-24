@@ -4,6 +4,23 @@ using DdlMonitor.Configuration;
 namespace DdlMonitor.Database;
 
 /// <summary>Pasta do SVN -> banco modelo, pelo prefixo da versao (a build final da pasta muda e nao conta).</summary>
+/// <summary>
+/// Clientes cujo nome aparece escrito de jeitos diferentes (pasta, banco modelo e versao do DDL do Diario). Cada grupo e um mesmo cliente.
+/// Ex.: o banco e BANCO_AUTCOM_379_48_02_40_MAZZA, mas o DDL do Diario esta em 48.02.40.MAZA.
+/// </summary>
+public static class ClientNames
+{
+    private static readonly string[][] Groups = [["MAZZA", "MAZA"]];
+
+    /// <summary>Todas as grafias do cliente (a informada primeiro), em MAIUSCULAS.</summary>
+    public static IReadOnlyList<string> Spellings(string client)
+    {
+        var c = client.ToUpperInvariant();
+        var group = Groups.FirstOrDefault(g => g.Contains(c));
+        return group is null ? [c] : new[] { c }.Concat(group.Where(x => x != c)).ToList();
+    }
+}
+
 /// <summary>Descobre o banco modelo de uma pasta de versao.</summary>
 public interface IDatabaseResolver
 {
@@ -82,7 +99,7 @@ public sealed class ConventionDatabaseResolver(IDatabaseResolver explicitMap, IR
         }
         var m = Client.Match(name);
         return m.Success
-            ? ["BANCO_AUTCOM_" + Pad(m.Groups["v"].Value.Split('.').Select(int.Parse)) + "_" + m.Groups["c"].Value.ToUpperInvariant()]
+            ? ClientNames.Spellings(m.Groups["c"].Value).Select(c => "BANCO_AUTCOM_" + Pad(m.Groups["v"].Value.Split('.').Select(int.Parse)) + "_" + c).ToList()
             : [];
     }
 

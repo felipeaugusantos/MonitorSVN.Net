@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using DdlMonitor.Configuration;
+using DdlMonitor.Database;
 using DdlMonitor.Parsing;
 using MySqlConnector;
 
@@ -46,8 +47,13 @@ public static class DdlVersionKeys
         var m = Client.Match(name);
         if (!m.Success) return null;
         var line = Line(m.Groups["v"].Value);
-        var client = m.Groups["c"].Value.ToUpperInvariant();
-        return [line, line.Substring(line.IndexOf('.') + 1) + "." + client, line + "." + client];
+        var keys = new List<string> { line };
+        foreach (var client in ClientNames.Spellings(m.Groups["c"].Value))
+        {
+            keys.Add(line.Substring(line.IndexOf('.') + 1) + "." + client);
+            keys.Add(line + "." + client);
+        }
+        return keys;
     }
 
     /// <summary>Compara ignorando caixa e os sufixos .DESEN/.FECHA/.CONFE que o Diario usa no estado da versao.</summary>

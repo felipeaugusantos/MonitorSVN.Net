@@ -319,7 +319,13 @@ public partial class MainWindow : Window
         }, new ScriptsRunStore(_store.Folder)));
     }
 
-    private Window? _scriptsWin, _consultaWin;
+    private void MnuDdl_Click(object sender, RoutedEventArgs e)
+    {
+        CollectSettings();
+        OpenSingle(ref _ddlWin, () => new DdlWindow(this, _settings, _store.Folder));
+    }
+
+    private Window? _scriptsWin, _consultaWin, _ddlWin;
 
     /// <summary>Abre a janela sem bloquear a principal; se ja estiver aberta, so a traz para a frente.</summary>
     private static void OpenSingle(ref Window? slot, Func<Window> create)
@@ -1312,7 +1318,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        var open = new[] { _scriptsWin, _consultaWin }.Where(w => w is { IsLoaded: true }).Select(w => w!).ToList();
+        var open = new[] { _scriptsWin, _consultaWin, _ddlWin }.Where(w => w is { IsLoaded: true }).Select(w => w!).ToList();
         if (open.Count > 0)
         {
             var names = string.Join(" e ", open.Select(w => $"\"{w.Title}\""));
