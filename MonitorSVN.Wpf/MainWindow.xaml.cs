@@ -113,8 +113,12 @@ public partial class MainWindow : Window
         _closingTimer.Tick += (_, _) => RefreshClosingTexts();
         _closingTimer.Start();
 
+        UiKit.SetScale(_settings.UiScale);
+        PreviewKeyDown += OnShortcut;
         Loaded += async (_, _) =>
         {
+            A11y.Apply(this);
+            UiKit.ApplyScale(this);
             if (_store.LoadWarnings.Count > 0) ShowWarning(string.Join(Environment.NewLine, _store.LoadWarnings));
             _ = CheckUpdateAsync();
             // primeiro uso (sem repositorio ou diretorios): abre direto nas configuracoes
@@ -386,6 +390,39 @@ public partial class MainWindow : Window
     }
 
     private CancellationTokenSource? _scanCts;
+
+    /// <summary>Atalhos de teclado (lista em <see cref="Shortcuts"/>). Combinacoes com Ctrl nao atrapalham a digitacao nos campos.</summary>
+    private void OnShortcut(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (Shortcuts.Resolve(key, System.Windows.Input.Keyboard.Modifiers) is not { } action) return;
+        e.Handled = true;
+        switch (action)
+        {
+            case ShortcutAction.ForceScan: if (btnRun.IsEnabled) BtnRun_Click(btnRun, new RoutedEventArgs()); break;
+            case ShortcutAction.Search: tabs.SelectedIndex = 0; txtSearch.Focus(); txtSearch.SelectAll(); break;
+            case ShortcutAction.TabMonitor: tabs.SelectedIndex = 0; break;
+            case ShortcutAction.TabSettings: tabs.SelectedIndex = 1; break;
+            case ShortcutAction.ErrorsOnly: tabs.SelectedIndex = 0; StErrors_Click(this, null!); break;
+            case ShortcutAction.OpenConsultaSvn: MnuConsultaSvn_Click(this, new RoutedEventArgs()); break;
+            case ShortcutAction.OpenScripts: MnuScripts_Click(this, new RoutedEventArgs()); break;
+            case ShortcutAction.OpenDdl: MnuDdl_Click(this, new RoutedEventArgs()); break;
+            case ShortcutAction.OpenNotices: MnuAvisos_Click(this, new RoutedEventArgs()); break;
+            case ShortcutAction.About: BtnAbout_Click(this, new RoutedEventArgs()); break;
+            case ShortcutAction.ZoomIn: ChangeScale(UiKit.Scale + UiKit.ScaleStep); break;
+            case ShortcutAction.ZoomOut: ChangeScale(UiKit.Scale - UiKit.ScaleStep); break;
+            case ShortcutAction.ZoomReset: ChangeScale(1.0); break;
+        }
+    }
+
+    private void ChangeScale(double value)
+    {
+        UiKit.SetScale(value);
+        _settings.UiScale = UiKit.Scale;
+        lblInfo.Text = $"Tamanho da interface: {UiKit.Scale:P0}. Ctrl+0 restaura.";
+        try { _store.Save(_settings); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("Nao salvou o tamanho da interface.", ex); }
+    }
 
     private void BtnCancelScan_Click(object sender, RoutedEventArgs e)
     {

@@ -214,9 +214,10 @@
                     Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnSummary_Click"
                     ToolTip="Totais, taxa de erro e tempos médios do histórico"/>
             <Button x:Name="btnAbout" DockPanel.Dock="Right" Content="Sobre" Height="36" Padding="18,0"
-                    Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnAbout_Click"/>
+                    Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnAbout_Click" ToolTip="Versão, pastas e atalhos (F1)"/>
             <Button x:Name="btnRun" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Height="36"
-                    Padding="18,0" Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnRun_Click">
+                    Padding="18,0" Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnRun_Click"
+                    ToolTip="Verifica o SVN agora (F5)" AutomationProperties.Name="Forçar monitoramento">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14"
                                VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -226,13 +227,13 @@
             <StackPanel>
                 <Menu x:Name="mainMenu" Style="{StaticResource MenuBar}" HorizontalAlignment="Left" Margin="-8,0,0,6">
                     <MenuItem Header="_Consultas" Style="{StaticResource MenuBarItem}">
-                        <MenuItem Header="Consulta _SVN" Click="MnuConsultaSvn_Click"
+                        <MenuItem Header="Consulta _SVN" InputGestureText="Ctrl+Shift+C" Click="MnuConsultaSvn_Click"
                                   ToolTip="Procura commits no SVN por número de revisão ou por texto"/>
-                        <MenuItem Header="Scripts a _rodar" Click="MnuScripts_Click"
+                        <MenuItem Header="Scripts a _rodar" InputGestureText="Ctrl+Shift+S" Click="MnuScripts_Click"
                                   ToolTip="Varre os scripts .sql das pastas de versão e mostra o que falta rodar"/>
-                        <MenuItem Header="Central de _avisos" Click="MnuAvisos_Click"
+                        <MenuItem Header="Central de _avisos" InputGestureText="Ctrl+Shift+A" Click="MnuAvisos_Click"
                                   ToolTip="Histórico de tudo que o app avisou, com lido/não lido e ações"/>
-                        <MenuItem Header="Conferência de _DDL" Click="MnuDdl_Click"
+                        <MenuItem Header="Conferência de _DDL" InputGestureText="Ctrl+Shift+D" Click="MnuDdl_Click"
                                   ToolTip="Explica o que o monitor faz com um requisito e permite ignorar alarmes falsos"/>
                     </MenuItem>
                 </Menu>

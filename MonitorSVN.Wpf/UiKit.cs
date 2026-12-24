@@ -13,8 +13,28 @@ public static class UiKit
     public const string FontName = "Segoe UI";
     public const double FontSizeBase = 13;
 
+    public const double MinScale = 1.0, MaxScale = 1.5, ScaleStep = 0.1;
+
+    /// <summary>Tamanho da interface (1.0 a 1.5). Vale para todas as janelas abertas e para as que abrirem depois.</summary>
+    public static double Scale { get; private set; } = 1.0;
+
+    public static void SetScale(double value)
+    {
+        Scale = Math.Round(Math.Clamp(value, MinScale, MaxScale), 1);
+        if (Application.Current is null) return;
+        foreach (Window w in Application.Current.Windows) ApplyScale(w);
+    }
+
+    /// <summary>Aplica o tamanho da interface ao conteudo da janela (LayoutTransform: o layout se ajusta, nao fica cortado).</summary>
+    public static void ApplyScale(Window w)
+    {
+        if (w.Content is not FrameworkElement fe) return;
+        fe.LayoutTransform = Scale <= 1.0 ? System.Windows.Media.Transform.Identity : new System.Windows.Media.ScaleTransform(Scale, Scale);
+    }
+
     private static void Common(Window w, string title)
     {
+        w.Loaded += (_, _) => { A11y.Apply(w); ApplyScale(w); };
         w.Title = title;
         w.FontFamily = new System.Windows.Media.FontFamily(FontName);
         w.FontSize = FontSizeBase;

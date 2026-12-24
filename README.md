@@ -336,6 +336,21 @@ As janelas do app seguem o mesmo padrão visual (cabeçalho, cartões, rodapé c
 
 A **barra de status** no rodapé mostra, à esquerda, a mensagem da varredura (com progresso) e, à direita: builds em andamento, versões com erro (em vermelho quando houver), situação da conferência de DDL (em dia, a aplicar, problemas, falhou ou desligado, com a hora; clique abre a *Conferência de DDL*), se esta instância está *Monitorando* ou em *Somente leitura* e a versão do app (clique abre o *Sobre*).
 
+### Atalhos, acessibilidade e tamanho da interface
+
+| Atalho | O que faz |
+|---|---|
+| **F5** | Forçar monitoramento |
+| **Ctrl+F** | Buscar na lista (abre a aba Monitor) |
+| **Ctrl+1** / **Ctrl+2** | Aba Monitor / aba Configurações |
+| **Ctrl+E** | Só erros sem solução (liga e desliga) |
+| **Ctrl+Shift+C** / **S** / **D** / **A** | Consulta SVN / Scripts a rodar / Conferência de DDL / Central de avisos |
+| **Ctrl++** / **Ctrl+-** / **Ctrl+0** | Aumentar / diminuir / restaurar o tamanho da interface (100% a 150%, salvo) |
+| **F1** | Sobre (que também lista os atalhos) |
+| **Esc** | Fecha as janelas independentes (consultas, DDL, avisos) |
+
+Ctrl+C, Ctrl+V e digitar letras continuam normais. Para leitor de tela, botões só de ícone usam o tooltip como nome e campos usam o rótulo que vem antes deles. O cinza do texto secundário do tema claro foi escurecido para atingir o contraste mínimo (4,5:1); um teste confere os dois temas.
+
 ### Sobre e aviso de versão nova
 
 O botão **Sobre** mostra o ícone, a versão, a data de compilação, a máquina, o caminho e o **SHA-256** do executável, os botões **Abrir** das pastas de dados e de logs e **Copiar informações** (para mandar ao suporte). Os avisos por e-mail e Chat levam a versão do app no rodapé.

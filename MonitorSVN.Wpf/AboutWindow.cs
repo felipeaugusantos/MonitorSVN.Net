@@ -70,6 +70,21 @@ public sealed class AboutWindow : Window
         if (newVersion is not null) update.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
         Add("Atualização", update, newVersion is not null && _newPath is not null ? OpenButton(System.IO.Path.GetDirectoryName(_newPath)!, "Abrir pasta") : null);
 
+        var keys = new Grid();
+        keys.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+        keys.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var kr = 0;
+        foreach (var (gesture, what) in Shortcuts.Help)
+        {
+            keys.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Place(keys, new TextBlock { Text = gesture, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 8, 2) }, 0, kr);
+            Place(keys, new TextBlock { Text = what, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }, 1, kr);
+            kr++;
+        }
+        var keysBox = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        keysBox.Children.Add(FieldLabel("Atalhos de teclado"));
+        keysBox.Children.Add(keys);
+
         var copy = new Button { Content = "Copiar informações", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0),
                                 ToolTip = "Copia versão, máquina, executável e SHA-256 para mandar ao suporte" };
         copy.Click += (_, _) =>
@@ -93,6 +108,7 @@ public sealed class AboutWindow : Window
         var panel = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
         panel.Children.Add(head);
         panel.Children.Add(Card(grid, new Thickness(0)));
+        panel.Children.Add(Card(keysBox, new Thickness(0, 12, 0, 0)));
         panel.Children.Add(_status);
         panel.Children.Add(buttons);
         Content = panel;
