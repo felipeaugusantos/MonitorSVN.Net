@@ -336,6 +336,12 @@ As janelas do app seguem o mesmo padrão visual (cabeçalho, cartões, rodapé c
 
 A **barra de status** no rodapé mostra, à esquerda, a mensagem da varredura (com progresso) e, à direita: builds em andamento, versões com erro (em vermelho quando houver), situação da conferência de DDL (em dia, a aplicar, problemas, falhou ou desligado, com a hora; clique abre a *Conferência de DDL*), se esta instância está *Monitorando* ou em *Somente leitura* e a versão do app (clique abre o *Sobre*).
 
+### Sobre e aviso de versão nova
+
+O botão **Sobre** mostra o ícone, a versão, a data de compilação, a máquina, o caminho e o **SHA-256** do executável, os botões **Abrir** das pastas de dados e de logs e **Copiar informações** (para mandar ao suporte). Os avisos por e-mail e Chat levam a versão do app no rodapé.
+
+Para ser avisado de versão nova, preencha **Pasta de atualização** (aba *Configurações*, em *Geração e cópia*) com a pasta de rede onde fica o `MonitorSVN.exe` novo. Ao abrir o app e depois de cada varredura ele lê a versão desse arquivo (só lê; nunca copia nem executa). Se for mais nova, aparece **Nova versão vX** no rodapé (clique abre o *Sobre*) e um aviso na *Central de avisos*. A atualização é manual: feche o app e copie o arquivo.
+
 ### Cancelar, lista vazia e copiar detalhes
 
 - **Cancelar:** durante a varredura aparece **Cancelar** na barra de status. Ele interrompe a leitura do SVN e a conferência de DDL; o disparo de builds já iniciado termina (parar no meio faria o mesmo commit disparar de novo). Cancelada, a varredura não avança a marca da última verificação: a próxima rodada repete. Na *Conferência de DDL*, **Explicar** vira **Cancelar** enquanto roda, e na *Consulta SVN*, **Consultar** também.

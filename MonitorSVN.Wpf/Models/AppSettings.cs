@@ -35,6 +35,9 @@ public sealed class AppSettings
     /// </summary>
     public string ControlFolder { get; set; } = "";
 
+    /// <summary>Pasta onde fica o MonitorSVN.exe novo. Se la houver versao mais nova, o app avisa (nao atualiza sozinho).</summary>
+    public string UpdateFolder { get; set; } = "";
+
     /// <summary>Ao gerar uma versao, inicia o fechamento sozinho e, ao terminar, pergunta se quer copiar.</summary>
     public bool AutoClose { get; set; }
 

@@ -72,7 +72,7 @@ public sealed class AlertOutbox
     {
         if (settings.EmailEnabled)
             Enqueue(OutboxChannel.Email, subject, text + Environment.NewLine + Environment.NewLine +
-                $"Enviado pelo Monitor SVN em {now:dd/MM/yyyy HH:mm} ({Environment.MachineName}).", null, now);
+                $"Enviado pelo Monitor SVN v{AppInfo.Version} em {now:dd/MM/yyyy HH:mm} ({Environment.MachineName}).", null, now);
         if (settings.ChatEnabled)
             Enqueue(OutboxChannel.Chat, "", "*" + subject + "*" + Environment.NewLine + text, chatThread, now);
     }

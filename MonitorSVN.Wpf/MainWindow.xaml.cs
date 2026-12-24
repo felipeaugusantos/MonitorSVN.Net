@@ -116,6 +116,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             if (_store.LoadWarnings.Count > 0) ShowWarning(string.Join(Environment.NewLine, _store.LoadWarnings));
+            _ = CheckUpdateAsync();
             // primeiro uso (sem repositorio ou diretorios): abre direto nas configuracoes
             if (string.IsNullOrWhiteSpace(_settings.SvnUrl) || _settings.Directories.Count == 0) tabs.SelectedIndex = 1;
             await UpdateRoleAsync();
@@ -143,6 +144,7 @@ public partial class MainWindow : Window
         txtBuildUrl.Text = _settings.BuildUrlTemplate;
         txtRoot.Text = _settings.GenerationRoot;
         txtControl.Text = _settings.ControlFolder;
+        txtUpdate.Text = _settings.UpdateFolder;
         txtSlowMinutes.Text = _settings.SlowAfterMinutes.ToString();
         txtScanMinutes.Text = _settings.ScanIntervalMinutes.ToString();
         chkAutoClose.IsChecked = _settings.AutoClose;
@@ -159,6 +161,7 @@ public partial class MainWindow : Window
         _settings.BuildUrlTemplate = txtBuildUrl.Text.Trim();
         _settings.GenerationRoot = txtRoot.Text.Trim();
         _settings.ControlFolder = txtControl.Text.Trim();
+        _settings.UpdateFolder = txtUpdate.Text.Trim();
         _settings.SlowAfterMinutes = AlertCollector.ParseMinutes(txtSlowMinutes.Text, _settings.SlowAfterMinutes);
         txtSlowMinutes.Text = _settings.SlowAfterMinutes.ToString();   // valor invalido volta ao anterior
         _settings.ScanIntervalMinutes = AlertCollector.ParseMinutes(txtScanMinutes.Text, _settings.ScanIntervalMinutes);
@@ -359,10 +362,8 @@ public partial class MainWindow : Window
 
     private void BtnAbout_Click(object sender, RoutedEventArgs e)
     {
-        var version = AppVersion();
-
-        MessageDialog.Info(this, "Sobre",
-            $"Nome: Monitor SVN{Environment.NewLine}Desenvolvedor: Felipe Santos{Environment.NewLine}Versão: {version}");
+        CollectSettings();
+        new AboutWindow(this, _store.Folder, _updateAvailable, _updatePath).ShowDialog();
     }
 
     /// <summary>
@@ -569,6 +570,7 @@ public partial class MainWindow : Window
         finally
         {
             btnCancelScan.Visibility = Visibility.Collapsed;
+            _ = CheckUpdateAsync();
             _scanCts?.Dispose();
             _scanCts = null;
             if (cancelled)
@@ -1328,12 +1330,33 @@ public partial class MainWindow : Window
         else detailPanel.Visibility = Visibility.Collapsed;
     }
 
-    private static string AppVersion()
+    private static string AppVersion() => AppInfo.Version;
+
+    private string? _updateAvailable, _updatePath, _updateNoticed;
+
+    /// <summary>Procura um MonitorSVN.exe mais novo na pasta de atualizacao e mostra o aviso no rodape. So le; nunca copia nem executa.</summary>
+    private async Task CheckUpdateAsync()
     {
-        var v = System.Reflection.Assembly.GetExecutingAssembly()
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
-        var plus = v.IndexOf('+');
-        return plus >= 0 ? v[..plus] : v;
+        try
+        {
+            var found = await AppInfo.FindNewerAsync(_settings.UpdateFolder, AppInfo.Version, TimeSpan.FromSeconds(10), CancellationToken.None);
+            _updateAvailable = found?.Latest.ToString();
+            _updatePath = found?.Path;
+            stUpdate.Visibility = found is null ? Visibility.Collapsed : Visibility.Visible;
+            if (found is null) return;
+            stUpdate.Text = $"Nova versão v{_updateAvailable}";
+            stUpdate.ToolTip = $"Há uma versão mais nova em {_updatePath}. Clique para ver detalhes.";
+            if (_updateNoticed != _updateAvailable)
+            {
+                _updateNoticed = _updateAvailable;
+                Record(NoticeKind.Monitor, NoticeSeverity.Info, "Nova versão do Monitor SVN",
+                    $"A versão v{_updateAvailable} está em {_updatePath} (esta é a v{AppInfo.Version}). Feche o app e copie o arquivo novo.");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Warn("Nao foi possivel verificar a versao nova.", ex);
+        }
     }
 
     private string _ddlText = "DDL: aguardando";
@@ -1417,7 +1440,8 @@ public partial class MainWindow : Window
         {
             var root = ConnectionTester.TestFolder("Pasta raiz de geração", _settings.GenerationRoot, required: true);
             var control = ConnectionTester.TestFolder("Pasta de controle", _settings.ControlFolder, required: false);
-            return Task.FromResult(new ConnectionTestResult(root.Ok && control.Ok, root.Message + " " + control.Message));
+            var update = ConnectionTester.TestFolder("Pasta de atualização", _settings.UpdateFolder, required: false);
+            return Task.FromResult(new ConnectionTestResult(root.Ok && control.Ok && update.Ok, $"{root.Message} {control.Message} {update.Message}"));
         }), "Teste das pastas");
 
     private void MnuAvisos_Click(object sender, RoutedEventArgs e) =>

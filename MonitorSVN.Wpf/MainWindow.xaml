@@ -595,6 +595,9 @@
                                     <TextBlock Text="Pasta de controle (vários operadores)" Style="{StaticResource Label}" Margin="0,10,0,4"/>
                                     <TextBox x:Name="txtControl" LostFocus="TxtControl_LostFocus"
                                              ToolTip="Pasta de rede compartilhada entre os operadores. Só um Monitor SVN por vez monitora; os outros ficam em somente leitura. Também guarda o padrão de arquivos e a memória de ZIPs. Vazio = desligado. Vale depois de reabrir o programa."/>
+                                    <TextBlock Text="Pasta de atualização (onde fica o MonitorSVN.exe novo)" Style="{StaticResource Label}" Margin="0,10,0,4"/>
+                                    <TextBox x:Name="txtUpdate"
+                                             ToolTip="Opcional. Se houver nesta pasta um MonitorSVN.exe de versão mais nova, o app avisa na barra de status. Não atualiza sozinho: você copia o arquivo."/>
                                     <DockPanel Margin="0,12,0,0">
                                         <Button x:Name="btnTestFolders" DockPanel.Dock="Left" Content="Testar pastas" Height="32" Padding="16,0" Click="BtnTestFolders_Click"
                                                 ToolTip="Confere se a pasta raiz e a pasta de controle estão acessíveis"/>
@@ -712,6 +715,8 @@
                                MouseLeftButtonUp="StDdl_Click" ToolTip="Conferência de DDL: clique para abrir"/>
                     <TextBlock x:Name="stMode" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0"
                                ToolTip="Esta instância monitora ou só acompanha?"/>
+                    <TextBlock x:Name="stUpdate" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" Margin="18,0,0,0" Cursor="Hand"
+                               Visibility="Collapsed" MouseLeftButtonUp="StVersion_Click"/>
                     <TextBlock x:Name="stVersion" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0" Cursor="Hand"
                                MouseLeftButtonUp="StVersion_Click" ToolTip="Sobre"/>
                 </StackPanel>
