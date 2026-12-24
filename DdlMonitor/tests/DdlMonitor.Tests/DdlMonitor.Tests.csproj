@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\DdlMonitor\DdlMonitor.csproj" />
+    <ProjectReference Include="..\..\src\DdlMonitor.Core\DdlMonitor.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

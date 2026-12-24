@@ -92,10 +92,18 @@ Agendador de Tarefas, ação "Iniciar um programa":
 - Defina as variáveis `DDLMONITOR_...` na conta que executa a tarefa.
 - `svn.exe` precisa estar no PATH dessa conta (ou use `Svn.Executable`).
 
+## Dentro do Monitor SVN
+
+O mesmo código (`DdlMonitor.Core`) roda dentro do Monitor SVN a cada varredura, usando as pastas do SVN, o MySQL e o Diário que o app já tem configurados. Nesse modo o banco modelo é achado pelo nome da versão (sem `VersionMap`) e os arquivos ficam em `%APPDATA%\MonitorSVN\DdlMonitor\`. Veja o README do Monitor SVN. O `DdlMonitor.exe` avulso continua existindo para rodar agendado num servidor.
+
+**Pasta acima das versões:** em `Svn.Folders` pode entrar tanto a pasta de uma versão (`...379.48.2.30.72.461`) quanto uma pasta que contém várias (`...379.48.02.30.FECHADAS`); neste caso o req é associado às subpastas de versão que o commit alterou (cópias de pasta inteira não contam).
+
+**Sem VersionMap:** se a versão não casa com nenhum prefixo do `VersionMap`, vale a convenção `BANCO_AUTCOM_<versão sem a build>` quando o banco existe no servidor (modo Monitor SVN).
+
 ## Estrutura
 
 ```
-src/DdlMonitor/
+src/DdlMonitor.Core/   biblioteca (usada pelo exe e pelo Monitor SVN)
   Configuration/  opções (appsettings + variáveis de ambiente)
   Svn/            svn.exe via Process, parser do --xml, extração do req
   Scripts/        IDdlSource: pasta, Diário, composição; pasta scripts/ e modelo
@@ -104,6 +112,7 @@ src/DdlMonitor/
   Analysis/       ObjectClassifier e MonitorRunner (orquestração)
   State/          state.json
   Reporting/      texto, CSV, gravação e SMTP
+src/DdlMonitor/        console (Program.cs): comandos rodar, novo e reqs
 tests/DdlMonitor.Tests/   xUnit (parser, classificador, runner com SVN/banco/estado falsos)
 scripts/                  LEIA-ME.txt, _modelo.sql, 474378.sql (exemplo)
 ```

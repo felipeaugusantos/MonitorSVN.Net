@@ -81,6 +81,9 @@ public sealed class AppSettings
     /// <summary>Confere INSERT/UPDATE/DELETE com SELECT no banco (so leitura).</summary>
     public bool ScriptsCheckData { get; set; } = true;
 
+    /// <summary>A cada varredura, confere nos bancos modelo se os scripts DDL dos reqs commitados ja foram aplicados (so leitura).</summary>
+    public bool DdlWatchEnabled { get; set; } = true;
+
     /// <summary>De quantos em quantos minutos o SVN e consultado (alinhado ao relogio: 60 = hora cheia).</summary>
     public int ScanIntervalMinutes { get; set; } = 60;
 

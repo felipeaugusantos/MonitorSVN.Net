@@ -29,4 +29,9 @@
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Conferencia dos scripts DDL por versao (roda a cada varredura); o mesmo codigo vale para o DdlMonitor.exe avulso -->
+    <ProjectReference Include="..\DdlMonitor\src\DdlMonitor.Core\DdlMonitor.Core.csproj" />
+  </ItemGroup>
+
 </Project>

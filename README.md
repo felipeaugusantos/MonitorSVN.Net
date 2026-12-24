@@ -329,6 +329,22 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   - **Layout.** A tabela ocupa 2/3 da altura e o detalhe 1/3 (o divisor é arrastável). Mensagens de erro no rodapé
     aparecem em vermelho. O tooltip de cada combo de banco mostra o nome completo.
 
+
+### Conferência dos scripts DDL dos requisitos
+
+A cada varredura o Monitor SVN também confere, **sem você pedir**, se o script DDL de cada requisito commitado já foi aplicado nos bancos modelo, e avisa onde ainda falta. É o [DdlMonitor](DdlMonitor/README.md) rodando por dentro do app: **não há nada a configurar à parte**. Ele usa o que já está preenchido:
+
+- as pastas do SVN (os diretórios monitorados), o `svn.exe` e a URL do SVN;
+- o MySQL e o Diário da tela **Scripts a rodar** (usuário e senha protegidos pelo Windows).
+
+Como funciona: pega o número do req na mensagem do commit (`Req. 474378`), descobre em quais pastas de versão ele saiu, lê o DDL do req (primeiro a pasta `scripts` do DdlMonitor, depois o dicionário de DDL do Diário), e confere no `information_schema` do banco modelo da versão: tabela, coluna, índice e tipo de `MODIFY`/`CHANGE`. Comando que não dá para conferir (INSERT, UPDATE, DROP...) vai para conferência manual; nunca é dado como aplicado. **Só lê: nunca executa DDL.**
+
+- O banco modelo é achado pelo nome da versão: `379.48.2.30.74.150.100.21` → `BANCO_AUTCOM_379_48_02_30_74_150_100` (a última parte é a build e não conta). Se o banco não existe no servidor, ou a pasta tem sufixo (`74.111_CLIENTE`), o req dessa versão não é conferido e aparece um aviso.
+- O aviso sai uma vez, pelos mesmos canais dos outros (bandeja, e-mail e Chat), com a frase `REQ 474378 saiu nas versões ... Aplicar em: BANCO (faltam: TCOCMD, IDX_TCOCMD_02)`. Rodar de novo sem novidades não repete. Avisa de novo se sair outro commit do mesmo req ou se o resultado mudar; quando tudo foi aplicado, o req sai da lista sozinho.
+- Req sem script (nem em `scripts`, nem no Diário) aparece como **sem script cadastrado**: cole o DDL em `%APPDATA%\MonitorSVN\DdlMonitor\scripts\<req>.sql` (arquivos `<req>.sql` ou `<req>_02.sql`, UTF-8 ou Latin1).
+- Relatórios `.txt` e `.csv` em `%APPDATA%\MonitorSVN\DdlMonitor\reports\`. O estado (última revisão e o que já foi avisado) fica em `state.json` na mesma pasta; apague-o para reavisar tudo.
+- Liga e desliga em **Configurações → Conferir os scripts DDL dos requisitos a cada varredura** (vem ligado). Só roda quando o MySQL (host e usuário) e ao menos um diretório estão configurados, e só na máquina que monitora. Falha da conferência vira aviso e nunca atrapalha a varredura.
+
 ### Menu do botão direito na linha
 
 | Item | O que faz |
@@ -596,7 +612,7 @@ Tudo fica em `%APPDATA%\MonitorSVN` (ou na pasta indicada pela variável de ambi
 
 | Arquivo | Para quê |
 |---|---|
-| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`, o banco de cada versão em `ScriptsDatabases`, `ScriptsSuggestDatabase`, `ScriptsCompareNullDefault`, `ScriptsCheckData`) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
+| `settings.json` | Configurações, o intervalo da varredura (`ScanIntervalMinutes`), a pasta e as versões da tela Scripts a rodar (`ScriptsRoot`, `ScriptsFolders`, `ScriptsSubfolder`) e do banco modelo (`MySqlHost`, `MySqlPort`, `MySqlUser`, `MySqlDatabase`, o banco de cada versão em `ScriptsDatabases`, `ScriptsSuggestDatabase`, `ScriptsCompareNullDefault`, `ScriptsCheckData`), `DdlWatchEnabled` (conferência dos scripts DDL a cada varredura) e a última revisão lida de cada diretório (`LastRevisions`). Senhas (Jenkins, SMTP, MySQL) e o endereço do webhook do Chat ficam protegidos pelo Windows, nunca em texto puro. |
 | `entries.json` | Histórico da tabela (90 dias), com o item da fila e o número do build no Jenkins de cada linha. |
 | `scripts_rodados.json` | Scripts que você marcou como rodados na tela Scripts a rodar (servidor, banco, nome, tamanho e data). Só deste computador. |
 | `logs\monitorsvn-AAAAMMDD.log` | Log do dia. Registra também cada fechamento e cópia (com usuário, origem, destino e SHA-256). Apagado após 30 dias. |

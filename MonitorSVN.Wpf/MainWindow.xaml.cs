@@ -139,6 +139,7 @@ public partial class MainWindow : Window
         txtSlowMinutes.Text = _settings.SlowAfterMinutes.ToString();
         txtScanMinutes.Text = _settings.ScanIntervalMinutes.ToString();
         chkAutoClose.IsChecked = _settings.AutoClose;
+        chkDdlWatch.IsChecked = _settings.DdlWatchEnabled;
         txtUser.Text = _settings.JenkinsUser;
         chkRemember.IsChecked = _settings.RememberCredentials;
         pwdPassword.Password = _settings.RememberCredentials ? _settings.Password : "";
@@ -156,6 +157,7 @@ public partial class MainWindow : Window
         _settings.ScanIntervalMinutes = AlertCollector.ParseMinutes(txtScanMinutes.Text, _settings.ScanIntervalMinutes);
         txtScanMinutes.Text = _settings.ScanIntervalMinutes.ToString();
         _settings.AutoClose = chkAutoClose.IsChecked == true;
+        _settings.DdlWatchEnabled = chkDdlWatch.IsChecked == true;
         _settings.JenkinsUser = txtUser.Text.Trim();
         _settings.RememberCredentials = chkRemember.IsChecked == true;
         _settings.Password = pwdPassword.Password;
@@ -501,6 +503,7 @@ public partial class MainWindow : Window
                 JenkinsClient.SendsCredentialsInsecurely(_settings.BuildUrlTemplate, _settings.JenkinsUser))
                 messages.Insert(0, "Atenção: a URL do Jenkins usa HTTP (sem criptografia) em outra máquina. " +
                                    "Usuário e senha trafegam em texto legível na rede. Use HTTPS.");
+            await RunDdlWatchAsync(messages);
             foreach (var m in messages) AppLog.Warn(m);
             AppLog.Info($"Varredura concluida em {(DateTime.Now - started).TotalSeconds:0.0}s com {messages.Count} aviso(s).");
             if (messages.Count > 0) ShowWarning(string.Join(Environment.NewLine, messages));
@@ -520,6 +523,34 @@ public partial class MainWindow : Window
             _running = false;
             RefreshGrid();
             SaveAll();
+        }
+    }
+
+    /// <summary>Confere os scripts DDL dos reqs commitados (so leitura). Falha aqui vira aviso e nunca derruba a varredura.</summary>
+    private async Task RunDdlWatchAsync(List<string> messages)
+    {
+        if (!DdlWatch.IsReady(_settings)) return;
+        try
+        {
+            lblInfo.Text = "Conferindo os scripts DDL dos requisitos...";
+            var outcome = await DdlWatch.RunAsync(_settings, _store.Folder, CancellationToken.None);
+            foreach (var p in outcome.Problems) messages.Add("DDL: " + p);
+            if (outcome.Subject is null) return;
+
+            AppLog.Warn($"DDL: {outcome.Subject}. Relatorio: {outcome.ReportPath}");
+            try
+            {
+                _tray.Visible = true;
+                _tray.ShowBalloonTip(15000, "Scripts DDL a aplicar", outcome.Subject, System.Windows.Forms.ToolTipIcon.Warning);
+            }
+            catch (Exception ex) { AppLog.Warn("Nao foi possivel mostrar o aviso de DDL na bandeja.", ex); }
+            _outbox.EnqueueNotice("Monitor SVN: " + outcome.Subject, outcome.Text, _settings, DateTime.Now);
+            _ = FlushOutboxAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Warn("Conferencia dos scripts DDL falhou.", ex);
+            messages.Add("DDL: " + ex.Message);
         }
     }
 

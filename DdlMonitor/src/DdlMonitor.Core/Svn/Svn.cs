@@ -8,11 +8,42 @@ using DdlMonitor.Configuration;
 
 namespace DdlMonitor.Svn;
 
-public sealed record SvnChangedPath(string Action, string Path);
+public sealed record SvnChangedPath(string Action, string Path, bool IsCopy = false);
 
 public sealed record SvnCommit(long Revision, string Author, DateTimeOffset Date, string Message, IReadOnlyList<SvnChangedPath> Paths)
 {
     public int? Req => ReqExtractor.Extract(Message);
+}
+
+/// <summary>Pastas de versao (ex.: 379.48.2.30.74.150.100.21) tocadas por um commit de uma pasta monitorada.</summary>
+public static class SvnVersionFolders
+{
+    private static readonly Regex VersionDir = new(@"^\d+(\.\d+){3,}([_-][A-Za-z0-9_-]+)?$", RegexOptions.CultureInvariant);
+
+    public static bool IsVersionDirName(string name) => VersionDir.IsMatch(name);
+
+    /// <summary>
+    /// Se a pasta monitorada e ela mesma uma pasta de versao, e a unica. Senao (pasta acima das versoes), sao as subpastas
+    /// de versao que o commit alterou (copias de pasta inteira, com copyfrom, nao contam).
+    /// </summary>
+    public static IReadOnlyList<string> Expand(string monitoredUrl, SvnCommit commit)
+    {
+        var baseUrl = monitoredUrl.Trim().TrimEnd('/');
+        var name = baseUrl.Split('/').Last();
+        if (IsVersionDirName(name)) return [baseUrl];
+
+        var marker = "/" + name + "/";
+        var found = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in commit.Paths)
+        {
+            if (p.IsCopy) continue;
+            var i = p.Path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (i < 0) continue;
+            var child = p.Path[(i + marker.Length)..].Split('/')[0];
+            if (IsVersionDirName(child)) found.Add(child);
+        }
+        return found.Select(c => baseUrl + "/" + c).ToList();
+    }
 }
 
 public sealed class SvnException(string message, Exception? inner = null) : Exception(message, inner);
@@ -47,7 +78,7 @@ public static class SvnLogParser
             var date = DateTimeOffset.TryParse((string?)e.Element("date"), CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d) ? d : default;
             var paths = e.Element("paths")?.Elements("path")
-                .Select(p => new SvnChangedPath((string?)p.Attribute("action") ?? "", p.Value)).ToList() ?? [];
+                .Select(p => new SvnChangedPath((string?)p.Attribute("action") ?? "", p.Value, p.Attribute("copyfrom-path") is not null)).ToList() ?? [];
             var msg = ((string?)e.Element("msg") ?? "").TrimStart('\uFEFF').Trim();
             list.Add(new SvnCommit(rev, (string?)e.Element("author") ?? "", date, msg, paths));
         }

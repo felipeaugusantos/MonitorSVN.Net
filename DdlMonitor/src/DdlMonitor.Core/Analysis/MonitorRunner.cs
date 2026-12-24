@@ -33,7 +33,7 @@ public sealed class MonitorRunner(
     ISvnClient svn,
     IDdlSource source,
     ISchemaInspector schemaInspector,
-    VersionDatabaseMapper mapper,
+    IDatabaseResolver resolver,
     IStateStore stateStore,
     ILogger<MonitorRunner> log,
     Func<DateTimeOffset>? clock = null)
@@ -64,18 +64,21 @@ public sealed class MonitorRunner(
                 foreach (var c in commits.Where(c => c.Req is not null).OrderBy(c => c.Revision))
                 {
                     var req = c.Req!.Value;
-                    var item = state.Watch.FirstOrDefault(w => w.Req == req && string.Equals(w.Folder, folder, StringComparison.OrdinalIgnoreCase));
-                    if (item is null)
+                    foreach (var versionFolder in SvnVersionFolders.Expand(folder, c))
                     {
-                        item = new WatchItem { Req = req, Folder = folder };
-                        state.Watch.Add(item);
+                        var item = state.Watch.FirstOrDefault(w => w.Req == req && string.Equals(w.Folder, versionFolder, StringComparison.OrdinalIgnoreCase));
+                        if (item is null)
+                        {
+                            item = new WatchItem { Req = req, Folder = versionFolder };
+                            state.Watch.Add(item);
+                        }
+                        if (c.Revision > item.Revision)
+                        {
+                            item.Revision = c.Revision; item.Author = c.Author; item.Date = c.Date;
+                            item.Signature = null; // commit novo do mesmo req: reavalia e reavisa
+                        }
+                        fresh.Add((req, versionFolder));
                     }
-                    if (c.Revision > item.Revision)
-                    {
-                        item.Revision = c.Revision; item.Author = c.Author; item.Date = c.Date;
-                        item.Signature = null; // commit novo do mesmo req: reavalia e reavisa
-                    }
-                    fresh.Add((req, folder));
                 }
                 if (commits.Count > 0) state.LastRevision[folder] = Math.Max(last ?? 0, commits.Max(c => c.Revision));
             }
@@ -103,7 +106,7 @@ public sealed class MonitorRunner(
         foreach (var w in state.Watch)
         {
             if (!parsed.ContainsKey(w.Req)) continue;
-            var db = mapper.Resolve(w.Folder)?.Database;
+            var db = resolver.ResolveDatabase(w.Folder);
             if (db is null) continue;
             itemDb[w] = db;
             if (!dbTables.TryGetValue(db, out var set)) dbTables[db] = set = new(StringComparer.OrdinalIgnoreCase);
