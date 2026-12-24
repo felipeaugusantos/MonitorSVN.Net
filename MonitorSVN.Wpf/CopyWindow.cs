@@ -10,10 +10,12 @@ namespace MonitorSVN;
 /// </summary>
 public sealed class CopyWindow : Window
 {
-    private sealed record Option(string Path, bool ToCreate)
+    private sealed record Option(string Path, bool ToCreate, string? Note = null)
     {
-        public override string ToString() => ToCreate ? $"{Path}   (pasta nova, será criada)" : Path;
+        public override string ToString() => (ToCreate ? $"{Path}   (pasta nova, será criada)" : Path) + (Note is null ? "" : "   " + Note);
     }
+
+    private readonly Func<CancellationToken, Task<IReadOnlyList<string>>>? _listJobs;
 
     private readonly string _project;
     private readonly string _name;
@@ -34,9 +36,11 @@ public sealed class CopyWindow : Window
     private bool _finished;
     private int _refreshVersion;
 
-    public CopyWindow(Window owner, string projectPath, bool cloud, IEnumerable<string> targetRoots, ProjectAnalyzer? analyzer = null)
+    public CopyWindow(Window owner, string projectPath, bool cloud, IEnumerable<string> targetRoots, ProjectAnalyzer? analyzer = null,
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? listJobs = null)
     {
         _analyzer = analyzer;
+        _listJobs = listJobs;
         _project = projectPath.TrimEnd('\\', '/');
         _name = System.IO.Path.GetFileName(_project);
         _cloud = cloud;
@@ -104,11 +108,57 @@ public sealed class CopyWindow : Window
             return;
         }
 
-        var options = found.Select(p => new Option(p, false)).ToList();
+        // regra de release: a ultima de cada versao vai para VERSOES, as demais para _VERSOES_INDIVIDUAIS (so consulta o Jenkins)
+        var verdict = ReleaseVerdict.Unknown;
+        string? latest = null, releaseNote = null;
+        IReadOnlyList<string> jobs = Array.Empty<string>();
+        if (_listJobs is not null && ReleaseRules.Parse(_name) is not null)
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                jobs = await _listJobs(timeout.Token);
+                (verdict, latest) = ReleaseRules.Evaluate(_name, jobs);
+                releaseNote = verdict == ReleaseVerdict.Latest
+                    ? "Esta é a última release desta versão: o destino é a pasta VERSOES."
+                    : $"Esta não é a última release (a última é {latest}): o destino é _VERSOES_INDIVIDUAIS.";
+            }
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested) { Audit("cancelado", reason: "consulta ao Jenkins cancelada"); Close(); return; }
+            catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException or UriFormatException or System.Text.Json.JsonException)
+            {
+                AppLog.Warn($"{_title}: nao foi possivel consultar a ultima release no Jenkins.", ex);
+                releaseNote = "Não foi possível consultar o Jenkins; a regra da última release não foi aplicada.";
+            }
+        }
+        var mainRoot = CopyRules.DefaultTargetRoots[0];
+        bool InMain(string p) => CopyRules.IsInside(p, mainRoot);
+        bool InIndividual(string p) => CopyRules.IsInside(p, CopyRules.IndividualRoot);
+        var options = found.Select(p => new Option(p, false, verdict switch
+        {
+            ReleaseVerdict.NotLatest when InMain(p) => "⚠ não é a última release: deveria estar em _VERSOES_INDIVIDUAIS",
+            ReleaseVerdict.Latest when InIndividual(p) => "⚠ última release: normalmente vai para VERSOES",
+            _ => null
+        })).OrderBy(o => o.Note is null ? 0 : 1).ToList();
         if (options.Count == 0)
         {
-            var proposed = roots.Any(r => string.Equals(r.TrimEnd('\\'), CopyRules.IndividualRoot, StringComparison.OrdinalIgnoreCase))
+            var individualProposal = roots.Any(r => string.Equals(r.TrimEnd('\\'), CopyRules.IndividualRoot, StringComparison.OrdinalIgnoreCase))
                 ? CopyRules.NewDestinationFor(_name, _cloud) : null;
+            string? proposed = individualProposal;
+            if (verdict == ReleaseVerdict.Latest && roots.Any(r => string.Equals(r.TrimEnd('\\'), mainRoot, StringComparison.OrdinalIgnoreCase)))
+            {
+                // pasta do cliente em VERSOES: a mesma onde estao as outras releases desta versao
+                var siblings = ReleaseRules.Releases(_name, jobs)
+                    .Where(j => !string.Equals(j, _name, StringComparison.OrdinalIgnoreCase)).Take(5)
+                    .SelectMany(j => CopyRules.DestinationNames(j, _cloud)).ToList();
+                var parent = siblings.Count == 0 ? null : await Task.Run(() =>
+                    DestinationFinder.Find(new List<string> { mainRoot }, siblings, null, _cts.Token)
+                        .Select(System.IO.Path.GetDirectoryName).FirstOrDefault(d => d is not null), _cts.Token);
+                if (parent is not null)
+                    proposed = System.IO.Path.Combine(parent, _cloud ? _name : _name + "_LOCAL");
+                else
+                    releaseNote += " Não achei em VERSOES a pasta das outras releases; será proposta _VERSOES_INDIVIDUAIS.";
+            }
             if (proposed is null)
             {
                 Fail($"Não foi encontrada pasta de destino com o mesmo nome do projeto:\n{_name}", "pasta de destino nao encontrada");
@@ -125,6 +175,7 @@ public sealed class CopyWindow : Window
             if (options.Count > 1) Audit("destinos_encontrados", reason: $"{options.Count} destinos encontrados; aguardando escolha");
         }
 
+        if (releaseNote is not null) _info.Text += "\n\n" + releaseNote;
         _bar.Visibility = Visibility.Collapsed;
         _list.ItemsSource = options;
         _list.Visibility = Visibility.Visible;

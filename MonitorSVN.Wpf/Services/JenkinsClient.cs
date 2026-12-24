@@ -73,6 +73,19 @@ public sealed class JenkinsClient : IDisposable
         return response.StatusCode;
     }
 
+    /// <summary>Nomes de todos os jobs da raiz do Jenkins (somente leitura).</summary>
+    public async Task<IReadOnlyList<string>> ListJobNamesAsync(CancellationToken ct)
+    {
+        using var response = await _http.GetAsync("api/json?tree=jobs[name]", ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var names = new List<string>();
+        if (doc.RootElement.TryGetProperty("jobs", out var jobs))
+            foreach (var j in jobs.EnumerateArray())
+                if (j.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } s) names.Add(s);
+        return names;
+    }
+
     public async Task<bool> JobExistsAsync(string name, CancellationToken ct)
     {
         using var response = await _http.GetAsync($"job/{Uri.EscapeDataString(name)}/api/json", ct);

@@ -1216,7 +1216,13 @@ public partial class MainWindow : Window
 
         var roots = CopyRules.DefaultTargetRoots.Concat(_settings.ExtraCopyTargets)
             .Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        new CopyWindow(this, folder, cloud, roots, _analyzer).ShowDialog();
+        var jenkinsUrl = _settings.JenkinsUrl; var jenkinsUser = _settings.JenkinsUser; var jenkinsPass = _settings.Password;
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? listJobs = string.IsNullOrWhiteSpace(jenkinsUrl) ? null : async ct =>
+        {
+            using var jenkins = new JenkinsClient(jenkinsUrl, jenkinsUser, jenkinsPass);
+            return await jenkins.ListJobNamesAsync(ct);
+        };
+        new CopyWindow(this, folder, cloud, roots, _analyzer, listJobs).ShowDialog();
     }
 
     private void MnuCancelClosing_Click(object sender, RoutedEventArgs e)

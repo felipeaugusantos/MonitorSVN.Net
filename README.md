@@ -569,6 +569,16 @@ Nas versões **prontas para copiar** (geradas e com a pasta Local ou Cloud já e
 
 A busca é a mesma da janela Copiar, só lê as pastas, roda em segundo plano com cache e se atualiza ao abrir, após varredura/fechamento e a cada 5 minutos. Em telas estreitas (menos de 1100 px) a coluna some, e Início/Término/Hora só aparecem em telas largas.
 
+## Última release de cada versão
+
+Na janela **Copiar** vale a regra: a **última release** de cada versão vai para a pasta **VERSOES**; as anteriores vão para **_VERSOES_INDIVIDUAIS**. Em `379.48.2.30.74.150.100.21`, o `.21` é o build e `379.48.2.30.74.150.100` é a versão; a última release é o maior build entre os jobs do Jenkins com esse prefixo (`_CLOUD`/`_LOCAL` são ignorados).
+
+- A janela consulta o Jenkins (só leitura, até 15 s) e mostra se a pasta é a última release e para onde deve ir.
+- Destino existente na contramão fica marcado com ⚠ e vai para o fim da lista; nada é bloqueado.
+- Destino inexistente: a última release é proposta ao lado das releases anteriores em VERSOES (se não achar, em _VERSOES_INDIVIDUAIS, com aviso); as demais em _VERSOES_INDIVIDUAIS.
+- Sem build no nome (cópias específicas), Jenkins sem URL ou fora do ar: a janela funciona como antes e avisa que a regra não foi aplicada.
+- Mover releases antigas que já estão em VERSOES não faz parte desta regra, e a coluna Destino da lista ainda não a usa.
+
 ## Fechamento automático
 
 Marque **Fechar a versão automaticamente ao gerar** (seção GERAÇÃO). Aí, a cada versão que passa para **Gerado**:
