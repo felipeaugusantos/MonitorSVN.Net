@@ -116,6 +116,8 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             if (_store.LoadWarnings.Count > 0) ShowWarning(string.Join(Environment.NewLine, _store.LoadWarnings));
+            // primeiro uso (sem repositorio ou diretorios): abre direto nas configuracoes
+            if (string.IsNullOrWhiteSpace(_settings.SvnUrl) || _settings.Directories.Count == 0) tabs.SelectedIndex = 1;
             await UpdateRoleAsync();
             AppLog.Info("Papel desta instancia: " + (!_role.Enabled ? "unico (sem pasta de controle)"
                 : _role.IsMonitor ? "monitor" : "somente leitura") + ".");
@@ -1323,6 +1325,55 @@ public partial class MainWindow : Window
     }
 
     private void StNotices_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => MnuAvisos_Click(sender, new RoutedEventArgs());
+
+    // ---------------------------------------------------------------- aba Configuracoes: "Testar conexao"
+
+    private void ShowTest(System.Windows.Controls.TextBlock target, ConnectionTestResult r)
+    {
+        target.Text = (r.Ok ? "✓ " : "✗ ") + r.Message;
+        target.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, r.Ok ? "SuccessBrush" : "DangerBrush");
+    }
+
+    /// <summary>Roda um teste de conexao sem travar a tela e mostra o resultado ao lado do botao. Nunca altera nada.</summary>
+    private async Task RunTestAsync(System.Windows.Controls.Button button, System.Windows.Controls.TextBlock target, Func<CancellationToken, Task<ConnectionTestResult>> test)
+    {
+        CollectSettings();   // testa o que esta na tela agora, mesmo sem ter salvo
+        button.IsEnabled = false;
+        target.Text = "Testando…";
+        target.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextMutedBrush");
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            ShowTest(target, await test(cts.Token));
+        }
+        catch (OperationCanceledException) { ShowTest(target, ConnectionTestResult.Fail("sem resposta (tempo esgotado).")); }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Teste de conexao falhou.", ex);
+            ShowTest(target, ConnectionTestResult.Fail(ex.Message));
+        }
+        finally { button.IsEnabled = true; }
+    }
+
+    private async void BtnTestSvn_Click(object sender, RoutedEventArgs e) =>
+        await SafeAsync(() => RunTestAsync(btnTestSvn, txtSvnTest, ct => ConnectionTester.TestSvnAsync(_settings, ct)), "Teste do SVN");
+
+    private async void BtnTestJenkins_Click(object sender, RoutedEventArgs e) =>
+        await SafeAsync(() => RunTestAsync(btnTestJenkins, txtJenkinsTest, ct => ConnectionTester.TestJenkinsAsync(_settings, ct)), "Teste do Jenkins");
+
+    private async void BtnTestMySql_Click(object sender, RoutedEventArgs e) =>
+        await SafeAsync(() => RunTestAsync(btnTestMySql, txtDbTest, ct => ConnectionTester.TestMySqlAsync(_settings, ct)), "Teste do MySQL");
+
+    private async void BtnTestDiario_Click(object sender, RoutedEventArgs e) =>
+        await SafeAsync(() => RunTestAsync(btnTestDiario, txtDbTest, ct => ConnectionTester.TestDiarioAsync(_settings, ct)), "Teste do Diário");
+
+    private async void BtnTestFolders_Click(object sender, RoutedEventArgs e) =>
+        await SafeAsync(() => RunTestAsync(btnTestFolders, txtFoldersTest, _ =>
+        {
+            var root = ConnectionTester.TestFolder("Pasta raiz de geração", _settings.GenerationRoot, required: true);
+            var control = ConnectionTester.TestFolder("Pasta de controle", _settings.ControlFolder, required: false);
+            return Task.FromResult(new ConnectionTestResult(root.Ok && control.Ok, root.Message + " " + control.Message));
+        }), "Teste das pastas");
 
     private void MnuAvisos_Click(object sender, RoutedEventArgs e) =>
         OpenSingle(ref _noticesWin, () => new NoticesWindow(this, _notices, OpenDdlForReq));

@@ -336,6 +336,20 @@ As janelas do app seguem o mesmo padrão visual (cabeçalho, cartões, rodapé c
 
 A **barra de status** no rodapé mostra, à esquerda, a mensagem da varredura (com progresso) e, à direita: builds em andamento, versões com erro (em vermelho quando houver), situação da conferência de DDL (em dia, a aplicar, problemas, falhou ou desligado, com a hora; clique abre a *Conferência de DDL*), se esta instância está *Monitorando* ou em *Somente leitura* e a versão do app (clique abre o *Sobre*).
 
+### Abas Monitor e Configurações
+
+A janela principal tem duas abas. **Monitor** mostra a lista de monitoramentos na largura toda; **Configurações** reúne tudo que antes ficava na coluna da esquerda (repositório SVN e diretórios, Jenkins, geração e cópia, scripts DDL). No primeiro uso, sem repositório ou diretórios, o app já abre em *Configurações*. Cada bloco tem **Testar conexão**, que só lê e usa o que está na tela, mesmo sem salvar:
+
+| Teste | O que confere |
+|---|---|
+| SVN | O repositório e cada diretório monitorado (diz quais falharam e por quê). |
+| Jenkins | Usuário e senha/token na API, sem disparar build. Diferencia acesso recusado (use o token de API), URL que não é a raiz do Jenkins e falha de rede; avisa se a URL é HTTP. |
+| Pastas | Pasta raiz de geração e pasta de controle acessíveis. |
+| MySQL | Conexão e quantos bancos modelo `BANCO_AUTCOM_*` existem. |
+| Diário | Conexão e leitura de `scrger`, `scrcam` e `movalt`. |
+
+O MySQL e o Diário continuam sendo configurados em Consultas → Scripts a rodar.
+
 ### Erros de geração: o que falta resolver
 
 O rodapé mostra **Erros sem solução: n**. Um erro é dado como resolvido quando existe, na mesma versão, uma revisão mais nova que gerou com sucesso; só os que continuam sem isso são contados. **Clique no indicador** para filtrar a lista só com esses erros (de todos os dias); um ✕ aparece enquanto o filtro está ativo e outro clique volta à lista normal. Na coluna *Status*, os erros já superados aparecem em cinza como **Erro resolvido · rNNN**. Ao selecionar uma linha com erro, uma faixa sob a lista mostra o motivo, o provável responsável, se já foi resolvido (e por qual revisão) e o que fazer se não foi: corrigir e fazer novo commit, **Reprocessar** (botão direito) ou **Excluir**.

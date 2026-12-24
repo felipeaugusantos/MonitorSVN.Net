@@ -1,7 +1,7 @@
 <Window x:Class="MonitorSVN.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Monitor SVN" Width="1760" Height="900" MinWidth="1100" MinHeight="600"
+        Title="Monitor SVN" Width="1760" Height="900" MinWidth="900" MinHeight="600"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True"
         WindowStartupLocation="CenterScreen">
@@ -115,6 +115,37 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Abas da janela principal: titulo com sublinhado na aba ativa -->
+        <Style x:Key="PageTabs" TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+        <Style x:Key="PageTab" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Tab" Padding="14,8" Margin="0,0,4,0" Background="Transparent" BorderThickness="0,0,0,3"
+                                BorderBrush="Transparent" Cursor="Hand">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                <Setter TargetName="Tab" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Status como etiqueta (cor + texto) -->
         <DataTemplate x:Key="StatusTemplate">
             <Border x:Name="Pill" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="10"
@@ -166,13 +197,11 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MinWidth="380"/>
-            <ColumnDefinition Width="16"/>
-            <ColumnDefinition Width="3*" MinWidth="640"/>
+            <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <!-- ================= Cabecalho ================= -->
-        <DockPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,16">
+        <DockPanel Grid.Row="0" Margin="0,0,0,16">
             <Button x:Name="btnTheme" DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Center"
                     Content="&#xE708;" ToolTip="Alternar tema claro/escuro" Click="BtnTheme_Click"/>
             <Button x:Name="btnModels" DockPanel.Dock="Right" Content="Modelos" Height="36" Padding="18,0"
@@ -214,125 +243,10 @@
             </StackPanel>
         </DockPanel>
 
-        <!-- ================= Cartao esquerdo: configuracao ================= -->
-        <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource Card}" Padding="0">
-            <ScrollViewer x:Name="leftScroll" VerticalScrollBarVisibility="Auto" SizeChanged="LeftScroll_SizeChanged">
-              <!-- MinHeight = area visivel: com a janela grande a lista de diretorios cresce e ocupa o espaco livre -->
-              <Border x:Name="leftContent" Padding="20,16,20,20">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*" MinHeight="74"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-                  <StackPanel>
-                    <TextBlock Text="Monitorar" Style="{StaticResource CardTitle}"/>
-
-                    <TextBlock Text="REPOSITÓRIO" Style="{StaticResource SectionTitle}" Margin="0,16,0,0"/>
-                    <TextBlock Text="URL do repositório SVN" Style="{StaticResource Label}"/>
-                    <TextBox x:Name="txtSvnUrl"/>
-                    <TextBlock Text="Diretórios/versões monitoradas" Style="{StaticResource Label}"/>
-                  </StackPanel>
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ListBox x:Name="lstDirs"/>
-                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
-                                    ToolTip="Incluir diretório/versão" Margin="0,0,0,6" Click="BtnAddDir_Click"/>
-                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
-                                    ToolTip="Remover diretório/versão" Click="BtnDelDir_Click"/>
-                        </StackPanel>
-                    </Grid>
-
-                  <StackPanel Grid.Row="2">
-                    <TextBlock Text="JENKINS" Style="{StaticResource SectionTitle}"/>
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                            <TextBlock Text="Usuário" Style="{StaticResource Label}" Margin="0,6,0,4"/>
-                            <TextBox x:Name="txtUser"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="0,0,14,0">
-                            <TextBlock Text="Senha ou token de API" Style="{StaticResource Label}" Margin="0,6,0,4"/>
-                            <PasswordBox x:Name="pwdPassword"
-                                         ToolTip="Versões novas do Jenkins recusam a senha em chamadas de API e pedem um token (Jenkins → seu usuário → Configurar → Token de API). Cole o token aqui no lugar da senha."/>
-                        </StackPanel>
-                        <CheckBox x:Name="chkRemember" Grid.Column="2" Content="Lembrar" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
-                    </Grid>
-                    <TextBlock Text="URL de disparo do build" Style="{StaticResource Label}"/>
-                    <TextBox x:Name="txtBuildUrl"/>
-                    <TextBlock Text="URL raiz do Jenkins" Style="{StaticResource Label}"/>
-                    <TextBox x:Name="txtJenkinsUrl"/>
-
-                    <TextBlock Text="GERAÇÃO" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="Pasta raiz de geração" Style="{StaticResource Label}" Margin="0,10,0,4"/>
-                    <TextBox x:Name="txtRoot"/>
-                    <TextBlock Text="Pasta de controle (vários operadores)" Style="{StaticResource Label}" Margin="0,10,0,4"/>
-                    <TextBox x:Name="txtControl" LostFocus="TxtControl_LostFocus"
-                             ToolTip="Pasta de rede compartilhada entre os operadores. Só um Monitor SVN por vez monitora; os outros ficam em somente leitura. Também guarda o padrão de arquivos e a memória de ZIPs. Vazio = desligado. Vale depois de reabrir o programa."/>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="Verificar o SVN a cada" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBox x:Name="txtScanMinutes" Width="60" MaxLength="4" HorizontalContentAlignment="Center"
-                                 ToolTip="Minutos (de 5 a 1440). 60 = toda hora cheia; 15 = :00, :15, :30 e :45. Vale na hora."/>
-                        <TextBlock Text="min" Style="{StaticResource Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="Avisar se um build passar de" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBox x:Name="txtSlowMinutes" Width="60" MaxLength="4" HorizontalContentAlignment="Center"
-                                 ToolTip="Minutos (de 5 a 1440). Passado esse tempo em andamento, o app avisa uma vez."/>
-                        <TextBlock Text="min" Style="{StaticResource Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <CheckBox x:Name="chkAutoClose" Content="Fechar a versão automaticamente ao gerar" Margin="0,10,0,0"
-                              ToolTip="Ao terminar a geração, inicia o fechamento (BAT). Ao concluir, pergunta se quer copiar."/>
-                    <CheckBox x:Name="chkDdlWatch" Content="Conferir os scripts DDL dos requisitos a cada varredura" Margin="0,8,0,0"
-                              ToolTip="Usa o MySQL e o Diário configurados na tela Scripts. Só lê: avisa em quais bancos modelo o script do req ainda precisa ser aplicado."/>
-                    <TextBlock Text="Destinos de cópia extras" Style="{StaticResource Label}" Margin="0,10,0,4"
-                               ToolTip="Pastas de rede onde a cópia também procura a pasta da versão, além das padrão. Vale na hora."/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ListBox x:Name="lstExtraTargets" Height="60"/>
-                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
-                                    ToolTip="Incluir destino de cópia" Margin="0,0,0,6" Click="BtnAddTarget_Click"/>
-                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
-                                    ToolTip="Remover destino de cópia" Click="BtnDelTarget_Click"/>
-                        </StackPanel>
-                    </Grid>
-                    <TextBlock Text="Ignorar commits de" Style="{StaticResource Label}"/>
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="200"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ListBox x:Name="lstIgnored" Height="60"/>
-                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
-                                    ToolTip="Incluir usuário" Margin="0,0,0,6" Click="BtnAddUser_Click"/>
-                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
-                                    ToolTip="Remover usuário" Click="BtnDelUser_Click"/>
-                        </StackPanel>
-                    </Grid>
-                  </StackPanel>
-                </Grid>
-              </Border>
-            </ScrollViewer>
-        </Border>
-
-        <!-- ================= Cartao direito: ultimos monitoramentos ================= -->
-        <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Card}" Padding="0">
+        <!-- ================= Abas: Monitor e Configuracoes ================= -->
+        <TabControl x:Name="tabs" Grid.Row="1" Style="{StaticResource PageTabs}" ItemContainerStyle="{StaticResource PageTab}">
+            <TabItem Header="Monitor">
+                <Border Style="{StaticResource Card}" Padding="0" Margin="0,12,0,0">
             <DockPanel>
                 <Grid DockPanel.Dock="Top" Margin="20,16,20,12">
                     <Grid.ColumnDefinitions>
@@ -598,8 +512,162 @@
             </DockPanel>
         </Border>
 
+
+            </TabItem>
+            <TabItem Header="Configurações">
+                <ScrollViewer x:Name="leftScroll" VerticalScrollBarVisibility="Auto" SizeChanged="LeftScroll_SizeChanged">
+                    <Border x:Name="leftContent" Padding="0,14,0,20">
+                        <StackPanel MaxWidth="880" HorizontalAlignment="Center">
+
+                            <!-- Repositorio SVN -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Repositório SVN" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="URL do repositório SVN" Style="{StaticResource Label}"/>
+                                    <TextBox x:Name="txtSvnUrl"/>
+                                    <TextBlock Text="Diretórios/versões monitoradas" Style="{StaticResource Label}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ListBox x:Name="lstDirs" Height="150"/>
+                                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                                    ToolTip="Incluir diretório/versão" Margin="0,0,0,6" Click="BtnAddDir_Click"/>
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                                    ToolTip="Remover diretório/versão" Click="BtnDelDir_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <DockPanel Margin="0,12,0,0">
+                                        <Button x:Name="btnTestSvn" DockPanel.Dock="Left" Content="Testar conexão" Height="32" Padding="16,0" Click="BtnTestSvn_Click"
+                                                ToolTip="Consulta o repositório e cada diretório configurado (somente leitura)"/>
+                                        <TextBlock x:Name="txtSvnTest" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Jenkins -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Jenkins" Style="{StaticResource CardTitle}"/>
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                            <TextBlock Text="Usuário" Style="{StaticResource Label}" Margin="0,6,0,4"/>
+                                            <TextBox x:Name="txtUser"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                            <TextBlock Text="Senha ou token de API" Style="{StaticResource Label}" Margin="0,6,0,4"/>
+                                            <PasswordBox x:Name="pwdPassword"
+                                                         ToolTip="Versões novas do Jenkins recusam a senha em chamadas de API e pedem um token (Jenkins → seu usuário → Configurar → Token de API). Cole o token aqui no lugar da senha."/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="chkRemember" Grid.Column="2" Content="Lembrar" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+                                    </Grid>
+                                    <TextBlock Text="URL de disparo do build" Style="{StaticResource Label}"/>
+                                    <TextBox x:Name="txtBuildUrl"/>
+                                    <TextBlock Text="URL raiz do Jenkins" Style="{StaticResource Label}"/>
+                                    <TextBox x:Name="txtJenkinsUrl"/>
+                                    <DockPanel Margin="0,12,0,0">
+                                        <Button x:Name="btnTestJenkins" DockPanel.Dock="Left" Content="Testar conexão" Height="32" Padding="16,0" Click="BtnTestJenkins_Click"
+                                                ToolTip="Acessa o Jenkins com o usuário e a senha/token informados (não dispara build)"/>
+                                        <TextBlock x:Name="txtJenkinsTest" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Geracao e copia -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Geração e cópia" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="Pasta raiz de geração" Style="{StaticResource Label}" Margin="0,10,0,4"/>
+                                    <TextBox x:Name="txtRoot"/>
+                                    <TextBlock Text="Pasta de controle (vários operadores)" Style="{StaticResource Label}" Margin="0,10,0,4"/>
+                                    <TextBox x:Name="txtControl" LostFocus="TxtControl_LostFocus"
+                                             ToolTip="Pasta de rede compartilhada entre os operadores. Só um Monitor SVN por vez monitora; os outros ficam em somente leitura. Também guarda o padrão de arquivos e a memória de ZIPs. Vazio = desligado. Vale depois de reabrir o programa."/>
+                                    <DockPanel Margin="0,12,0,0">
+                                        <Button x:Name="btnTestFolders" DockPanel.Dock="Left" Content="Testar pastas" Height="32" Padding="16,0" Click="BtnTestFolders_Click"
+                                                ToolTip="Confere se a pasta raiz e a pasta de controle estão acessíveis"/>
+                                        <TextBlock x:Name="txtFoldersTest" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <TextBlock Text="Verificar o SVN a cada" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="txtScanMinutes" Width="60" MaxLength="4" HorizontalContentAlignment="Center"
+                                                 ToolTip="Minutos (de 5 a 1440). 60 = toda hora cheia; 15 = :00, :15, :30 e :45. Vale na hora."/>
+                                        <TextBlock Text="min" Style="{StaticResource Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="Avisar se um build passar de" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="txtSlowMinutes" Width="60" MaxLength="4" HorizontalContentAlignment="Center"
+                                                 ToolTip="Minutos (de 5 a 1440). Passado esse tempo em andamento, o app avisa uma vez."/>
+                                        <TextBlock Text="min" Style="{StaticResource Label}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="chkAutoClose" Content="Fechar a versão automaticamente ao gerar" Margin="0,10,0,0"
+                                              ToolTip="Ao terminar a geração, inicia o fechamento (BAT). Ao concluir, pergunta se quer copiar."/>
+                                    <TextBlock Text="Destinos de cópia extras" Style="{StaticResource Label}" Margin="0,10,0,4"
+                                               ToolTip="Pastas de rede onde a cópia também procura a pasta da versão, além das padrão. Vale na hora."/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ListBox x:Name="lstExtraTargets" Height="70"/>
+                                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                                    ToolTip="Incluir destino de cópia" Margin="0,0,0,6" Click="BtnAddTarget_Click"/>
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                                    ToolTip="Remover destino de cópia" Click="BtnDelTarget_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="Ignorar commits de" Style="{StaticResource Label}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="260"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ListBox x:Name="lstIgnored" Height="70"/>
+                                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                                    ToolTip="Incluir usuário" Margin="0,0,0,6" Click="BtnAddUser_Click"/>
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                                    ToolTip="Remover usuário" Click="BtnDelUser_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Scripts DDL -->
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Scripts DDL dos requisitos" Style="{StaticResource CardTitle}"/>
+                                    <CheckBox x:Name="chkDdlWatch" Content="Conferir os scripts DDL dos requisitos a cada varredura" Margin="0,10,0,0"
+                                              ToolTip="Usa o MySQL e o Diário configurados na tela Scripts. Só lê: avisa em quais bancos modelo o script do req ainda precisa ser aplicado."/>
+                                    <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Text="O MySQL e o Diário são configurados em Consultas → Scripts a rodar. Aqui você só testa se estão acessíveis."/>
+                                    <DockPanel Margin="0,12,0,0">
+                                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                            <Button x:Name="btnTestMySql" Content="Testar MySQL" Height="32" Padding="16,0" Margin="0,0,8,0" Click="BtnTestMySql_Click"
+                                                    ToolTip="Conecta ao MySQL dos bancos modelo e lista os bancos (somente leitura)"/>
+                                            <Button x:Name="btnTestDiario" Content="Testar Diário" Height="32" Padding="16,0" Click="BtnTestDiario_Click"
+                                                    ToolTip="Conecta ao Diário e confere a leitura de scrger, scrcam e movalt"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="txtDbTest" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
         <!-- ================= Aviso ================= -->
-        <Border x:Name="warnBanner" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0" Padding="14,10"
+        <Border x:Name="warnBanner" Grid.Row="2" Margin="0,12,0,0" Padding="14,10"
                 CornerRadius="8" Background="{DynamicResource DangerSoftBrush}" BorderThickness="1"
                 BorderBrush="{DynamicResource DangerBrush}" Visibility="Collapsed">
             <Grid>
@@ -620,7 +688,7 @@
         </Border>
 
         <!-- ================= Barra de status ================= -->
-        <Border Grid.Row="3" Grid.ColumnSpan="3" Margin="-20,12,-20,0" Padding="20,0" Height="32"
+        <Border Grid.Row="3" Margin="-20,12,-20,0" Padding="20,0" Height="32"
                 Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">

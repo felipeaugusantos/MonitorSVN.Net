@@ -66,6 +66,13 @@ public sealed class JenkinsClient : IDisposable
         return uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback;
     }
 
+    /// <summary>Teste de conexao: GET na API raiz. Devolve o codigo HTTP (200 = ok e credenciais aceitas; 401/403 = recusado).</summary>
+    public async Task<HttpStatusCode> PingAsync(CancellationToken ct)
+    {
+        using var response = await _http.GetAsync("api/json?tree=mode", ct);
+        return response.StatusCode;
+    }
+
     public async Task<bool> JobExistsAsync(string name, CancellationToken ct)
     {
         using var response = await _http.GetAsync($"job/{Uri.EscapeDataString(name)}/api/json", ct);
