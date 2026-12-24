@@ -302,3 +302,91 @@ public class ClientFolderTests
         Assert.DoesNotContain("VersionMap", w);
     }
 }
+
+public class DdlVersionFilterTests
+{
+    [Theory]
+    [InlineData("svn://h/x/379.48.2.30.74.150.100.21", "379.48.02.30")]
+    [InlineData("379.48.2.30.72.461", "379.48.02.30")]
+    [InlineData("379.48.2.40.5", "379.48.02.40")]
+    [InlineData("379.48.02.40", "379.48.02.40")]
+    public void Plain_folder_maps_to_its_ddl_line(string folder, string key) =>
+        Assert.Equal([key], DdlVersionKeys.For(folder));
+
+    [Fact]
+    public void Client_folder_gets_the_line_and_the_client_versions()
+    {
+        var keys = DdlVersionKeys.For("379.48.02.40_MENIL_11092024")!;
+        Assert.Equal(["379.48.02.40", "48.02.40.MENIL", "379.48.02.40.MENIL"], keys);
+        Assert.True(DdlVersionKeys.Matches("48.02.40.MENIL", keys));
+        Assert.True(DdlVersionKeys.Matches("48.02.40.menil", keys));
+        Assert.False(DdlVersionKeys.Matches("48.02.40.MAZA", keys));
+    }
+
+    [Fact]
+    public void Unknown_folder_format_has_no_keys_and_so_no_filter() => Assert.Null(DdlVersionKeys.For("27.18.379"));
+
+    [Theory]
+    [InlineData("379.48.02.30.FECHA", true)]
+    [InlineData("379.48.02.30.DESEN", true)]
+    [InlineData("379.48.02.40", false)]
+    public void State_suffixes_are_ignored(string ddlVersion, bool expected) =>
+        Assert.Equal(expected, DdlVersionKeys.Matches(ddlVersion, ["379.48.02.30"]));
+
+    private static DdlScript Script() => new(1, "tudo", "Diario",
+    [
+        new DdlPart(null, "UPDATE LIVRE SET A=1"),
+        new DdlPart("379.48.02.30", "ALTER TABLE T ADD LINHA30 int;"),
+        new DdlPart("379.48.02.40", "ALTER TABLE T ADD LINHA40 int;"),
+        new DdlPart("48.02.40.MENIL", "ALTER TABLE T ADD SOMENIL int;"),
+    ]);
+
+    [Fact]
+    public void TextFor_keeps_unversioned_parts_and_only_the_matching_versions()
+    {
+        var t30 = Script().TextFor(DdlVersionKeys.For("379.48.2.30.74.150.100.21"));
+        Assert.Contains("LINHA30", t30); Assert.Contains("LIVRE", t30);
+        Assert.DoesNotContain("LINHA40", t30);
+
+        var tMenil = Script().TextFor(DdlVersionKeys.For("379.48.02.40_MENIL_11092024"));
+        Assert.Contains("LINHA40", tMenil); Assert.Contains("SOMENIL", tMenil);
+        Assert.DoesNotContain("LINHA30", tMenil);
+
+        Assert.Equal("tudo", Script().TextFor(null));                         // formato desconhecido: nao filtra
+        Assert.Equal("tudo", new DdlScript(1, "tudo", "pasta").TextFor(["x"])); // arquivo da pasta: sem versao
+    }
+
+    [Fact]
+    public void Builder_groups_rows_by_ddl_version()
+    {
+        DiarioRow R(string col, string v) => new(1, "T", 2, col, null, "INT", "", false, "", false, false, DiarioDdlBuilder.OpNew, v);
+        var parts = DiarioDdlBuilder.BuildParts([R("A", "379.48.02.30"), R("B", "379.48.02.40"), R("C", "379.48.02.30")]);
+        Assert.Equal(["379.48.02.30", "379.48.02.40"], parts.Select(p => p.Version));
+        Assert.Contains("ADD A", parts[0].Text); Assert.Contains("ADD C", parts[0].Text);
+        Assert.DoesNotContain("ADD B", parts[0].Text);
+    }
+
+    private sealed class VersionedSource : IDdlSource
+    {
+        public Task<DdlScriptResult> GetAsync(int req, CancellationToken ct) => Task.FromResult(new DdlScriptResult(
+            new DdlScript(req, "tudo", "Diario", [new DdlPart("379.48.02.30", "CREATE TABLE T30 (A int);")]), []));
+    }
+
+    [Fact]
+    public async Task Req_with_ddl_only_for_line_30_is_not_charged_on_a_line_40_folder()
+    {
+        const string f30 = "svn://h/x/379.48.2.30.74.111.196", f40 = "svn://h/x/379.48.2.40.5";
+        var c = new SvnCommit(5, "ana", new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), "Req. 478314", []);
+        var dbs = new[] { "BANCO_AUTCOM_379_48_02_30_74_111", "BANCO_AUTCOM_379_48_02_40_05" };
+        var st = new MemoryState();
+        var runner = new MonitorRunner(new DdlMonitorOptions { Svn = { Folders = [f30, f40] } },
+            new FakeSvn(new() { [f30] = [c], [f40] = [c] }), new VersionedSource(),
+            new FakeInspector(dbs.ToDictionary(d => d, _ => new DbSchema())),
+            new ConventionDatabaseResolver(new VersionDatabaseMapper([]), dbs), st, NullLogger<MonitorRunner>.Instance,
+            () => new DateTimeOffset(2026, 6, 2, 8, 0, 0, TimeSpan.Zero));
+        var r = await runner.RunAsync(false, [], default);
+        Assert.Equal(["379.48.2.30.74.111.196"], r.Rows.Select(x => x.Version).Distinct());
+        Assert.Equal(1, r.ExitCode);
+        Assert.Single(st.State.Watch);   // a pasta 40.5 saiu do acompanhamento, a 30 continua pendente
+    }
+}

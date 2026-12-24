@@ -102,6 +102,8 @@ O mesmo código (`DdlMonitor.Core`) roda dentro do Monitor SVN a cada varredura,
 
 **Falha da fonte:** se o Diário não responde para um req, ele não é tratado como "sem script": fica em acompanhamento e só gera aviso (com o motivo) depois de `SourceFailureTolerance` (3) varreduras seguidas falhando.
 
+**DDL por versão:** o Diário guarda o DDL por versão do DDL (`SCR_VERSAO`, ex.: `379.48.02.30`). Cada pasta só confere o DDL da sua linha: `379.48.2.30.*` → `379.48.02.30`; `379.48.2.40.*` → `379.48.02.40`; pasta de cliente → a linha mais `48.02.40.<CLIENTE>`. Req sem DDL para a linha da pasta não é cobrado nela. Arquivos da pasta `scripts/` e scripts livres valem para todas as pastas.
+
 **Req sem DDL:** quando o Diário responde que o req não tem DDL, ele não entra em "sem script cadastrado": fica em silêncio por `NoDdlGraceDays` (14) e sai da lista.
 
 ## Estrutura

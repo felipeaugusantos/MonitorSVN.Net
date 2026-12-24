@@ -88,7 +88,6 @@ public sealed class MonitorRunner(
 
         // 2) script de cada req em acompanhamento
         var scripts = new Dictionary<int, DdlScriptResult>();
-        var parsed = new Dictionary<int, IReadOnlyList<DdlObject>>();
         foreach (var req in state.Watch.Select(w => w.Req).Distinct())
         {
             ct.ThrowIfCancellationRequested();
@@ -96,7 +95,6 @@ public sealed class MonitorRunner(
             {
                 var res = await source.GetAsync(req, ct);
                 scripts[req] = res;
-                if (res.Script is not null) parsed[req] = DdlParser.Parse(res.Script.Text);
             }
             catch (DdlSourceException ex) { result.Errors.Add(ex.Message); }
         }
@@ -104,14 +102,21 @@ public sealed class MonitorRunner(
         // 3) schema de cada banco (uma consulta por banco, so com as tabelas dos scripts)
         var dbTables = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var itemDb = new Dictionary<WatchItem, string>();
+        // cada pasta so confere o DDL da sua versao (ex.: a 40.5 nao e cobrada por DDL que o Diario guardou so para 379.48.02.30)
+        var itemObjects = new Dictionary<WatchItem, IReadOnlyList<DdlObject>>();
+        var parseCache = new Dictionary<string, IReadOnlyList<DdlObject>>();
         foreach (var w in state.Watch)
         {
-            if (!parsed.ContainsKey(w.Req)) continue;
+            if (!scripts.TryGetValue(w.Req, out var sres) || sres.Script is null) continue;
+            var text = sres.Script.TextFor(DdlVersionKeys.For(w.Folder));
+            if (!parseCache.TryGetValue(text, out var objs)) parseCache[text] = objs = DdlParser.Parse(text);
+            itemObjects[w] = objs;
+            if (objs.Count == 0) continue;
             var db = resolver.ResolveDatabase(w.Folder);
             if (db is null) continue;
             itemDb[w] = db;
             if (!dbTables.TryGetValue(db, out var set)) dbTables[db] = set = new(StringComparer.OrdinalIgnoreCase);
-            foreach (var o in parsed[w.Req].Where(o => o.Table.Length > 0)) set.Add(o.Table);
+            foreach (var o in objs.Where(o => o.Table.Length > 0)) set.Add(o.Table);
         }
         var schemas = new Dictionary<string, DbSchema>(StringComparer.OrdinalIgnoreCase);
         foreach (var (db, tables) in dbTables)
@@ -161,6 +166,12 @@ public sealed class MonitorRunner(
                 continue;
             }
 
+            if (itemObjects.TryGetValue(w, out var wanted) && wanted.Count == 0)
+            {
+                done.Add(w);   // o req nao tem DDL para a versao desta pasta: nada a conferir nem a avisar
+                continue;
+            }
+
             if (!itemDb.TryGetValue(w, out var db))
             {
                 if (w.Signature != UnmappedSignature || repeatNotified)
@@ -176,7 +187,7 @@ public sealed class MonitorRunner(
             }
             if (!schemas.TryGetValue(db, out var schema)) continue; // erro ja registrado
 
-            var results = ObjectClassifier.Classify(parsed[w.Req], schema);
+            var results = ObjectClassifier.Classify(itemObjects[w], schema);
             var signature = db + "|" + string.Join(";", results.Select(r => $"{r.Object.Kind}:{r.DisplayName}={r.Status}").OrderBy(s => s, StringComparer.Ordinal));
             var anyPending = results.Any(r => r.Status == ObjectStatus.Pending);
             var onlyApplied = results.All(r => r.Status == ObjectStatus.Applied);

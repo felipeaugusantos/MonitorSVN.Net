@@ -9,7 +9,56 @@ using MySqlConnector;
 namespace DdlMonitor.Scripts;
 
 /// <summary>Texto DDL de um req. <paramref name="Origin"/> diz de onde veio (arquivos ou Diario).</summary>
-public sealed record DdlScript(int Req, string Text, string Origin);
+/// <summary>Trecho do DDL de um req. <paramref name="Version"/> e a versao do DDL do Diario (ex.: 379.48.02.30); nulo = vale para todas.</summary>
+public sealed record DdlPart(string? Version, string Text);
+
+/// <param name="Parts">Trechos por versao do DDL; nulo quando o texto nao tem versao (arquivos da pasta).</param>
+public sealed record DdlScript(int Req, string Text, string Origin, IReadOnlyList<DdlPart>? Parts = null)
+{
+    /// <summary>
+    /// Texto que vale para uma pasta: os trechos sem versao mais os da versao dela. <paramref name="keys"/> nulo = pasta de formato
+    /// desconhecido: usa tudo (nao esconde nada por nao saber a versao).
+    /// </summary>
+    public string TextFor(IReadOnlyCollection<string>? keys)
+    {
+        if (Parts is null || keys is null) return Text;
+        return string.Join("\n;\n", Parts
+            .Where(p => p.Version is null || DdlVersionKeys.Matches(p.Version, keys))
+            .Select(p => p.Text.Trim()).Where(t => t.Length > 0));
+    }
+}
+
+/// <summary>
+/// Liga a pasta do SVN a versao do DDL do Diario (scrger.SCR_VERSAO): 379.48.2.30.74.150.100.21 -> 379.48.02.30;
+/// pasta de cliente 379.48.02.40_MENIL_11092024 -> 379.48.02.40 (linha) e 48.02.40.MENIL / 379.48.02.40.MENIL (cliente).
+/// </summary>
+public static class DdlVersionKeys
+{
+    private static readonly Regex Plain = new(@"^\d+(\.\d+){3,}$", RegexOptions.CultureInvariant);
+    private static readonly Regex Client = new(@"^(?<v>\d+(\.\d+){3,})[_-](?<c>[A-Za-z][A-Za-z0-9]*)", RegexOptions.CultureInvariant);
+
+    /// <summary>Versoes do DDL que valem para a pasta; null se o nome da pasta nao segue nenhum formato conhecido.</summary>
+    public static IReadOnlyList<string>? For(string folderUrlOrName)
+    {
+        var name = folderUrlOrName.Trim().TrimEnd('/', '\\').Split('/', '\\').Last();
+        string Line(string v) => string.Join(".", v.Split('.').Take(4).Select(int.Parse).Select((n, i) => i == 0 ? n.ToString() : n.ToString("00")));
+        if (Plain.IsMatch(name)) return [Line(name)];
+        var m = Client.Match(name);
+        if (!m.Success) return null;
+        var line = Line(m.Groups["v"].Value);
+        var client = m.Groups["c"].Value.ToUpperInvariant();
+        return [line, line.Substring(line.IndexOf('.') + 1) + "." + client, line + "." + client];
+    }
+
+    /// <summary>Compara ignorando caixa e os sufixos .DESEN/.FECHA/.CONFE que o Diario usa no estado da versao.</summary>
+    public static bool Matches(string ddlVersion, IEnumerable<string> keys)
+    {
+        var v = ddlVersion.Trim();
+        foreach (var suffix in new[] { ".DESEN", ".FECHA", ".CONFE" })
+            if (v.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) { v = v[..^suffix.Length]; break; }
+        return keys.Any(k => k.Equals(v, StringComparison.OrdinalIgnoreCase));
+    }
+}
 
 /// <summary>Script (ou null se nao ha) e avisos de validacao que vao para o relatorio.</summary>
 /// <param name="NoDdl">Uma fonte confiavel (o Diario) respondeu que o req nao tem DDL: nao e falta de cadastro.</param>
@@ -125,7 +174,7 @@ public static class ScriptFolderInitializer
 
 /// <summary>Linha de scrger/scrcam do Diario (dicionario de DDL).</summary>
 public sealed record DiarioRow(int Req, string Table, int ScriptType, string Column, string? OldName, string Type, string Size,
-    bool NotNull, string Default, bool AutoInc, bool PrimaryKey, int Op);
+    bool NotNull, string Default, bool AutoInc, bool PrimaryKey, int Op, string Version = "");
 
 /// <summary>Monta o DDL de um req a partir das linhas do dicionario (mesma regra do gerador do Diario).</summary>
 public static class DiarioDdlBuilder
@@ -161,6 +210,12 @@ public static class DiarioDdlBuilder
     /// <summary>Junta, na ordem do Diario: script antes do DDL, o DDL gerado e o script depois do DDL (os vazios saem).</summary>
     public static string Combine(IEnumerable<string> before, string ddl, IEnumerable<string> after) =>
         string.Join("\n;\n", before.Append(ddl).Concat(after).Select(t => t.Trim()).Where(t => t.Length > 0));
+
+    /// <summary>Um trecho de DDL por versao do DDL (scrger.SCR_VERSAO), na ordem em que aparecem.</summary>
+    public static List<DdlPart> BuildParts(IEnumerable<DiarioRow> rows) =>
+        rows.GroupBy(r => r.Version.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new DdlPart(g.Key.Length == 0 ? null : g.Key, Build(g)))
+            .Where(p => p.Text.Length > 0).ToList();
 
     public static string Build(IEnumerable<DiarioRow> rows)
     {
@@ -216,7 +271,7 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
 
             await using var cmd = new MySqlCommand(
                 "SELECT g.SCR_CODVPL, g.SCR_NOMTAB, g.SCR_TIPOPE, c.CAM_NOMCAM, c.CAM_NOMATU, c.CAM_TIPCAM, c.CAM_TAMANH, c.CAM_NOTNUL, " +
-                "c.CAM_DEFAUL, c.CAM_AUTINC, c.CAM_PRIKEY, c.CAM_TIPOPE " +
+                "c.CAM_DEFAUL, c.CAM_AUTINC, c.CAM_PRIKEY, c.CAM_TIPOPE, g.SCR_VERSAO " +
                 "FROM scrger g JOIN scrcam c ON c.CAM_CODSCR = g.SCR_CODIGO WHERE g.SCR_CODVPL = @r " +
                 "ORDER BY g.SCR_VERSAO, g.SCR_NOMTAB, c.CAM_ORDCAM, c.CAM_NOMCAM", conn);
             cmd.Parameters.AddWithValue("@r", req);
@@ -225,7 +280,7 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
             int N(int i) => r.IsDBNull(i) ? 0 : Convert.ToInt32(r.GetValue(i), CultureInfo.InvariantCulture);
             var rows = new List<DiarioRow>();
             while (await r.ReadAsync(ct))
-                rows.Add(new DiarioRow(N(0), S(1), N(2), S(3), S(4).Length > 0 ? S(4) : null, S(5), S(6), N(7) == 1, S(8), N(9) == 1, N(10) == 1, N(11)));
+                rows.Add(new DiarioRow(N(0), S(1), N(2), S(3), S(4).Length > 0 ? S(4) : null, S(5), S(6), N(7) == 1, S(8), N(9) == 1, N(10) == 1, N(11), S(12)));
 
             await r.CloseAsync();
 
@@ -253,11 +308,13 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
                 warnings.Add($"Diario: nao foi possivel ler os scripts livres (movalt: {ex.Message}). Peca SELECT em movalt; ate la so o DDL do dicionario e conferido.");
             }
 
-            var text = DiarioDdlBuilder.Combine(before, DiarioDdlBuilder.Build(rows), after);
+            var ddlParts = DiarioDdlBuilder.BuildParts(rows);
+            var parts = before.Select(t => new DdlPart(null, t)).Concat(ddlParts).Concat(after.Select(t => new DdlPart(null, t))).ToList();
+            var text = DiarioDdlBuilder.Combine(before, string.Join("\n;\n", ddlParts.Select(p => p.Text)), after);
             // so e "sem DDL" quando o dicionario E os scripts livres foram lidos e estao vazios
             return text.Length == 0
                 ? new DdlScriptResult(null, warnings, NoDdl: freeRead, SourceFailed: !freeRead)
-                : new DdlScriptResult(new DdlScript(req, text, freeRead ? "Diario (DDL + scripts livres)" : "Diario (so DDL do dicionario)"), warnings);
+                : new DdlScriptResult(new DdlScript(req, text, freeRead ? "Diario (DDL + scripts livres)" : "Diario (so DDL do dicionario)", parts), warnings);
         }
         catch (MySqlException ex)
         {
