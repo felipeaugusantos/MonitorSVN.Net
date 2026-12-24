@@ -36,13 +36,31 @@ public static class DestinationCheck
         new(DestLevel.Missing, $"{Kind(cloud)} ✗ destino inacessível",
             "Nenhuma das pastas de destino foi encontrada (rede fora do ar ou sem acesso):" + Environment.NewLine + string.Join(Environment.NewLine, roots));
 
-    public static DestinationInfo Describe(string folderName, bool cloud, IReadOnlyList<string> roots, IReadOnlyList<string> found)
+    /// <summary>
+    /// <paramref name="verdict"/>/<paramref name="latest"/>: resultado da regra da ultima release (<see cref="ReleaseRules"/>);
+    /// Unknown quando o Jenkins nao foi consultado.
+    /// </summary>
+    public static DestinationInfo Describe(string folderName, bool cloud, IReadOnlyList<string> roots, IReadOnlyList<string> found,
+        ReleaseVerdict verdict = ReleaseVerdict.Unknown, string? latest = null)
     {
         var kind = Kind(cloud);
+        var ruleTip = verdict switch
+        {
+            ReleaseVerdict.Latest => "Última release da versão: o destino é VERSOES.",
+            ReleaseVerdict.NotLatest => $"Não é a última release (a última é {latest}): o destino é _VERSOES_INDIVIDUAIS.",
+            _ => null
+        };
+        string Tip(string text) => ruleTip is null ? text : text + Environment.NewLine + ruleTip;
         switch (found.Count)
         {
             case 1:
-                return new(DestLevel.Ok, $"{kind} ✓ {Relative(found[0], roots)}", "Vai ser copiada para:" + Environment.NewLine + found[0]);
+                var wrong = verdict == ReleaseVerdict.NotLatest && CopyRules.IsInside(found[0], CopyRules.DefaultTargetRoots[0])
+                         || verdict == ReleaseVerdict.Latest && CopyRules.IsInside(found[0], CopyRules.IndividualRoot);
+                if (wrong)
+                    return new(DestLevel.Multiple,
+                        $"{kind} ⚠ {Relative(found[0], roots)} · {(verdict == ReleaseVerdict.Latest ? "é a última release" : "não é a última")}",
+                        Tip("Destino encontrado:" + Environment.NewLine + found[0]) + " Fora do lugar pela regra.");
+                return new(DestLevel.Ok, $"{kind} ✓ {Relative(found[0], roots)}", Tip("Vai ser copiada para:" + Environment.NewLine + found[0]));
             case > 1:
                 return new(DestLevel.Multiple, $"{kind} ⚠ {found.Count} destinos",
                     "Há mais de uma pasta com este nome; ao copiar você escolhe qual:" + Environment.NewLine + string.Join(Environment.NewLine, found));
@@ -52,7 +70,7 @@ public static class DestinationCheck
                     ? CopyRules.NewDestinationFor(folderName, cloud) : null;
                 var tip = $"Não há pasta chamada {names} nos destinos de cópia. " +
                           (proposed is null ? "Crie a pasta antes de copiar." : "Ao copiar, será proposto criar: " + proposed);
-                return new(DestLevel.Missing, $"{kind} ✗ sem pasta de destino", tip);
+                return new(DestLevel.Missing, $"{kind} ✗ sem pasta de destino", Tip(tip));
         }
     }
 }

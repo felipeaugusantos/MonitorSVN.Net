@@ -48,3 +48,41 @@ public class DestinationCheckTests
         Assert.False(DestinationCheck.IsReady(e, false));
     }
 }
+
+public class DestinationReleaseRuleTests
+{
+    private static readonly string[] Roots = { CopyRules.DefaultTargetRoots[0], CopyRules.IndividualRoot };
+
+    [Fact]
+    public void Latest_release_found_in_versoes_is_ok_and_tip_explains_the_rule()
+    {
+        var i = DestinationCheck.Describe("X", true, Roots, new[] { Roots[0] + @"\c\X" }, ReleaseVerdict.Latest, "X");
+        Assert.Equal(DestLevel.Ok, i.Level);
+        Assert.Contains("VERSOES", i.Tip);
+    }
+
+    [Fact]
+    public void Old_release_found_in_versoes_is_flagged()
+    {
+        var i = DestinationCheck.Describe("X", true, Roots, new[] { Roots[0] + @"\c\X" }, ReleaseVerdict.NotLatest, "Y");
+        Assert.Equal(DestLevel.Multiple, i.Level);
+        Assert.Contains("não é a última", i.Text);
+        Assert.Contains("Y", i.Tip);
+    }
+
+    [Fact]
+    public void Latest_release_found_in_individuais_is_flagged_and_old_one_there_is_ok()
+    {
+        var path = new[] { Roots[1] + @"\02.30.74-150\X" };
+        Assert.Equal(DestLevel.Multiple, DestinationCheck.Describe("X", true, Roots, path, ReleaseVerdict.Latest, "X").Level);
+        Assert.Equal(DestLevel.Ok, DestinationCheck.Describe("X", true, Roots, path, ReleaseVerdict.NotLatest, "Y").Level);
+    }
+
+    [Fact]
+    public void Unknown_verdict_behaves_as_before()
+    {
+        var i = DestinationCheck.Describe("X", true, Roots, new[] { Roots[0] + @"\c\X" });
+        Assert.Equal(DestLevel.Ok, i.Level);
+        Assert.DoesNotContain("release", i.Tip);
+    }
+}

@@ -397,6 +397,7 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<(string Name, bool Cloud), (DateTime At, IReadOnlyList<string> Found)> _destCache = new();
     private bool _destBusy;
+    private (DateTime At, IReadOnlyList<string> Jobs)? _jobsCache;
     private static readonly TimeSpan DestTtlFound = TimeSpan.FromMinutes(30), DestTtlMissing = TimeSpan.FromMinutes(3);
 
     /// <summary>
@@ -421,6 +422,7 @@ public partial class MainWindow : Window
                 }
             if (jobs.Count == 0) return;
 
+            var jobNames = await GetJobNamesAsync();
             var reachable = await WithTimeout(Task.Run(() => roots.Where(Directory.Exists).ToList()), TimeSpan.FromSeconds(20));
             foreach (var (entry, cloud) in jobs.Take(40))
             {
@@ -437,7 +439,8 @@ public partial class MainWindow : Window
                     if (found is null) { SetDest(entry, cloud, DestinationCheck.Unreachable(cloud, roots)); continue; }   // nao guarda no cache
                     _destCache[key] = (DateTime.Now, found);
                 }
-                SetDest(entry, cloud, DestinationCheck.Describe(name, cloud, roots, found));
+                var (verdict, latest) = jobNames is null ? (ReleaseVerdict.Unknown, null) : ReleaseRules.Evaluate(name, jobNames);
+                SetDest(entry, cloud, DestinationCheck.Describe(name, cloud, roots, found, verdict, latest));
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -445,6 +448,31 @@ public partial class MainWindow : Window
             AppLog.Warn("Nao foi possivel conferir os destinos de copia.", ex);
         }
         finally { _destBusy = false; }
+    }
+
+    /// <summary>Nomes dos jobs do Jenkins (cache de 10 min); null se nao der para consultar, e a regra da ultima release fica de fora.</summary>
+    private async Task<IReadOnlyList<string>?> GetJobNamesAsync()
+    {
+        if (_jobsCache is { } c && DateTime.Now - c.At < TimeSpan.FromMinutes(10)) return c.Jobs;
+        if (string.IsNullOrWhiteSpace(_settings.JenkinsUrl)) return null;
+        var url = _settings.JenkinsUrl; var user = _settings.JenkinsUser; var pass = _settings.Password;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var jobs = await Task.Run(async () =>
+            {
+                using var jenkins = new JenkinsClient(url, user, pass);
+                return await jenkins.ListJobNamesAsync(cts.Token);
+            });
+            _jobsCache = (DateTime.Now, jobs);
+            return jobs;
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException or UriFormatException
+                                      or System.Text.Json.JsonException or ArgumentException)
+        {
+            AppLog.Warn("Coluna Destino: nao foi possivel consultar a ultima release no Jenkins.", ex);
+            return _jobsCache?.Jobs;
+        }
     }
 
     private static async Task<T?> WithTimeout<T>(Task<T> task, TimeSpan timeout) where T : class
