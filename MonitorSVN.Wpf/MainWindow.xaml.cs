@@ -369,8 +369,16 @@ public partial class MainWindow : Window
         if (new EmailWindow(this, _settings).ShowDialog() == true) SaveAll();
     }
 
-    private void BtnSummary_Click(object sender, RoutedEventArgs e) =>
-        new ResumoWindow(this, _entries).ShowDialog();
+    private void BtnSummary_Click(object sender, RoutedEventArgs e)
+    {
+        var jUrl = _settings.JenkinsUrl; var jUser = _settings.JenkinsUser; var jPass = _settings.Password;
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? jobLister = string.IsNullOrWhiteSpace(jUrl) ? null : async ct =>
+        {
+            using var jenkins = new JenkinsClient(jUrl, jUser, jPass);
+            return await jenkins.ListJobNamesAsync(ct);
+        };
+        new ResumoWindow(this, _entries, jobLister).ShowDialog();
+    }
 
     private void BtnAbout_Click(object sender, RoutedEventArgs e)
     {

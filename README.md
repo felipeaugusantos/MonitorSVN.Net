@@ -578,6 +578,7 @@ Na janela **Copiar** vale a regra: a **última release** de cada versão vai par
 - Destino inexistente: a última release é proposta ao lado das releases anteriores em VERSOES (se não achar, em _VERSOES_INDIVIDUAIS, com aviso); as demais em _VERSOES_INDIVIDUAIS.
 - Sem build no nome (cópias específicas), Jenkins sem URL ou fora do ar: a janela funciona como antes e avisa que a regra não foi aplicada.
 - Mover releases antigas que já estão em VERSOES não faz parte desta regra.
+- O **Resumo** tem a seção **Releases**: no período escolhido, quantas versões tiveram a última release gerada e quantas releases anteriores, e uma tabela por versão (última release, quantas foram geradas e o destino de cada uma). A lista de jobs vem do Jenkins em segundo plano (15 s, só leitura); sem Jenkins, a última release é estimada pelo que foi gerado no período e a seção avisa.
 - A coluna **Destino** da lista usa a mesma regra (jobs do Jenkins com cache de 10 min): `✓` quando a pasta está onde a regra manda, `⚠ … · não é a última` / `⚠ … · é a última release` quando está no lugar errado; a dica explica. Sem Jenkins, a coluna funciona como antes.
 
 ## Ignorar cópia por cliente ou versão

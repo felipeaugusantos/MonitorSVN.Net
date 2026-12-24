@@ -28,10 +28,19 @@ public sealed class ResumoWindow : Window
     };
     private readonly DataGrid _days = NewGrid(150);
     private readonly DataGrid _authors = NewGrid(120);
+    private readonly DataGrid _releases = NewGrid(150);
+    private readonly TextBlock _releaseNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly StackPanel _releaseSection = new();
+    private readonly Func<CancellationToken, Task<IReadOnlyList<string>>>? _listJobs;
+    private IReadOnlyList<string>? _jobs;
+    private bool _jobsLoaded;
+    private readonly CancellationTokenSource _cts = new();
 
-    public ResumoWindow(Window owner, IEnumerable<LogEntry> entries)
+    public ResumoWindow(Window owner, IEnumerable<LogEntry> entries, Func<CancellationToken, Task<IReadOnlyList<string>>>? listJobs = null)
     {
         _entries = entries;
+        _listJobs = listJobs;
+        Closed += (_, _) => _cts.Cancel();
         UiKit.StyleDialog(this, owner, "Resumo", 640);
 
         foreach (var p in Periods) _period.Items.Add(p.Text);
@@ -42,6 +51,12 @@ public sealed class ResumoWindow : Window
         AddColumn(_days, "Gerados", nameof(DayStat.Generated), 70);
         AddColumn(_days, "Erros", nameof(DayStat.Errors), 60);
         AddColumn(_days, "Tempo médio", nameof(DayStat.AvgText), 100);
+
+        AddColumn(_releases, "Versão", nameof(ReleaseRow.Group), 190);
+        AddColumn(_releases, "Última", nameof(ReleaseRow.Latest), 90);
+        AddColumn(_releases, "Geradas", nameof(ReleaseRow.Releases), 70);
+        AddColumn(_releases, "Destino", nameof(ReleaseRow.Where), 260);
+        if (_releases.Columns[1] is DataGridTextColumn lastCol) lastCol.Width = new DataGridLength(1, DataGridLengthUnitType.Auto);
 
         AddColumn(_authors, "Autor", nameof(AuthorStat.Author), 300);
         AddColumn(_authors, "Commits", nameof(AuthorStat.Commits), 90);
@@ -69,6 +84,11 @@ public sealed class ResumoWindow : Window
         _content.Children.Add(_chartLabel);
         _content.Children.Add(Label("Por dia"));
         _content.Children.Add(_days);
+        _releaseSection.Children.Add(Label("Releases (a última de cada versão vai para VERSOES; as anteriores, para _VERSOES_INDIVIDUAIS)"));
+        _releaseNote.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _releaseSection.Children.Add(_releaseNote);
+        _releaseSection.Children.Add(_releases);
+        _content.Children.Add(_releaseSection);
         _content.Children.Add(Label("Por autor (commits e quantos terminaram em erro)"));
         _content.Children.Add(_authors);
         panel.Children.Add(_content);
@@ -79,6 +99,7 @@ public sealed class ResumoWindow : Window
 
         _period.SelectionChanged += (_, _) => Refresh();
         Refresh();
+        Loaded += async (_, _) => await LoadJobsAsync();
     }
 
     internal static DataGrid NewGrid(double height)
@@ -205,6 +226,43 @@ public sealed class ResumoWindow : Window
         Axis($"{s.From.AddDays(days - 1):dd/MM}   (máx. {max}/dia)", 1, HorizontalAlignment.Right);
     }
 
+    /// <summary>Consulta os jobs do Jenkins (so leitura, ate 15 s) e refaz a secao Releases; sem Jenkins, ela usa so o que foi gerado.</summary>
+    private async Task LoadJobsAsync()
+    {
+        if (_listJobs is not null)
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                _jobs = await _listJobs(timeout.Token);
+            }
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested) { return; }
+            catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException or UriFormatException
+                                          or System.Text.Json.JsonException or ArgumentException)
+            {
+                AppLog.Warn("Resumo: nao foi possivel consultar a ultima release no Jenkins.", ex);
+            }
+        }
+        _jobsLoaded = true;
+        Refresh();
+    }
+
+    private void RefreshReleases(int days)
+    {
+        var from = DateTime.Now.Date.AddDays(-(days - 1));
+        var inPeriod = _entries.Where(e => e.Timestamp.Date >= from).ToList();
+        var r = ReleaseSummary.Calculate(inPeriod, _jobs);
+        _releaseSection.Visibility = r.Versions == 0 && r.Unknown == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _releases.ItemsSource = r.Rows;
+        _releases.Visibility = r.Rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var source = !_jobsLoaded && _listJobs is not null ? "Consultando o Jenkins para saber a última release…"
+            : r.FromJenkins ? "" : "Jenkins indisponível ou não configurado: a última release foi estimada só pelo que foi gerado no período.";
+        _releaseNote.Text = $"{r.LatestCount} versão(ões) com a última release gerada, {r.OlderCount} release(s) anterior(es)" +
+                            (r.Unknown > 0 ? $", {r.Unknown} sem número de build no nome (fora da regra)" : "") + "." +
+                            (source.Length > 0 ? "\n" + source : "");
+    }
+
     private int SelectedDays => Periods[Math.Max(0, _period.SelectedIndex)].Days;
 
     private void Export()
@@ -259,6 +317,7 @@ public sealed class ResumoWindow : Window
             $"Do commit até a versão pronta (médio): {SummaryCalculator.Format(s.AvgCommitToReady)}";
 
         DrawChart(s, days);
+        RefreshReleases(days);
         _days.ItemsSource = s.ByDay;
         _authors.ItemsSource = s.ByAuthor;
         _note.Text = "O histórico é guardado por " + MonitorService.HistoryDays + " dias. Tempos só existem para versões " +
