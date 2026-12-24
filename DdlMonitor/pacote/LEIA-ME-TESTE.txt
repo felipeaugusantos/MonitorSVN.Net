@@ -1,0 +1,43 @@
+DdlMonitor - pacote de teste
+============================
+
+O que faz: descobre em quais versoes do SVN um req foi commitado, confere no banco modelo de
+cada versao se os objetos do script DDL ja existem e avisa onde o script ainda precisa ser
+aplicado. SO LE (svn log e SELECT no information_schema). Nunca executa DDL nem altera dados.
+
+REQUISITOS NA MAQUINA
+  - svn.exe no PATH (ou informe o caminho em "Svn": { "Executable": "..." } no appsettings.json).
+  - Acesso de rede ao SVN (10.0.0.205), ao MySQL dos bancos modelo (10.0.0.35:43309)
+    e, se usar o Diario, a 10.0.0.205:48658.
+  - Nao precisa instalar .NET (o exe ja vem completo).
+
+CONFIGURAR (uma vez)
+  1. Abra appsettings.json e preencha:
+       Mysql.User               usuario com SELECT no information_schema dos bancos modelo
+       Diario.Enabled / User    (opcional) true + usuario, para ler o DDL direto do Diario
+                                (precisa de SELECT em scrger e scrcam)
+  2. Abra senhas.cmd e preencha as senhas. Elas nao ficam no appsettings.json.
+  3. Confira Svn.Folders (pastas das versoes) e VersionMap (prefixo da versao -> banco modelo).
+     O banco e escolhido pelo prefixo da versao (o mais longo vence); a build final da pasta
+     (.461, .196, .76, .21) nao conta.
+  4. StartDate (AAAA-MM-DD) define de quando buscar commits na PRIMEIRA execucao. Vazio = ultimos
+     7 dias neste pacote de teste (DefaultLookbackDays).
+
+PASSO A PASSO DO TESTE
+  1. listar-reqs.cmd         confere SVN e mapeamento: mostra cada pasta, o banco e os reqs.
+  2. Cadastre scripts:       novo-script.cmd 474378 "Tabela TCOCMD"  -> cole o DDL do Diario em
+                             scripts\474378.sql  (exemplo pronto: scripts\474378.sql).
+                             Com Diario.Enabled=true, req sem arquivo e lido do Diario.
+  3. rodar.cmd               confere nos bancos e gera reports\AAAA-MM-DD_HHmm.txt e .csv.
+  4. rodar.cmd de novo       sem novidades nao avisa nada ("Sem novidades.").
+     rodar.cmd --tudo        reavisa tudo o que ainda esta pendente.
+  Para recomecar do zero, apague state.json.
+
+CODIGO DE SAIDA: 0 sem pendencias novas | 1 ha pendencias | 2 erro (SVN, MySQL, configuracao)
+
+SE DER ERRO
+  Me envie o texto do relatorio (reports\*.txt) ou da janela. Os erros dizem a etapa: svn, banco
+  modelo (nome do banco), Diario ou configuracao.
+
+Agendar depois: Agendador de Tarefas, "Iniciar em" = esta pasta, executando DdlMonitor.exe, com as
+variaveis DDLMONITOR_... definidas na conta da tarefa. Detalhes em README.md.
