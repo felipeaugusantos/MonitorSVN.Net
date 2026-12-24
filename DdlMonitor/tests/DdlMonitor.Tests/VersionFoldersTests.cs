@@ -68,7 +68,7 @@ public class ConventionDatabaseResolverTests
 
     [Theory]
     [InlineData("379.48.2.30.99.5")]            // banco nao existe
-    [InlineData("379.48.2.30.74.111_VALPEMEC")] // sufixo nao segue a convencao
+    [InlineData("379.48.2.30.74.111_VALPEMEC")] // banco do cliente nao existe
     [InlineData("27.18.379")]
     public void No_database_means_null(string folder) => Assert.Null(ConventionDatabaseResolver.Guess(folder, Dbs));
 
@@ -264,5 +264,41 @@ public class SourceFailureTests
     private sealed class ThrowingSource : IDdlSource
     {
         public Task<DdlScriptResult> GetAsync(int req, CancellationToken ct) => throw new DdlSourceException("Diario fora do ar");
+    }
+}
+
+
+public class ClientFolderTests
+{
+    private static readonly string[] Dbs = ["BANCO_AUTCOM_379_48_02_40_MENIL", "BANCO_AUTCOM_379_48_02_40_05", "BANCO_AUTCOM_379_48_02_40"];
+
+    [Theory]
+    [InlineData("379.48.02.40_MENIL_11092024", "BANCO_AUTCOM_379_48_02_40_MENIL")]   // a data nao entra
+    [InlineData("svn://h/x/379.48.2.40_menil", "BANCO_AUTCOM_379_48_02_40_MENIL")]
+    [InlineData("379.48.2.40-MENIL_1", "BANCO_AUTCOM_379_48_02_40_MENIL")]
+    public void Client_folder_maps_to_version_plus_client(string folder, string db) =>
+        Assert.Equal(db, ConventionDatabaseResolver.Guess(folder, Dbs));
+
+    [Fact]
+    public void Client_folder_without_its_database_is_unmapped_and_names_the_expected_one()
+    {
+        var r = new ConventionDatabaseResolver(new VersionDatabaseMapper([]), ["BANCO_AUTCOM_379_48_02_40"]);
+        Assert.Null(r.ResolveDatabase("379.48.2.30.74.111_VALPEMEC"));
+        Assert.Equal("BANCO_AUTCOM_379_48_02_30_74_111_VALPEMEC", r.ExpectedDatabase("379.48.2.30.74.111_VALPEMEC"));
+        Assert.Null(r.ExpectedDatabase("27.18.379"));
+    }
+
+    [Fact]
+    public async Task Warning_for_unmapped_folder_names_the_expected_database_and_not_the_version_map()
+    {
+        const string folder = "svn://h/x/379.48.2.30.74.111_VALPEMEC";
+        var commit = new SvnCommit(3, "ana", new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), "Req. 2", []);
+        var runner = new MonitorRunner(new DdlMonitorOptions { Svn = { Folders = [folder] } }, new FakeSvn(new() { [folder] = [commit] }),
+            new FakeSource(new() { [2] = "CREATE TABLE T (A int);" }), new FakeInspector([]),
+            new ConventionDatabaseResolver(new VersionDatabaseMapper([]), []), new MemoryState(), NullLogger<MonitorRunner>.Instance,
+            () => new DateTimeOffset(2026, 6, 2, 8, 0, 0, TimeSpan.Zero));
+        var w = Assert.Single((await runner.RunAsync(false, [], default)).Warnings);
+        Assert.Contains("esperado BANCO_AUTCOM_379_48_02_30_74_111_VALPEMEC", w);
+        Assert.DoesNotContain("VersionMap", w);
     }
 }

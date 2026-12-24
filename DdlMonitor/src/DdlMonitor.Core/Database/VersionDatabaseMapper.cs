@@ -8,6 +8,9 @@ namespace DdlMonitor.Database;
 public interface IDatabaseResolver
 {
     string? ResolveDatabase(string folderUrlOrName);
+
+    /// <summary>Nome de banco que se esperava para a pasta (para a mensagem quando nao ha banco). Null se nao ha como adivinhar.</summary>
+    string? ExpectedDatabase(string folderUrlOrName) => null;
 }
 
 public sealed class VersionDatabaseMapper : IDatabaseResolver
@@ -56,20 +59,38 @@ public sealed class VersionDatabaseMapper : IDatabaseResolver
 public sealed class ConventionDatabaseResolver(IDatabaseResolver explicitMap, IReadOnlyCollection<string> available) : IDatabaseResolver
 {
     private static readonly Regex Plain = new(@"^\d+(\.\d+){3,}$", RegexOptions.CultureInvariant);
+    private static readonly Regex Client = new(@"^(?<v>\d+(\.\d+){3,})[_-](?<c>[A-Za-z][A-Za-z0-9]*)", RegexOptions.CultureInvariant);
 
     public string? ResolveDatabase(string folderUrlOrName) =>
         explicitMap.ResolveDatabase(folderUrlOrName) ?? Guess(folderUrlOrName, available);
 
-    public static string? Guess(string folderUrlOrName, IEnumerable<string> available)
+    public string? ExpectedDatabase(string folderUrlOrName) => Candidates(folderUrlOrName).FirstOrDefault();
+
+    private static string Pad(IEnumerable<int> segs) => string.Join("_", segs.Select(n => n.ToString("00")));
+
+    /// <summary>
+    /// Nomes de banco possiveis, do mais provavel ao menos. Pasta de versao: o nome inteiro e depois sem a build.
+    /// Pasta de cliente (379.48.02.40_MENIL_11092024): versao + cliente, sem a data (BANCO_AUTCOM_379_48_02_40_MENIL).
+    /// </summary>
+    public static IReadOnlyList<string> Candidates(string folderUrlOrName)
     {
         var name = VersionDatabaseMapper.LastSegment(folderUrlOrName);
-        if (!Plain.IsMatch(name)) return null;
-        var list = available as IReadOnlyCollection<string> ?? available.ToList();
-        var all = name.Split('.').Select(int.Parse).ToList();
-        foreach (var segs in new[] { all, all.SkipLast(1).ToList() })
+        if (Plain.IsMatch(name))
         {
-            if (segs.Count < 3) continue;
-            var guess = "BANCO_AUTCOM_" + string.Join("_", segs.Select(n => n.ToString("00")));
+            var all = name.Split('.').Select(int.Parse).ToList();
+            return new[] { all, all.SkipLast(1).ToList() }.Where(s => s.Count >= 3).Select(s => "BANCO_AUTCOM_" + Pad(s)).ToList();
+        }
+        var m = Client.Match(name);
+        return m.Success
+            ? ["BANCO_AUTCOM_" + Pad(m.Groups["v"].Value.Split('.').Select(int.Parse)) + "_" + m.Groups["c"].Value.ToUpperInvariant()]
+            : [];
+    }
+
+    public static string? Guess(string folderUrlOrName, IEnumerable<string> available)
+    {
+        var list = available as IReadOnlyCollection<string> ?? available.ToList();
+        foreach (var guess in Candidates(folderUrlOrName))
+        {
             var hit = list.FirstOrDefault(a => a.Equals(guess, StringComparison.OrdinalIgnoreCase));
             if (hit is not null) return hit;
         }

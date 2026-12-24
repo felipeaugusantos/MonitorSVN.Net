@@ -165,7 +165,10 @@ public sealed class MonitorRunner(
             {
                 if (w.Signature != UnmappedSignature || repeatNotified)
                 {
-                    result.Warnings.Add($"Req {w.Req}: a pasta {version} nao tem banco no VersionMap; nao foi conferida.");
+                    var expected = resolver.ExpectedDatabase(w.Folder);
+                    result.Warnings.Add(expected is null
+                        ? $"Req {w.Req}: a pasta {version} nao tem banco modelo (adicione o prefixo no VersionMap); nao foi conferida."
+                        : $"Req {w.Req}: sem banco modelo para a pasta {version} (esperado {expected}); nao foi conferida.");
                     w.Signature = UnmappedSignature;
                     reported.Add(w.Req);
                 }
