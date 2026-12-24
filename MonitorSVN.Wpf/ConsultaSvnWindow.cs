@@ -112,15 +112,18 @@ public sealed class ConsultaSvnWindow : Window
 
     private void SetStatus(string text) => _status.Text = text;
 
+    private bool _busy;
+
     private async Task SearchAsync()
     {
-        _cts?.Cancel();
+        if (_busy) { _cts?.Cancel(); return; }   // enquanto consulta, o botao vira Cancelar
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
+        _busy = true;
 
         var text = _query.Text.Trim();
         var days = Periods[Math.Max(0, _period.SelectedIndex)].Days;
-        _search.IsEnabled = false;
+        _search.Content = "Cancelar";
         _grid.ItemsSource = null;
         SetStatus("Consultando o SVN…");
         Mouse.OverrideCursor = Cursors.Wait;
@@ -139,7 +142,7 @@ public sealed class ConsultaSvnWindow : Window
             SetStatus(summary);
             AppLog.Info($"Consulta SVN: '{text}' ({days} dias) -> {result.Rows.Count} commit(s), {result.Problems.Count} problema(s).");
         }
-        catch (OperationCanceledException) { /* nova consulta ou janela fechada */ }
+        catch (OperationCanceledException) { if (IsLoaded) SetStatus("Consulta cancelada."); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Xml.XmlException)
         {
             AppLog.Warn("Consulta SVN falhou.", ex);
@@ -148,7 +151,8 @@ public sealed class ConsultaSvnWindow : Window
         finally
         {
             Mouse.OverrideCursor = null;
-            _search.IsEnabled = true;
+            _busy = false;
+            _search.Content = "Consultar";
         }
     }
 

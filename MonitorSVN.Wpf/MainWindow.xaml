@@ -312,9 +312,14 @@
                 <!-- Detalhe do erro selecionado: o que houve, quem provavelmente causou, se ja foi resolvido -->
                 <Border x:Name="detailPanel" DockPanel.Dock="Bottom" Padding="20,10,20,10" BorderThickness="0,1,0,0"
                         BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource DangerSoftBrush}" Visibility="Collapsed">
-                    <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
-                        <TextBlock x:Name="lblDetail" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
-                    </ScrollViewer>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Copiar detalhes" Height="28" MinHeight="0" Padding="12,0" Margin="16,0,0,0"
+                                VerticalAlignment="Top" Click="BtnCopyDetail_Click"
+                                ToolTip="Copia o erro com versão, revisão e dados do app, para mandar ao suporte"/>
+                        <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="lblDetail" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                        </ScrollViewer>
+                    </DockPanel>
                 </Border>
 
                 <Grid>
@@ -495,6 +500,7 @@
 
                     <!-- Estado vazio -->
                     <TextBlock x:Name="lblEmpty" Text="Nenhum commit nesta data" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               TextWrapping="Wrap" TextAlignment="Center" MaxWidth="480"
                                Margin="0,24,0,0" IsHitTestVisible="False">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -675,13 +681,17 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="16"
                            Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Top" Margin="0,2,12,0"/>
                 <ScrollViewer Grid.Column="1" MaxHeight="64" VerticalScrollBarVisibility="Auto">
                     <TextBlock x:Name="lblWarn" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"/>
                 </ScrollViewer>
-                <Button Grid.Column="2" Style="{StaticResource GhostIconButton}" Content="&#xE711;" Width="26" Height="26"
+                <Button Grid.Column="2" Style="{StaticResource GhostIconButton}" Content="&#xE8C8;" Width="26" Height="26"
+                        MinHeight="0" FontSize="12" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Top"
+                        Margin="8,0,0,0" ToolTip="Copiar o aviso (para mandar ao suporte)" Click="BtnCopyWarn_Click"/>
+                <Button Grid.Column="3" Style="{StaticResource GhostIconButton}" Content="&#xE711;" Width="26" Height="26"
                         MinHeight="0" FontSize="10" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Top"
                         Margin="8,0,0,0" ToolTip="Dispensar aviso" Click="BtnDismissWarn_Click"/>
             </Grid>
@@ -707,6 +717,9 @@
                 </StackPanel>
                 <ProgressBar x:Name="progress" DockPanel.Dock="Left" Width="120" IsIndeterminate="True"
                              Margin="0,0,12,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <Button x:Name="btnCancelScan" DockPanel.Dock="Left" Content="Cancelar" Height="22" MinHeight="0" Padding="10,0" FontSize="12"
+                        Margin="0,0,12,0" VerticalAlignment="Center" Visibility="Collapsed" Click="BtnCancelScan_Click"
+                        ToolTip="Interrompe a leitura do SVN e a conferência de DDL. Disparos de build já iniciados terminam."/>
                 <TextBlock x:Name="lblInfo" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Text="Aguardando a primeira verificação..."/>
             </DockPanel>

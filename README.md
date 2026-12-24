@@ -336,6 +336,12 @@ As janelas do app seguem o mesmo padrão visual (cabeçalho, cartões, rodapé c
 
 A **barra de status** no rodapé mostra, à esquerda, a mensagem da varredura (com progresso) e, à direita: builds em andamento, versões com erro (em vermelho quando houver), situação da conferência de DDL (em dia, a aplicar, problemas, falhou ou desligado, com a hora; clique abre a *Conferência de DDL*), se esta instância está *Monitorando* ou em *Somente leitura* e a versão do app (clique abre o *Sobre*).
 
+### Cancelar, lista vazia e copiar detalhes
+
+- **Cancelar:** durante a varredura aparece **Cancelar** na barra de status. Ele interrompe a leitura do SVN e a conferência de DDL; o disparo de builds já iniciado termina (parar no meio faria o mesmo commit disparar de novo). Cancelada, a varredura não avança a marca da última verificação: a próxima rodada repete. Na *Conferência de DDL*, **Explicar** vira **Cancelar** enquanto roda, e na *Consulta SVN*, **Consultar** também.
+- **Lista vazia:** diz o motivo e o que fazer (sem configuração, outra data, busca sem resultado, nenhum erro sem solução, nenhum commit ainda).
+- **Copiar detalhes:** a faixa vermelha de aviso, o painel de detalhe do erro (*Copiar detalhes*) e a *Conferência de DDL* (*Copiar resultado*) têm botão para copiar o texto, que sai com a versão do app, a máquina e a hora, para mandar ao suporte.
+
 ### Abas Monitor e Configurações
 
 A janela principal tem duas abas. **Monitor** mostra a lista de monitoramentos na largura toda; **Configurações** reúne tudo que antes ficava na coluna da esquerda (repositório SVN e diretórios, Jenkins, geração e cópia, scripts DDL). No primeiro uso, sem repositório ou diretórios, o app já abre em *Configurações*. Cada bloco tem **Testar conexão**, que só lê e usa o que está na tela, mesmo sem salvar:

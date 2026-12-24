@@ -34,6 +34,7 @@ public sealed class DdlWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private List<DdlCore.State.IgnoreRule> _rules = [];
     private CancellationTokenSource? _cts;
+    private bool _running;
 
     public DdlWindow(Window owner, AppSettings settings, string dataFolder)
     {
@@ -46,7 +47,11 @@ public sealed class DdlWindow : Window
         _folder.SelectedIndex = 0;
         _folder.ToolTip = "Ignorar vale para todas as pastas ou só para a pasta de versão escolhida. Explicar sempre olha todas.";
         _explain.SetResourceReference(StyleProperty, "PrimaryButton");
-        _explain.Click += async (_, _) => await ExplainAsync();
+        _explain.Click += async (_, _) =>
+        {
+            if (_running) { _cts?.Cancel(); return; }   // enquanto roda, o botao vira Cancelar
+            await ExplainAsync();
+        };
         _ignore.Click += async (_, _) => await IgnoreAsync();
         _remove.Click += async (_, _) => await UnignoreAsync();
         _ignored.SelectionChanged += (_, _) => _remove.IsEnabled = _ignored.SelectedIndex >= 0;
@@ -79,9 +84,23 @@ public sealed class DdlWindow : Window
 
         // resultado
         var outTitle = FieldLabel("Resultado da análise");
+        var copy = new Button { Content = "Copiar resultado", Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12,
+                                ToolTip = "Copia a análise para mandar ao suporte" };
+        copy.Click += (_, _) =>
+        {
+            if (_output.Text.Length == 0) { SetStatus("Não há resultado para copiar. Clique em Explicar."); return; }
+            try { Clipboard.SetText(_output.Text); SetStatus("Resultado copiado."); }
+            catch (System.Runtime.InteropServices.COMException) { SetStatus("Não foi possível acessar a área de transferência."); }
+        };
+        var outHead = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        DockPanel.SetDock(copy, Dock.Right);
+        outHead.Children.Add(copy);
+        outTitle.Margin = new Thickness(0);
+        outTitle.VerticalAlignment = VerticalAlignment.Center;
+        outHead.Children.Add(outTitle);
         var outPanel = new DockPanel();
-        DockPanel.SetDock(outTitle, Dock.Top);
-        outPanel.Children.Add(outTitle);
+        DockPanel.SetDock(outHead, Dock.Top);
+        outPanel.Children.Add(outHead);
         outPanel.Children.Add(_output);
         _output.Margin = new Thickness(0);
 
@@ -149,7 +168,8 @@ public sealed class DdlWindow : Window
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
-        _explain.IsEnabled = false;
+        _running = true;
+        _explain.Content = "Cancelar";
         _output.Text = "";
         SetStatus("Consultando SVN, Diário e MySQL…");
         Mouse.OverrideCursor = Cursors.Wait;
@@ -158,7 +178,7 @@ public sealed class DdlWindow : Window
             _output.Text = await DdlWatch.ExplainAsync(_settings, _dataFolder, req, ct);
             SetStatus("Pronto. Se o alerta for falso, clique em Ignorar.");
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { if (_cts?.Token == ct) SetStatus("Análise cancelada."); }
         catch (Exception ex)
         {
             AppLog.Warn("Explicar req falhou.", ex);
@@ -166,8 +186,12 @@ public sealed class DdlWindow : Window
         }
         finally
         {
-            Mouse.OverrideCursor = null;
-            _explain.IsEnabled = true;
+            if (_cts?.Token == ct)   // uma analise mais nova pode ter assumido o botao
+            {
+                Mouse.OverrideCursor = null;
+                _running = false;
+                _explain.Content = "Explicar";
+            }
         }
     }
 

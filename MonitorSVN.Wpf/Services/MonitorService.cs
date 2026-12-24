@@ -111,7 +111,10 @@ public sealed class MonitorService
         if (allOk) settings.LastScan = startedAt;
 
         MarkSuperseded(_entries, today);
-        messages.AddRange(await TriggerPendingAsync(settings, progress, ct));
+        // ate aqui so leu o SVN e pode ser cancelado. Disparar builds nao: parar no meio de um disparo (depois do
+        // pedido ao Jenkins e antes de gravar o estado) faria o mesmo commit disparar de novo.
+        ct.ThrowIfCancellationRequested();
+        messages.AddRange(await TriggerPendingAsync(settings, progress, CancellationToken.None));
         return messages;
     }
 

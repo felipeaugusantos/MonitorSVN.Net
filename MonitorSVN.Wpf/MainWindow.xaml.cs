@@ -384,6 +384,33 @@ public partial class MainWindow : Window
         MessageDialog.Info(this, "Pasta de controle", text);
     }
 
+    private CancellationTokenSource? _scanCts;
+
+    private void BtnCancelScan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scanCts is not { IsCancellationRequested: false }) return;
+        _scanCts.Cancel();
+        btnCancelScan.IsEnabled = false;
+        lblInfo.Text = "Cancelando… termina o passo em andamento.";
+    }
+
+    private void CopyDiagnostic(string body, string what)
+    {
+        try
+        {
+            Clipboard.SetText(UiText.Diagnostic(body, AppVersion(), Environment.MachineName, DateTime.Now));
+            lblInfo.Text = $"{what} copiado para a área de transferência.";
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            lblInfo.Text = "Não foi possível acessar a área de transferência. Tente de novo.";
+        }
+    }
+
+    private void BtnCopyWarn_Click(object sender, RoutedEventArgs e) => CopyDiagnostic(lblWarn.Text, "Aviso");
+
+    private void BtnCopyDetail_Click(object sender, RoutedEventArgs e) => CopyDiagnostic(lblDetail.Text, "Detalhe do erro");
+
     private void BtnDismissWarn_Click(object sender, RoutedEventArgs e) => warnBanner.Visibility = Visibility.Collapsed;
 
     private void BtnAddDir_Click(object sender, RoutedEventArgs e)
@@ -503,19 +530,24 @@ public partial class MainWindow : Window
         _running = true;
         btnRun.IsEnabled = false;
         progress.Visibility = Visibility.Visible;
+        _scanCts = new CancellationTokenSource();
+        btnCancelScan.IsEnabled = true;
+        btnCancelScan.Visibility = Visibility.Visible;
+        var scanToken = _scanCts.Token;
         warnBanner.Visibility = Visibility.Collapsed;
         SaveAll();
 
         var started = DateTime.Now;
+        var cancelled = false;
         AppLog.Info($"Varredura iniciada: {origin} ({_dirs.Count} diretorios).");
         try
         {
-            var messages = await _service.RunAsync(_settings, new Progress<string>(m => lblInfo.Text = m), CancellationToken.None);
+            var messages = await _service.RunAsync(_settings, new Progress<string>(m => lblInfo.Text = m), scanToken);
             if (JenkinsClient.SendsCredentialsInsecurely(_settings.JenkinsUrl, _settings.JenkinsUser) ||
                 JenkinsClient.SendsCredentialsInsecurely(_settings.BuildUrlTemplate, _settings.JenkinsUser))
                 messages.Insert(0, "Atenção: a URL do Jenkins usa HTTP (sem criptografia) em outra máquina. " +
                                    "Usuário e senha trafegam em texto legível na rede. Use HTTPS.");
-            await RunDdlWatchAsync(messages);
+            await RunDdlWatchAsync(messages, scanToken);
             foreach (var m in messages)
             {
                 AppLog.Warn(m);
@@ -524,6 +556,11 @@ public partial class MainWindow : Window
             AppLog.Info($"Varredura concluida em {(DateTime.Now - started).TotalSeconds:0.0}s com {messages.Count} aviso(s).");
             if (messages.Count > 0) ShowWarning(string.Join(Environment.NewLine, messages));
         }
+        catch (OperationCanceledException) when (scanToken.IsCancellationRequested)
+        {
+            cancelled = true;
+            AppLog.Info("Varredura cancelada pelo operador.");
+        }
         catch (Exception ex)
         {
             AppLog.Error("Varredura falhou.", ex);
@@ -531,9 +568,17 @@ public partial class MainWindow : Window
         }
         finally
         {
+            btnCancelScan.Visibility = Visibility.Collapsed;
+            _scanCts?.Dispose();
+            _scanCts = null;
+            if (cancelled)
+                lblInfo.Text = $"Varredura cancelada às {DateTime.Now:HH:mm}. Clique em Forçar monitoramento para repetir.";   // _lastRun nao avanca: a proxima rodada repete
+            else
+            {
             _lastRun = DateTime.Now;
             var next = ScanSchedule.Next(_lastRun.Value, _settings.ScanIntervalMinutes);
             lblInfo.Text = $"Última verificação: {_lastRun:HH:mm} / Próxima verificação: {next:HH:mm}";
+            }
             progress.Visibility = Visibility.Collapsed;
             btnRun.IsEnabled = true;
             _running = false;
@@ -543,13 +588,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Confere os scripts DDL dos reqs commitados (so leitura). Falha aqui vira aviso e nunca derruba a varredura.</summary>
-    private async Task RunDdlWatchAsync(List<string> messages)
+    private async Task RunDdlWatchAsync(List<string> messages, CancellationToken ct)
     {
         if (!DdlWatch.IsReady(_settings)) { SetDdlStatus("DDL: desligado", "TextMutedBrush"); return; }
         try
         {
             lblInfo.Text = "Conferindo os scripts DDL dos requisitos...";
-            var outcome = await DdlWatch.RunAsync(_settings, _store.Folder, CancellationToken.None);
+            var outcome = await DdlWatch.RunAsync(_settings, _store.Folder, ct);
             foreach (var p in outcome.Problems) messages.Add("DDL: " + p);
             var at = DateTime.Now.ToString("HH:mm");
             if (outcome.Problems.Count > 0) SetDdlStatus($"DDL: {outcome.Problems.Count} problema(s) às {at}", "DangerBrush");
@@ -1261,8 +1306,8 @@ public partial class MainWindow : Window
     private bool _errorsOnly;
     private (int Unresolved, int Resolved) _unresolved;
 
-    private void UpdateEmptyText() =>
-        lblEmpty.Text = _errorsOnly ? "Nenhum erro sem solução" : _search.IsActive ? "Nenhum resultado encontrado" : "Nenhum commit nesta data";
+    private void UpdateEmptyText() => lblEmpty.Text = UiText.EmptyList(_errorsOnly, _search.IsActive,
+        configured: !string.IsNullOrWhiteSpace(_settings.SvnUrl) && _dirs.Count > 0, anyHistory: _entries.Any(e => !e.Dismissed));
 
     private void StErrors_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
