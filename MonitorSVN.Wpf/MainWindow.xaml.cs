@@ -544,7 +544,7 @@ public partial class MainWindow : Window
                 _tray.ShowBalloonTip(15000, "Scripts DDL a aplicar", outcome.Subject, System.Windows.Forms.ToolTipIcon.Warning);
             }
             catch (Exception ex) { AppLog.Warn("Nao foi possivel mostrar o aviso de DDL na bandeja.", ex); }
-            _outbox.EnqueueNotice("Monitor SVN: " + outcome.Subject, outcome.Text, _settings, DateTime.Now);
+            _outbox.EnqueueNotice("Monitor SVN: " + outcome.Subject, outcome.Text, _settings, DateTime.Now, AlertOutbox.DdlThread);
             _ = FlushOutboxAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

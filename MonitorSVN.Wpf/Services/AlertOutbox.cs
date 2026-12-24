@@ -28,6 +28,10 @@ public sealed class OutboxItem
 public sealed class AlertOutbox
 {
     public const int MaxAttempts = 6;
+    /// <summary>Conversa dos avisos do proprio monitor (ex.: varredura parada).</summary>
+    public const string MonitorThread = "msvn-monitor";
+    /// <summary>Conversa propria dos avisos de scripts DDL, separada dos de build e dos do monitor.</summary>
+    public const string DdlThread = "msvn-ddl";
     public static readonly TimeSpan MaxAge = TimeSpan.FromHours(6);
 
     private readonly Func<OutboxItem, CancellationToken, Task> _send;
@@ -63,13 +67,14 @@ public sealed class AlertOutbox
     }
 
     /// <summary>Aviso que nao e de uma versao (ex.: o proprio monitor parou de varrer). Vai pelos mesmos canais.</summary>
-    public void EnqueueNotice(string subject, string text, AppSettings settings, DateTime now)
+    /// <param name="chatThread">Conversa do Chat: avisos do mesmo assunto ficam juntos (o padrao e a do proprio monitor).</param>
+    public void EnqueueNotice(string subject, string text, AppSettings settings, DateTime now, string chatThread = MonitorThread)
     {
         if (settings.EmailEnabled)
             Enqueue(OutboxChannel.Email, subject, text + Environment.NewLine + Environment.NewLine +
                 $"Enviado pelo Monitor SVN em {now:dd/MM/yyyy HH:mm} ({Environment.MachineName}).", null, now);
         if (settings.ChatEnabled)
-            Enqueue(OutboxChannel.Chat, "", "*" + subject + "*" + Environment.NewLine + text, "msvn-monitor", now);
+            Enqueue(OutboxChannel.Chat, "", "*" + subject + "*" + Environment.NewLine + text, chatThread, now);
     }
 
     /// <summary>Intervalo ate a proxima tentativa depois de <paramref name="attempts"/> falhas: 2, 4, 8, 16, 30 min.</summary>

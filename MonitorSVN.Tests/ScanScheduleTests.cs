@@ -164,6 +164,18 @@ public class ScanScheduleTests
     }
 
     [Fact]
+    public async Task Ddl_notices_use_their_own_chat_thread_and_monitor_notices_keep_theirs()
+    {
+        var sent = new List<OutboxItem>();
+        var box = new AlertOutbox((i, _) => { sent.Add(i); return Task.CompletedTask; }) { ChatGap = TimeSpan.Zero };
+        var settings = new AppSettings { ChatEnabled = true };
+        box.EnqueueNotice("DDL", "texto", settings, At(10, 0), AlertOutbox.DdlThread);
+        box.EnqueueNotice("Varredura parada", "texto", settings, At(10, 0));
+        await box.FlushAsync(At(10, 0));
+        Assert.Equal(["msvn-ddl", "msvn-monitor"], sent.Select(i => i.ThreadKey));
+    }
+
+    [Fact]
     public async Task EnqueueAlerts_sends_one_email_and_one_chat_message_per_version()
     {
         var sent = new List<OutboxItem>();
