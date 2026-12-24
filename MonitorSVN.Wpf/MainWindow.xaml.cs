@@ -125,6 +125,7 @@ public partial class MainWindow : Window
             if (_store.LoadWarnings.Count > 0) ShowWarning(string.Join(Environment.NewLine, _store.LoadWarnings));
             _ = CheckUpdateAsync();
             _ = RefreshDestinationsAsync();
+            _ = RefreshPendingDdlAsync();
             var destTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
             destTimer.Tick += (_, _) => _ = RefreshDestinationsAsync();
             destTimer.Start();
@@ -763,6 +764,7 @@ public partial class MainWindow : Window
             lblInfo.Text = "Conferindo os scripts DDL dos requisitos...";
             var outcome = await DdlWatch.RunAsync(_settings, _store.Folder, ct);
             foreach (var p in outcome.Problems) messages.Add("DDL: " + p);
+            await RefreshPendingDdlAsync();
             var at = DateTime.Now.ToString("HH:mm");
             if (outcome.Problems.Count > 0) SetDdlStatus($"DDL: {outcome.Problems.Count} problema(s) às {at}", "DangerBrush");
             else if (outcome.Subject is not null) SetDdlStatus($"DDL: a aplicar (aviso às {at})", "WarningBrush");
@@ -1625,6 +1627,48 @@ public partial class MainWindow : Window
         CollectSettings();
         OpenSingle(ref _ddlWin, () => new DdlWindow(this, _settings, _store.Folder));
         if (_ddlWin is DdlWindow w) w.ExplainReq(req);
+    }
+
+    private void PendingDdl_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LogEntry { PendingDdlReq: > 0 } entry }) OpenDdlForReq(entry.PendingDdlReq);
+    }
+
+    /// <summary>
+    /// Marca com "!" as versoes que ainda tem req com script DDL nao aplicado (le o estado do monitor; so leitura). A linha-pai de um
+    /// grupo herda a marca dos commits do mesmo grupo.
+    /// </summary>
+    private async Task RefreshPendingDdlAsync()
+    {
+        try
+        {
+            var t = await DdlWatch.TrackingAsync(_store.Folder, CancellationToken.None);
+            var byFolder = t.Pending.GroupBy(w => global::DdlMonitor.Database.VersionDatabaseMapper.LastSegment(w.Folder), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+            var flagged = new Dictionary<(string Version, DateTime Day), List<global::DdlMonitor.State.WatchItem>>();
+            foreach (var e in _entries)
+                if (byFolder.TryGetValue(e.Version, out var items))
+                {
+                    var mine = items.Where(w => w.Revision.ToString() == e.Revision.TrimStart('r', 'R')).ToList();
+                    if (mine.Count == 0) continue;
+                    var key = (e.Version, e.Timestamp.Date);
+                    if (!flagged.TryGetValue(key, out var l)) flagged[key] = l = [];
+                    l.AddRange(mine);
+                }
+            foreach (var e in _entries)
+            {
+                if (!flagged.TryGetValue((e.Version, e.Timestamp.Date), out var items)) { e.PendingDdlTip = ""; e.PendingDdlReq = 0; continue; }
+                var distinct = items.GroupBy(w => w.Req).Select(g => g.First()).OrderBy(w => w.Req).ToList();
+                e.PendingDdlReq = distinct[0].Req;
+                e.PendingDdlTip = "Script DDL ainda não aplicado:" + Environment.NewLine +
+                    string.Join(Environment.NewLine, distinct.Select(w => $"Req {w.Req} em {w.PendingDatabase} ({string.Join(", ", w.PendingObjects)})")) +
+                    Environment.NewLine + "Clique para abrir a Conferência de DDL.";
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("Nao foi possivel marcar as versoes com DDL pendente.", ex);
+        }
     }
 
     private void StDdl_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => MnuDdl_Click(sender, new RoutedEventArgs());

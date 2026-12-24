@@ -139,5 +139,63 @@ public sealed class ReqExplainer(
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Confere o req em cada pasta de versao (so lendo) e devolve as linhas no mesmo formato do relatorio, para gerar o arquivo .sql
+    /// dos pendentes na hora, sem esperar um aviso. <paramref name="notes"/> diz, em texto, por que nao houve linhas (sem commit,
+    /// sem DDL, ignorado, sem banco modelo...).
+    /// </summary>
+    public async Task<(RunResult Result, List<string> Notes)> GenerateAsync(int req, DateTimeOffset now, CancellationToken ct)
+    {
+        var result = new RunResult { At = now };
+        var notes = new List<string>();
+        var state = stateStore.Load();
+
+        var versionFolders = new Dictionary<string, SvnCommit>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in options.Svn.Folders)
+        {
+            ct.ThrowIfCancellationRequested();
+            IReadOnlyList<SvnCommit> commits;
+            try { commits = await svn.FindReqAsync(folder, req, ct); }
+            catch (SvnException ex) { notes.Add($"Erro ao consultar {VersionDatabaseMapper.LastSegment(folder)}: {ex.Message}"); continue; }
+            foreach (var c in commits.Where(c => c.Req == req).OrderBy(c => c.Revision))
+                foreach (var v in SvnVersionFolders.Expand(folder, c))
+                    if (!versionFolders.TryGetValue(v, out var old) || c.Revision > old.Revision) versionFolders[v] = c;
+        }
+        foreach (var w in state.Watch.Where(w => w.Req == req))
+            if (!versionFolders.ContainsKey(w.Folder))
+                versionFolders[w.Folder] = new SvnCommit(w.Revision, w.Author, w.Date, "", []);
+        if (versionFolders.Count == 0) { notes.Add("Nenhum commit do req nas pastas monitoradas."); return (result, notes); }
+
+        DdlScriptResult sr;
+        try { sr = await source.GetAsync(req, ct); }
+        catch (DdlSourceException ex) { notes.Add("Erro ao ler o DDL: " + ex.Message); return (result, notes); }
+        if (sr.Script is null)
+        {
+            notes.Add(sr.SourceFailed ? "Nao foi possivel ler o DDL (falha da fonte)." : sr.NoDdl ? "O Diario diz que o req nao tem DDL." : "Sem script cadastrado.");
+            return (result, notes);
+        }
+
+        foreach (var (folder, commit) in versionFolders.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = VersionDatabaseMapper.LastSegment(folder);
+            if (state.FindRule(req, folder) is not null) { notes.Add($"{name}: req ignorado nesta pasta."); continue; }
+
+            var objs = DdlParser.Parse(sr.Script.TextFor(DdlVersionKeys.For(folder)));
+            if (objs.Count == 0) { notes.Add($"{name}: nenhum DDL do req vale para esta pasta."); continue; }
+
+            var db = resolver.ResolveDatabase(folder);
+            if (db is null) { notes.Add($"{name}: sem banco modelo" + (resolver.ExpectedDatabase(folder) is { } e ? $" (esperado {e})." : ".")); continue; }
+
+            DbSchema schema;
+            try { schema = await inspector.LoadAsync(db, objs.Where(o => o.Table.Length > 0).Select(o => o.Table).ToHashSet(StringComparer.OrdinalIgnoreCase), ct); }
+            catch (SchemaException ex) { notes.Add($"{name}: {ex.Message}"); continue; }
+
+            foreach (var r in ObjectClassifier.Classify(objs, schema))
+                result.Rows.Add(new ReportRow(req, name, db, r, commit.Revision, commit.Author, commit.Date, sr.Script.Status));
+        }
+        return (result, notes);
+    }
+
     private static string Short(string? s) => string.IsNullOrEmpty(s) ? "(nenhum)" : s.Length > 40 ? s[..40] + "..." : s;
 }

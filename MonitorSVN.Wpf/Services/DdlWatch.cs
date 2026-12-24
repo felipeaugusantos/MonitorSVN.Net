@@ -121,6 +121,83 @@ public static class DdlWatch
         finally { Gate.Release(); }
     }
 
+    /// <summary>Req com script pendente (acompanhamento) e os que ja passaram a aplicados (historico), lidos do estado do monitor.</summary>
+    public sealed record Tracking(List<DdlCore.State.WatchItem> Pending, List<DdlCore.State.AppliedItem> Applied);
+
+    public static async Task<Tracking> TrackingAsync(string dataFolder, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var st = new DdlCore.State.JsonStateStore(StatePath(dataFolder)).Load();
+            return new Tracking(
+                st.Watch.Where(w => w.HasPending && !st.IsIgnored(w.Req, w.Folder)).OrderBy(w => w.Date).ToList(),
+                st.Applied.OrderByDescending(a => a.AppliedAt).ToList());
+        }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>Texto do acompanhamento: o que ainda falta rodar e o que ja foi aplicado nos ultimos dias.</summary>
+    public static string FormatTracking(Tracking t)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"== AINDA NAO APLICADOS ({t.Pending.Count}) ==");
+        if (t.Pending.Count == 0) sb.AppendLine("Nenhum script pendente em acompanhamento.");
+        foreach (var w in t.Pending)
+            sb.AppendLine($"Req {w.Req} | {DdlCore.Database.VersionDatabaseMapper.LastSegment(w.Folder)} | {w.PendingDatabase} | " +
+                          $"{string.Join(", ", w.PendingObjects)} | r{w.Revision} {w.Author} {w.Date.LocalDateTime:dd/MM HH:mm}");
+        sb.AppendLine().AppendLine($"== JA APLICADOS (ultimos 90 dias: {t.Applied.Count}) ==");
+        if (t.Applied.Count == 0) sb.AppendLine("Nenhum ainda: aparece aqui quando o monitor percebe que o script pendente foi aplicado.");
+        foreach (var a in t.Applied)
+            sb.AppendLine($"Req {a.Req} | {DdlCore.Database.VersionDatabaseMapper.LastSegment(a.Folder)} | {a.Database} | " +
+                          $"{string.Join(", ", a.Objects)} | aplicado em {a.AppliedAt.LocalDateTime:dd/MM HH:mm}");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Confere o req na hora (so leitura) e grava o .sql dos comandos pendentes por banco em reports/manual. Devolve a mensagem para a
+    /// tela e a pasta criada (nula se nao ha nada pendente). Nunca executa o script.
+    /// </summary>
+    public static async Task<(string Message, string? Folder)> GenerateScriptAsync(AppSettings s, string dataFolder, int req, CancellationToken ct)
+    {
+        var o = BuildOptions(s, dataFolder);
+        DdlCore.Scripts.ScriptFolderInitializer.EnsureFolder(o.ScriptsFolder);
+        List<string> available;
+        try { available = await MySqlSchema.ListDatabasesAsync(o.Mysql.Host, o.Mysql.Port, o.Mysql.User, o.Mysql.Password, ct); }
+        catch (MySqlConnector.MySqlException ex) { return ($"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}", null); }
+
+        var folderSource = new DdlCore.Scripts.FolderDdlSource(o.ScriptsFolder);
+        DdlCore.Scripts.IDdlSource source = o.Diario.Enabled
+            ? new DdlCore.Scripts.CompositeDdlSource(folderSource, new DdlCore.Scripts.DiarioDdlSource(o.Diario))
+            : folderSource;
+        var explainer = new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner()), source,
+            new DdlCore.Database.MySqlSchemaInspector(o.Mysql),
+            new DdlCore.Database.ConventionDatabaseResolver(new DdlCore.Database.VersionDatabaseMapper([]), available),
+            new DdlCore.State.JsonStateStore(o.StatePath));
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var (result, notes) = await explainer.GenerateAsync(req, DateTimeOffset.Now, ct);
+            var sb = new System.Text.StringBuilder();
+            foreach (var n in notes) sb.AppendLine(n);
+            var pending = result.Rows.Count(r => r.Result.Status == DdlCore.Analysis.ObjectStatus.Pending);
+            if (pending == 0)
+            {
+                sb.Insert(0, $"Req {req}: nenhum objeto pendente. Nada a gerar." + Environment.NewLine);
+                return (sb.ToString().TrimEnd(), null);
+            }
+            var folder = Path.Combine(o.ReportsFolder, "manual", $"{result.At:yyyy-MM-dd_HHmm}_req{req}_scripts");
+            var files = DdlCore.Reporting.ScriptFileWriter.Write(folder, result);
+            sb.Insert(0, $"Req {req}: {pending} objeto(s) pendente(s). Arquivo(s) gerado(s) em:{Environment.NewLine}{folder}{Environment.NewLine}" +
+                         string.Join(Environment.NewLine, files.Select(f => "  " + Path.GetFileName(f))) + Environment.NewLine +
+                         "Revise e rode no Workbench; o app não executa o arquivo." + Environment.NewLine);
+            return (sb.ToString().TrimEnd(), folder);
+        }
+        catch (Exception ex) when (ex is DdlCore.Svn.SvnException or DdlCore.State.StateException or InvalidOperationException)
+        { return ("Erro: " + ex.Message, null); }
+        finally { Gate.Release(); }
+    }
+
     private static async Task<DdlWatchOutcome> RunCoreAsync(AppSettings s, string dataFolder, CancellationToken ct)
     {
         var o = BuildOptions(s, dataFolder);

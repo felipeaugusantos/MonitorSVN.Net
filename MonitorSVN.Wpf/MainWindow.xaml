@@ -402,6 +402,26 @@
                             <DataGridTextColumn Header="Término" Binding="{Binding FinishedText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
                                                 ElementStyle="{StaticResource CellCenter}" Width="70"/>
+                            <DataGridTemplateColumn Header="DDL" Width="48" HeaderStyle="{StaticResource HeaderCenter}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="!" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource WarningBrush}" Cursor="Hand" ToolTip="{Binding PendingDdlTip}"
+                                                   MouseLeftButtonUp="PendingDdl_Click">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasPendingDdl}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Pastas" Width="136" HeaderStyle="{StaticResource HeaderCenter}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>

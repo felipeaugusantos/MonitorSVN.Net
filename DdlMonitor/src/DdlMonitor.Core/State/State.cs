@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DdlMonitor.State;
 
@@ -14,6 +15,36 @@ public sealed class WatchItem
     public string? Signature { get; set; }
     /// <summary>Varreduras seguidas em que a fonte do script (Diario) falhou para este req.</summary>
     public int FailCount { get; set; }
+
+    private const string PendingMark = "=Pending";
+
+    /// <summary>O ultimo resultado conferido tinha objeto pendente (a assinatura e "banco|Tipo:Nome=Situacao;...").</summary>
+    [JsonIgnore]
+    public bool HasPending => Signature?.Contains(PendingMark, StringComparison.Ordinal) == true;
+
+    /// <summary>Banco modelo do ultimo resultado conferido (vazio se a assinatura nao e de conferencia).</summary>
+    [JsonIgnore]
+    public string PendingDatabase => Signature is { } s && s.IndexOf('|') is var i and > 0 && HasPending ? s[..i] : "";
+
+    /// <summary>Nomes dos objetos pendentes do ultimo resultado (ex.: "SUBREL.REL_NOVTEL").</summary>
+    [JsonIgnore]
+    public List<string> PendingObjects => !HasPending || Signature is null ? [] :
+        Signature[(Signature.IndexOf('|') + 1)..].Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => p.EndsWith(PendingMark, StringComparison.Ordinal))
+            .Select(p => p[..^PendingMark.Length]).Select(p => p[(p.IndexOf(':') + 1)..]).ToList();
+}
+
+/// <summary>Req que tinha script pendente e passou a estar aplicado: historico para acompanhar o que ja foi rodado.</summary>
+public sealed class AppliedItem
+{
+    public int Req { get; set; }
+    public string Folder { get; set; } = "";
+    public long Revision { get; set; }
+    public string Author { get; set; } = "";
+    public string Database { get; set; } = "";
+    public List<string> Objects { get; set; } = [];
+    /// <summary>Quando o monitor percebeu que ja estava aplicado.</summary>
+    public DateTimeOffset AppliedAt { get; set; }
 }
 
 /// <summary>Req (e, opcionalmente, uma pasta de versao) que o usuario mandou ignorar: nao e conferido nem avisado.</summary>
@@ -71,6 +102,21 @@ public sealed class MonitorState
     /// <summary>Ultima revisao processada por pasta (URL).</summary>
     public Dictionary<string, long> LastRevision { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<WatchItem> Watch { get; set; } = [];
+
+    /// <summary>Pendencias que passaram a aplicadas (mais recentes por ultimo); guarda so os ultimos dias.</summary>
+    public List<AppliedItem> Applied { get; set; } = [];
+
+    public void RecordApplied(WatchItem w, string previousSignature, DateTimeOffset at, int keepDays = 90)
+    {
+        var prev = new WatchItem { Signature = previousSignature };
+        Applied.RemoveAll(a => a.Req == w.Req && string.Equals(a.Folder, w.Folder, StringComparison.OrdinalIgnoreCase));
+        Applied.Add(new AppliedItem
+        {
+            Req = w.Req, Folder = w.Folder, Revision = w.Revision, Author = w.Author,
+            Database = prev.PendingDatabase, Objects = prev.PendingObjects, AppliedAt = at
+        });
+        Applied.RemoveAll(a => at - a.AppliedAt > TimeSpan.FromDays(keepDays));
+    }
 }
 
 public sealed class StateException(string message, Exception? inner = null) : Exception(message, inner);

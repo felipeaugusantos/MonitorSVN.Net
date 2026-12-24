@@ -103,6 +103,27 @@ public sealed class LogEntry : INotifyPropertyChanged
         set { if (_cloudDest == value) return; _cloudDest = value; OnChanged(); }
     }
 
+    private string _pendingDdlTip = "";
+    private int _pendingDdlReq;
+
+    /// <summary>Texto (dica) dos reqs desta versao com script DDL ainda nao aplicado; vazio = nada pendente. Nao e gravado.</summary>
+    [JsonIgnore]
+    public string PendingDdlTip
+    {
+        get => _pendingDdlTip;
+        set { if (_pendingDdlTip == value) return; _pendingDdlTip = value; OnChanged(); OnChanged(nameof(HasPendingDdl)); }
+    }
+
+    /// <summary>Primeiro req pendente (o clique no "!" abre a Conferencia de DDL nele).</summary>
+    [JsonIgnore]
+    public int PendingDdlReq
+    {
+        get => _pendingDdlReq;
+        set { if (_pendingDdlReq == value) return; _pendingDdlReq = value; OnChanged(); }
+    }
+
+    [JsonIgnore] public bool HasPendingDdl => _pendingDdlTip.Length > 0;
+
     private bool _canCloseLocal;
     private bool _canCloseCloud;
 

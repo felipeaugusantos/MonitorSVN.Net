@@ -138,6 +138,7 @@ public sealed class MonitorRunner(
         foreach (var w in state.Watch.OrderBy(w => w.Req).ThenBy(w => w.Folder, StringComparer.OrdinalIgnoreCase).ToList())
         {
             var version = VersionDatabaseMapper.LastSegment(w.Folder);
+            var previousSignature = w.HasPending ? w.Signature : null;   // para registrar quando a pendencia for resolvida
             if (!scripts.TryGetValue(w.Req, out var sr)) continue; // falha ao ler a fonte: tenta na proxima
 
             if (sr.Script is null && sr.SourceFailed)
@@ -205,6 +206,7 @@ public sealed class MonitorRunner(
                     reported.Add(w.Req);
                 }
             }
+            if (!anyPending && previousSignature is not null && onlyApplied) state.RecordApplied(w, previousSignature, now);
             if (!anyPending) done.Add(w); // tudo aplicado ou so conferencia manual: ja avisou, sai do acompanhamento
         }
         foreach (var w in done) state.Watch.Remove(w);

@@ -22,6 +22,11 @@ public sealed class DdlWindow : Window
     private readonly ComboBox _folder = new() { Height = 32, IsEditable = true, MinWidth = 260 };
     private readonly TextBox _note = new() { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Motivo (opcional), só para lembrar depois" };
     private readonly Button _explain = new() { Content = "Explicar", Width = 100, Height = 32, IsDefault = true, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _generate = new() { Content = "Gerar script", Width = 110, Height = 32, Margin = new Thickness(8, 0, 0, 0),
+        ToolTip = "Gera o arquivo .sql dos comandos pendentes do requisito (por banco). Só lê; não executa nada." };
+    private readonly Button _tracking = new() { Content = "Acompanhamento", Width = 130, Height = 32, Margin = new Thickness(8, 0, 0, 0),
+        ToolTip = "Lista o que ainda não foi aplicado e o que já foi aplicado" };
+    private string? _lastFolder;
     private readonly Button _ignore = new() { Content = "Ignorar", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
     private readonly TextBox _output = new()
     {
@@ -53,6 +58,8 @@ public sealed class DdlWindow : Window
             await ExplainAsync();
         };
         _ignore.Click += async (_, _) => await IgnoreAsync();
+        _generate.Click += async (_, _) => await GenerateAsync();
+        _tracking.Click += async (_, _) => await ShowTrackingAsync();
         _remove.Click += async (_, _) => await UnignoreAsync();
         _ignored.SelectionChanged += (_, _) => _remove.IsEnabled = _ignored.SelectedIndex >= 0;
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -76,7 +83,9 @@ public sealed class DdlWindow : Window
         _explain.Margin = new Thickness(0);
         _ignore.Margin = new Thickness(8, 0, 0, 0);
         buttons.Children.Add(_explain);
+        buttons.Children.Add(_generate);
         buttons.Children.Add(_ignore);
+        buttons.Children.Add(_tracking);
         var l1 = FieldLabel("Requisito"); var l2 = FieldLabel("Pasta de versão (para Ignorar)"); var l3 = FieldLabel("Motivo (opcional)");
         l2.Margin = new Thickness(12, 0, 0, 4); l3.Margin = new Thickness(12, 0, 0, 4);
         Place(form, l1, 0, 0); Place(form, l2, 1, 0); Place(form, l3, 2, 0);
@@ -192,6 +201,47 @@ public sealed class DdlWindow : Window
                 _running = false;
                 _explain.Content = "Explicar";
             }
+        }
+    }
+
+    private async Task GenerateAsync()
+    {
+        if (!TryReq(out var req)) return;
+        if (!DdlWatch.IsReady(_settings)) { SetStatus("Configure o SVN e o MySQL e deixe a conferência de DDL ligada."); return; }
+        _generate.IsEnabled = false;
+        SetStatus("Conferindo o requisito e gerando o script…");
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            var (message, folder) = await DdlWatch.GenerateScriptAsync(_settings, _dataFolder, req, CancellationToken.None);
+            _output.Text = message;
+            _lastFolder = folder;
+            SetStatus(folder is null ? "Nada a gerar." : "Script gerado. Abrindo a pasta…");
+            if (folder is not null)
+            {
+                AppLog.Info($"DDL: script do req {req} gerado em {folder}.");
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = folder, UseShellExecute = true }); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { SetStatus("Script gerado em " + folder); }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Warn("Gerar script falhou.", ex);
+            SetStatus("Não foi possível gerar: " + ex.Message);
+        }
+        finally { Mouse.OverrideCursor = null; _generate.IsEnabled = true; }
+    }
+
+    private async Task ShowTrackingAsync()
+    {
+        try
+        {
+            _output.Text = DdlWatch.FormatTracking(await DdlWatch.TrackingAsync(_dataFolder, CancellationToken.None));
+            SetStatus("Acompanhamento do estado guardado pelo monitor (atualiza a cada varredura).");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            SetStatus("Não foi possível ler o acompanhamento: " + ex.Message);
         }
     }
 

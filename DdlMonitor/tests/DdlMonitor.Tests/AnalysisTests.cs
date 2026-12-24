@@ -431,3 +431,76 @@ public class IgnoreAndExplainTests
         Assert.Contains("Sem script cadastrado", text);
     }
 }
+
+public class TrackingAndGenerateTests
+{
+    private const string F = "svn://h/x/379.48.2.30.74.150.100.21";
+    private const string Script = "CREATE TABLE TCOCMD(A int);";
+    private static SvnCommit C(long rev, string msg) => new(rev, "ana", new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), msg, []);
+    private static DdlMonitorOptions Options() => new()
+    {
+        Svn = { Folders = [F] },
+        VersionMap = [new() { Prefix = "379.48.2.30.74.150.100", Database = "DB_X" }],
+    };
+
+    [Fact]
+    public void Watch_item_reads_database_and_pending_objects_from_the_signature()
+    {
+        var w = new WatchItem { Signature = "DB_X|Column:SUBREL.REL_NOVTEL=Pending;Table:T2=Applied" };
+        Assert.True(w.HasPending);
+        Assert.Equal("DB_X", w.PendingDatabase);
+        Assert.Equal(new[] { "SUBREL.REL_NOVTEL" }, w.PendingObjects);
+        Assert.False(new WatchItem { Signature = "DB_X|Table:T=Applied" }.HasPending);
+        Assert.False(new WatchItem().HasPending);
+    }
+
+    [Fact]
+    public async Task Pending_that_becomes_applied_is_recorded_in_the_history()
+    {
+        var o = Options();
+        var st = new MemoryState();
+        var svn = new FakeSvn(new() { [F] = [C(10, "Req. 1")] });
+        var schema = new DbSchema();
+        var insp = new FakeInspector(new() { ["DB_X"] = schema });
+        MonitorRunner Run() => new(o, svn, new FakeSource(new() { [1] = Script }), insp, new VersionDatabaseMapper(o.VersionMap), st,
+            NullLogger<MonitorRunner>.Instance, () => new DateTimeOffset(2026, 6, 2, 8, 30, 0, TimeSpan.Zero));
+
+        Assert.True((await Run().RunAsync(false, [], default)).HasPending);
+        Assert.Single(st.State.Watch);
+        Assert.Empty(st.State.Applied);
+
+        schema.Tables["TCOCMD"] = new TableInfo();   // o DBA aplicou
+        await Run().RunAsync(true, [], default);
+        Assert.Empty(st.State.Watch);
+        var a = Assert.Single(st.State.Applied);
+        Assert.Equal(1, a.Req);
+        Assert.Equal("DB_X", a.Database);
+        Assert.Contains("TCOCMD", a.Objects);
+    }
+
+    [Fact]
+    public async Task Generate_returns_pending_rows_per_database_and_does_not_touch_state()
+    {
+        var o = Options();
+        var st = new MemoryState();
+        var (result, notes) = await new ReqExplainer(o, new FakeSvn(new() { [F] = [C(10, "Req. 1 x")] }), new FakeSource(new() { [1] = Script }),
+            new FakeInspector(new() { ["DB_X"] = new DbSchema() }), new VersionDatabaseMapper(o.VersionMap), st)
+            .GenerateAsync(1, DateTimeOffset.Now, default);
+        Assert.Empty(notes);
+        var row = Assert.Single(result.Rows);
+        Assert.Equal("DB_X", row.Database);
+        Assert.Equal(ObjectStatus.Pending, row.Result.Status);
+        Assert.Contains("CREATE TABLE TCOCMD", ScriptFileWriter.Build(result)["DB_X"]);
+        Assert.Empty(st.State.Watch);
+    }
+
+    [Fact]
+    public async Task Generate_explains_why_there_is_nothing()
+    {
+        var o = Options();
+        var (result, notes) = await new ReqExplainer(o, new FakeSvn(new() { [F] = [C(10, "Req. 9")] }), new FakeSource([]),
+            new FakeInspector([]), new VersionDatabaseMapper(o.VersionMap), new MemoryState()).GenerateAsync(9, DateTimeOffset.Now, default);
+        Assert.Empty(result.Rows);
+        Assert.Contains(notes, n => n.Contains("Sem script"));
+    }
+}
