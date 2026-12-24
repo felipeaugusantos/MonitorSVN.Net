@@ -299,3 +299,27 @@ public class CopyServiceTests
         Assert.True(Directory.Exists(recent));
     }
 }
+
+public class ShortDestinationNameTests
+{
+    [Fact]
+    public void Network_folders_use_the_short_name_with_underscores()
+    {
+        Assert.Equal("48.2.30.74_111_196", CopyRules.ShortDestinationName("379.48.2.30.74.111.196"));
+        Assert.Equal("48.2.30.74_111_196", CopyRules.ShortDestinationName("379.48.2.30.74.111.196_CLOUD"));
+        Assert.Equal("48.2.30.74_150_100.21", CopyRules.ShortDestinationName("379.48.2.30.74.150.100.21"));
+        Assert.Null(CopyRules.ShortDestinationName("379.48.2.30.74.150"));
+        Assert.Null(CopyRules.ShortDestinationName("Plugin-Reforma"));
+    }
+
+    [Fact]
+    public void Destination_names_accept_the_short_name_with_local_and_cloud_suffix()
+    {
+        var local = CopyRules.DestinationNames("379.48.2.30.74.111.196", cloud: false);
+        Assert.Contains("48.2.30.74_111_196_LOCAL", local);
+        Assert.Contains("379.48.2.30.74.111.196_LOCAL", local);
+        var cloud = CopyRules.DestinationNames("379.48.2.30.74.111.196_CLOUD", cloud: true);
+        Assert.Contains("48.2.30.74_111_196_CLOUD", cloud);
+        Assert.Contains("379.48.2.30.74.111.196_CLOUD", cloud);
+    }
+}

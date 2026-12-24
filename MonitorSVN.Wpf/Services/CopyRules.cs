@@ -54,7 +54,27 @@ public static class CopyRules
     {
         var names = new List<string> { folderName };
         if (!cloud) names.Add(folderName + "_LOCAL");
+        if (ShortDestinationName(folderName) is { } alias)
+        {
+            // nas pastas de rede as versoes novas aparecem sem o "379." e com "_" no cliente: 379.48.2.30.74.111.196 -> 48.2.30.74_111_196_LOCAL / _CLOUD
+            if (!cloud) names.Add(alias);
+            names.Add(alias + (cloud ? "_CLOUD" : "_LOCAL"));
+        }
         return names;
+    }
+
+    /// <summary>
+    /// Nome curto usado nas pastas de rede: sem o primeiro numero, os tres primeiros restantes com ponto e os tres seguintes (cliente)
+    /// com "_", o que sobrar (build) com ponto. 379.48.2.30.74.111.196 -> 48.2.30.74_111_196; 379.48.2.30.74.150.100.21 ->
+    /// 48.2.30.74_150_100.21. Null se o nome nao tem numeros suficientes.
+    /// </summary>
+    public static string? ShortDestinationName(string folderName)
+    {
+        var parts = BaseName(folderName).Split('.');
+        if (parts.Length < 7 || parts.Any(p => p.Length == 0 || !p.All(c => c is >= '0' and <= '9'))) return null;
+        var rest = parts[1..];
+        var name = string.Join('.', rest[..3]) + "." + string.Join('_', rest[3..6]);
+        return rest.Length > 6 ? name + "." + string.Join('.', rest[6..]) : name;
     }
 
     /// <summary>

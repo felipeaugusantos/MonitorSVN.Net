@@ -567,7 +567,7 @@ Nas versões **prontas para copiar** (geradas e com a pasta Local ou Cloud já e
 - `✗ sem pasta de destino`: não existe; a dica avisa que a cópia vai propor criá-la em `_VERSOES_INDIVIDUAIS`.
 - `✗ destino inacessível`: a rede não respondeu.
 
-A busca é a mesma da janela Copiar, só lê as pastas, roda em segundo plano com cache e se atualiza ao abrir, após varredura/fechamento e a cada 5 minutos. Em telas estreitas (menos de 1100 px) a coluna some, e Início/Término/Hora só aparecem em telas largas.
+Nas pastas de rede as versões novas não têm o `379.` e usam `_` no cliente (`379.48.2.30.74.111.196` → `48.2.30.74_111_196_LOCAL` / `_CLOUD`); a busca aceita os dois nomes, na coluna e na janela Copiar. A busca é a mesma da janela Copiar, só lê as pastas, roda em segundo plano com cache e se atualiza ao abrir, após varredura/fechamento e a cada 5 minutos. Em telas estreitas (menos de 1100 px) a coluna some, e Início/Término/Hora só aparecem em telas largas.
 
 ## Última release de cada versão
 
