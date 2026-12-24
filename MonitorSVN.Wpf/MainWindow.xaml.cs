@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<string> _dirs;
     private readonly ObservableCollection<string> _ignored;
     private readonly ObservableCollection<string> _extraTargets;
+    private readonly ObservableCollection<string> _ignoredCopies;
     private readonly ICollectionView _view;
     private readonly VersionGrouping _grouping = new();
     private LogSearch _search = new(null);
@@ -52,6 +53,7 @@ public partial class MainWindow : Window
         _dirs = new ObservableCollection<string>(_settings.Directories);
         _ignored = new ObservableCollection<string>(_settings.IgnoredUsers);
         _extraTargets = new ObservableCollection<string>(_settings.ExtraCopyTargets);
+        _ignoredCopies = new ObservableCollection<string>(_settings.IgnoredCopies);
         _service = new MonitorService(_entries);
         _outbox = new AlertOutbox(SendOutboxItemAsync);
         _service.BuildTriggered += OnBuildTriggered;
@@ -78,6 +80,7 @@ public partial class MainWindow : Window
         lstDirs.ItemsSource = _dirs;
         lstIgnored.ItemsSource = _ignored;
         lstExtraTargets.ItemsSource = _extraTargets;
+        lstIgnoredCopies.ItemsSource = _ignoredCopies;
         ApplySettingsToControls();
         _auditBase = SettingsAudit.Snapshot(_settings);
         AppLog.Info(SettingsAudit.Summary(_settings));
@@ -182,6 +185,7 @@ public partial class MainWindow : Window
         _settings.Directories = _dirs.ToList();
         _settings.IgnoredUsers = _ignored.ToList();
         _settings.ExtraCopyTargets = _extraTargets.ToList();
+        _settings.IgnoredCopies = _ignoredCopies.ToList();
     }
 
     private SettingsSnapshot _auditBase = new();
@@ -585,6 +589,24 @@ public partial class MainWindow : Window
         _extraTargets.Add(value);
         SaveAll();
     }
+
+    private void BtnAddIgnoredCopy_Click(object sender, RoutedEventArgs e)
+    {
+        var text = InputDialog.Prompt(this, "Ignorar cópia", "Trecho do nome da versão = rótulo (ex.: 74.150.100 = Mazza  ou  40.05 = Cópia específica):");
+        if (text is null) return;
+        if (CopyIgnore.Parse(text) is not { } rule)
+        {
+            MessageDialog.Info(this, "Ignorar cópia", "Use só números separados por ponto, como 74.150.100 ou 40.05, e se quiser um rótulo depois do =.");
+            return;
+        }
+        var formatted = CopyIgnore.Format(rule);
+        if (_ignoredCopies.Any(x => string.Equals(x, formatted, StringComparison.OrdinalIgnoreCase))) return;
+        _ignoredCopies.Add(formatted);
+        SaveAll();
+    }
+
+    private void BtnDelIgnoredCopy_Click(object sender, RoutedEventArgs e) =>
+        RemoveSelected(lstIgnoredCopies, _ignoredCopies, "Remover essa regra de cópia ignorada?");
 
     private void BtnDelTarget_Click(object sender, RoutedEventArgs e) =>
         RemoveSelected(lstExtraTargets, _extraTargets, "Remover esse destino de cópia?");
@@ -1250,7 +1272,7 @@ public partial class MainWindow : Window
             using var jenkins = new JenkinsClient(jenkinsUrl, jenkinsUser, jenkinsPass);
             return await jenkins.ListJobNamesAsync(ct);
         };
-        new CopyWindow(this, folder, cloud, roots, _analyzer, listJobs).ShowDialog();
+        new CopyWindow(this, folder, cloud, roots, _analyzer, listJobs, _ignoredCopies.ToList()).ShowDialog();
     }
 
     private void MnuCancelClosing_Click(object sender, RoutedEventArgs e)

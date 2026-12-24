@@ -685,6 +685,21 @@
                                                     ToolTip="Remover destino de cópia" Click="BtnDelTarget_Click"/>
                                         </StackPanel>
                                     </Grid>
+                                    <TextBlock Text="Copiar: avisar que a cópia deve ser ignorada" Style="{StaticResource Label}" Margin="0,10,0,4"
+                                               ToolTip="Trechos do nome da versão, como '74.150.100 = Mazza' ou '40.05 = Cópia específica'. Só avisa na janela Copiar; não bloqueia."/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ListBox x:Name="lstIgnoredCopies" Height="70"/>
+                                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                                    ToolTip="Incluir regra de cópia ignorada" Margin="0,0,0,6" Click="BtnAddIgnoredCopy_Click"/>
+                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                                    ToolTip="Remover regra de cópia ignorada" Click="BtnDelIgnoredCopy_Click"/>
+                                        </StackPanel>
+                                    </Grid>
                                     <TextBlock Text="Ignorar commits de" Style="{StaticResource Label}"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions>

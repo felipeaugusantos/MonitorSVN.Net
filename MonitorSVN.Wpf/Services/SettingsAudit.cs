@@ -62,6 +62,7 @@ public static class SettingsAudit
         snap.Lists["Diretorios monitorados"] = s.Directories.ToList();
         snap.Lists["Usuarios ignorados"] = s.IgnoredUsers.ToList();
         snap.Lists["Destinos de copia"] = s.ExtraCopyTargets.ToList();
+        snap.Lists["Copias ignoradas"] = s.IgnoredCopies.ToList();
         snap.Lists["Regras de versao"] = s.Rules
             .Select(r => $"{(r.Pattern.Length == 0 ? "(padrao)" : r.Pattern)} -> {r.TemplateJob} ({r.FileVersion}{(string.IsNullOrEmpty(r.ProductVersion) ? "" : "/" + r.ProductVersion)})")
             .ToList();

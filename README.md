@@ -580,6 +580,12 @@ Na janela **Copiar** vale a regra: a **última release** de cada versão vai par
 - Mover releases antigas que já estão em VERSOES não faz parte desta regra.
 - A coluna **Destino** da lista usa a mesma regra (jobs do Jenkins com cache de 10 min): `✓` quando a pasta está onde a regra manda, `⚠ … · não é a última` / `⚠ … · é a última release` quando está no lugar errado; a dica explica. Sem Jenkins, a coluna funciona como antes.
 
+## Ignorar cópia por cliente ou versão
+
+Em **Configurações → Copiar: avisar que a cópia deve ser ignorada**, cadastre regras no formato `trecho = rótulo`, por exemplo `74.150.100 = Mazza` ou `40.05 = Cópia específica` (o rótulo é opcional). O trecho casa por partes inteiras do nome da versão, sem importar zeros à esquerda (`40.05` casa com `379.48.2.40.5`; `74.150.100` não casa com `174.150.100`; `_CLOUD`/`_LOCAL` são ignorados).
+
+Quando a versão casa com uma regra, a janela **Copiar** mostra no topo "Esta cópia está marcada para ser ignorada: Mazza (regra 74.150.100)" e grava o aviso no log de auditoria. É só um aviso: nada é bloqueado e a coluna Destino não muda.
+
 ## Fechamento automático
 
 Marque **Fechar a versão automaticamente ao gerar** (seção GERAÇÃO). Aí, a cada versão que passa para **Gerado**:

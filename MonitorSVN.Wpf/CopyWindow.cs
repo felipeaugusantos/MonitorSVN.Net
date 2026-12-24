@@ -16,6 +16,7 @@ public sealed class CopyWindow : Window
     }
 
     private readonly Func<CancellationToken, Task<IReadOnlyList<string>>>? _listJobs;
+    private readonly CopyIgnore.Rule? _ignoreRule;
 
     private readonly string _project;
     private readonly string _name;
@@ -37,8 +38,9 @@ public sealed class CopyWindow : Window
     private int _refreshVersion;
 
     public CopyWindow(Window owner, string projectPath, bool cloud, IEnumerable<string> targetRoots, ProjectAnalyzer? analyzer = null,
-        Func<CancellationToken, Task<IReadOnlyList<string>>>? listJobs = null)
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? listJobs = null, IEnumerable<string>? ignoreRules = null)
     {
+        _ignoreRule = ignoreRules is null ? null : CopyIgnore.Match(System.IO.Path.GetFileName(projectPath.TrimEnd('\\', '/')), ignoreRules);
         _analyzer = analyzer;
         _listJobs = listJobs;
         _project = projectPath.TrimEnd('\\', '/');
@@ -176,6 +178,12 @@ public sealed class CopyWindow : Window
         }
 
         if (releaseNote is not null) _info.Text += "\n\n" + releaseNote;
+        if (_ignoreRule is { } ig)
+        {
+            var what = ig.Label.Length == 0 ? $"regra {ig.Pattern}" : $"{ig.Label} (regra {ig.Pattern})";
+            _info.Text = $"⚠ Esta cópia está marcada para ser ignorada: {what}. Confirme se realmente deve copiar.\n\n" + _info.Text;
+            Audit("aviso_ignorar", reason: $"regra de cópia ignorada: {what}");
+        }
         _bar.Visibility = Visibility.Collapsed;
         _list.ItemsSource = options;
         _list.Visibility = Visibility.Visible;

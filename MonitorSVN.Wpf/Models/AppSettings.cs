@@ -47,6 +47,9 @@ public sealed class AppSettings
     /// <summary>Pastas de destino da copia alem das padrao (CopyRules.DefaultTargetRoots).</summary>
     public List<string> ExtraCopyTargets { get; set; } = new();
 
+    /// <summary>Regras "trecho = rotulo" (ex.: "74.150.100 = Mazza", "40.05 = Cópia específica") que so avisam na janela Copiar.</summary>
+    public List<string> IgnoredCopies { get; set; } = new();
+
     /// <summary>"Light", "Dark" ou vazio (segue o tema do Windows).</summary>
     public string Theme { get; set; } = "";
 
