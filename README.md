@@ -591,7 +591,7 @@ Quando a versão casa com uma regra, a janela **Copiar** mostra no topo "Esta c�
 
 A cada relatório de DDL com pendência, o monitor grava ao lado dele uma pasta `AAAA-MM-DD_HHmm_scripts` (em `reports`) com **um `.sql` por banco modelo**. Cada arquivo tem o `USE` do banco e, por req, um bloco entre `-- >>> REQ n` e `-- <<< REQ n` com versão, revisão, autor, o que está pendente e os comandos DDL (o comando completo do script; se um `ALTER` tem partes já aplicadas, confira antes de rodar). Se a alteração no Diário não está baixada, o bloco avisa que o DDL pode mudar. O aviso de DDL cita a pasta.
 
-O arquivo é só para rodar manualmente no Workbench: o monitor nunca o executa nem altera banco. Os marcadores por req deixam o formato pronto para uma execução automatizada com acompanhamento no futuro. A coluna **Autor** da lista foi alargada para caber nomes como `scheila.dornelles`.
+O arquivo é só para rodar manualmente no Workbench: o monitor nunca o executa nem altera banco. **Decisão:** por ora o app não roda nada sozinho no banco, nem manual nem automático; qualquer execução (mesmo com acompanhamento) só será criada se for pedida de novo. Os marcadores por req deixam o formato pronto para uma execução automatizada com acompanhamento no futuro. A coluna **Autor** da lista foi alargada para caber nomes como `scheila.dornelles`.
 
 ## Fechamento automático
 
