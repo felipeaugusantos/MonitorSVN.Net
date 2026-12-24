@@ -108,6 +108,12 @@ public static class DdlWatch
             sb.AppendLine("Reqs sem script cadastrado (cole o DDL do Diário em " + scriptsFolder + "): " +
                           string.Join(", ", r.NoScript.Select(n => n.Req)));
         }
+        if (r.Warnings.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Avisos:");
+            foreach (var w in r.Warnings.Take(5)) sb.AppendLine("- " + w);
+            if (r.Warnings.Count > 5) sb.AppendLine($"- ... e mais {r.Warnings.Count - 5} (veja o relatório)");
+        }
         sb.AppendLine().Append("Relatório completo: ").Append(reportPath);
         return (subject, sb.ToString());
     }

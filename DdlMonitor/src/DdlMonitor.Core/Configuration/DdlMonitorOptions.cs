@@ -68,6 +68,8 @@ public sealed class DdlMonitorOptions
     public int DefaultLookbackDays { get; set; } = 30;
     /// <summary>Dias que um req que o Diario disse nao ter DDL continua sendo reconferido em silencio (o DDL pode ser cadastrado depois do commit).</summary>
     public int NoDdlGraceDays { get; set; } = 14;
+    /// <summary>Varreduras seguidas com a fonte do script falhando antes de avisar (falha de rede passageira nao incomoda).</summary>
+    public int SourceFailureTolerance { get; set; } = 3;
 
     public static DdlMonitorOptions Load(string? basePath = null)
     {

@@ -193,3 +193,76 @@ public class NoDdlTests
         Assert.False(r2.NoDdl);
     }
 }
+
+public class SourceFailureTests
+{
+    private const string F = "svn://h/x/379.48.2.30.72.461";
+    private const string Db = "BANCO_AUTCOM_379_48_02_30_72";
+
+    private sealed class Flaky : IDdlSource
+    {
+        public DdlScriptResult Result { get; set; } = new(null, ["Diario: nao foi possivel ler o req 9: timeout"], SourceFailed: true);
+        public Task<DdlScriptResult> GetAsync(int req, CancellationToken ct) => Task.FromResult(Result);
+    }
+
+    private static MonitorRunner Runner(FakeSvn svn, IDdlSource src, MemoryState st) =>
+        new(new DdlMonitorOptions { Svn = { Folders = [F] }, SourceFailureTolerance = 3 }, svn, src,
+            new FakeInspector(new() { [Db] = new DbSchema() }),
+            new ConventionDatabaseResolver(new VersionDatabaseMapper([]), [Db]), st, NullLogger<MonitorRunner>.Instance,
+            () => new DateTimeOffset(2026, 6, 2, 8, 0, 0, TimeSpan.Zero));
+
+    private static FakeSvn Svn() => new(new() { [F] = [new SvnCommit(5, "ana", new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), "Req. 9", [])] });
+
+    [Fact]
+    public async Task Failing_source_is_silent_until_the_third_scan_then_reports_the_reason_once()
+    {
+        var st = new MemoryState();
+        var src = new Flaky();
+        var r1 = await Runner(Svn(), src, st).RunAsync(false, [], default);
+        var r2 = await Runner(Svn(), src, st).RunAsync(false, [], default);
+        Assert.False(r1.HasContent);
+        Assert.False(r2.HasContent);
+        Assert.Empty(r1.NoScript);
+
+        var r3 = await Runner(Svn(), src, st).RunAsync(false, [], default);
+        var err = Assert.Single(r3.Errors);
+        Assert.Contains("9", err);
+        Assert.Contains("3 varreduras", err);
+        Assert.Contains("timeout", err);
+        Assert.Empty(r3.NoScript);
+
+        var r4 = await Runner(Svn(), src, st).RunAsync(false, [], default);
+        Assert.Empty(r4.Errors);            // avisou uma vez so
+        Assert.Single(st.State.Watch);      // e continua tentando
+    }
+
+    [Fact]
+    public async Task Recovery_resets_the_counter_and_evaluates_normally()
+    {
+        var st = new MemoryState();
+        var src = new Flaky();
+        await Runner(Svn(), src, st).RunAsync(false, [], default);
+        await Runner(Svn(), src, st).RunAsync(false, [], default);
+        src.Result = new DdlScriptResult(new DdlScript(9, "CREATE TABLE T (A int);", "Diario"), []);
+        var r = await Runner(Svn(), src, st).RunAsync(false, [], default);
+        Assert.Equal(1, r.ExitCode);
+        Assert.Empty(r.Errors);
+        Assert.Equal(0, st.State.Watch.Single().FailCount);
+    }
+
+    [Fact]
+    public async Task Composite_marks_failure_and_never_claims_no_ddl_when_a_source_failed()
+    {
+        var failing = new ThrowingSource();
+        var noDdl = new Flaky { Result = new DdlScriptResult(null, [], NoDdl: true) };
+        var r = await new CompositeDdlSource(noDdl, failing).GetAsync(1, default);
+        Assert.True(r.SourceFailed);
+        Assert.False(r.NoDdl);
+        Assert.Contains("fora do ar", r.Warnings.Single());
+    }
+
+    private sealed class ThrowingSource : IDdlSource
+    {
+        public Task<DdlScriptResult> GetAsync(int req, CancellationToken ct) => throw new DdlSourceException("Diario fora do ar");
+    }
+}

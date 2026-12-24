@@ -123,12 +123,23 @@ public sealed class MonitorRunner(
 
         // 4) classificar e decidir o que avisar
         var reported = new HashSet<int>();
+        var failedAtLimit = new List<(int Req, string Reason)>();
+        var tolerance = Math.Max(1, options.SourceFailureTolerance);
         var noScript = new Dictionary<int, List<WatchItem>>();
         var done = new List<WatchItem>();
         foreach (var w in state.Watch.OrderBy(w => w.Req).ThenBy(w => w.Folder, StringComparer.OrdinalIgnoreCase).ToList())
         {
             var version = VersionDatabaseMapper.LastSegment(w.Folder);
             if (!scripts.TryGetValue(w.Req, out var sr)) continue; // falha ao ler a fonte: tenta na proxima
+
+            if (sr.Script is null && sr.SourceFailed)
+            {
+                // nao deu para ler (rede, permissao): nao e "sem script". Tenta de novo na proxima varredura e so avisa se persistir
+                w.FailCount++;
+                if (w.FailCount == tolerance) failedAtLimit.Add((w.Req, sr.Warnings.FirstOrDefault() ?? "motivo nao informado"));
+                continue;
+            }
+            w.FailCount = 0;
 
             if (sr.Script is null && sr.NoDdl)
             {
@@ -181,6 +192,13 @@ public sealed class MonitorRunner(
         }
         foreach (var w in done) state.Watch.Remove(w);
 
+        if (failedAtLimit.Count > 0)
+        {
+            var reqs = failedAtLimit.Select(f => f.Req).Distinct().OrderBy(r => r).ToList();
+            result.Errors.Add($"Nao foi possivel ler o script de {reqs.Count} req(s) em {tolerance} varreduras seguidas " +
+                              $"({string.Join(", ", reqs.Take(15))}{(reqs.Count > 15 ? ", ..." : "")}). Motivo: {failedAtLimit[0].Reason}");
+        }
+
         foreach (var (req, items) in noScript.OrderBy(k => k.Key))
         {
             var last = items.OrderByDescending(i => i.Revision).First();
@@ -189,7 +207,8 @@ public sealed class MonitorRunner(
 
         // avisos de leitura dos scripts: so dos reqs que entraram no relatorio ou sao novos
         foreach (var (req, sr) in scripts.OrderBy(k => k.Key))
-            if (reported.Contains(req) || fresh.Any(f => f.Item1 == req))
+            if (sr.Script is null && sr.SourceFailed) continue;   // falha silenciosa: o motivo so sai se persistir
+            else if (reported.Contains(req) || fresh.Any(f => f.Item1 == req))
                 result.Warnings.AddRange(sr.Warnings.Select(x => $"Req {req}: {x}"));
         if (result.HasContent) result.Warnings.AddRange(extraWarnings);
 

@@ -82,3 +82,20 @@ public class DdlWatchTests
         Assert.Null(subject);
     }
 }
+
+public class DdlWatchWarningsTests
+{
+    [Fact]
+    public void Notification_text_carries_the_first_warnings_with_their_reason()
+    {
+        var r = new DdlCore.Analysis.RunResult { At = DateTimeOffset.Now };
+        r.NoScript.Add(new DdlCore.Analysis.NoScriptReq(555, ["379.48.2.30.72.461"], 11, "bia"));
+        for (var i = 1; i <= 7; i++) r.Warnings.Add($"Req {i}: aviso {i}");
+        var (_, text) = DdlWatch.Summarize(r, @"C:\r.txt", @"C:\s");
+        Assert.Contains("Avisos:", text);
+        Assert.Contains("- Req 1: aviso 1", text);
+        Assert.Contains("- Req 5: aviso 5", text);
+        Assert.DoesNotContain("aviso 6", text);
+        Assert.Contains("e mais 2", text);
+    }
+}

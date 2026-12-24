@@ -13,7 +13,8 @@ public sealed record DdlScript(int Req, string Text, string Origin);
 
 /// <summary>Script (ou null se nao ha) e avisos de validacao que vao para o relatorio.</summary>
 /// <param name="NoDdl">Uma fonte confiavel (o Diario) respondeu que o req nao tem DDL: nao e falta de cadastro.</param>
-public sealed record DdlScriptResult(DdlScript? Script, IReadOnlyList<string> Warnings, bool NoDdl = false)
+/// <param name="SourceFailed">Uma fonte falhou (rede, permissao): sem script nao quer dizer "nao tem", so "nao deu para ler".</param>
+public sealed record DdlScriptResult(DdlScript? Script, IReadOnlyList<string> Warnings, bool NoDdl = false, bool SourceFailed = false)
 {
     public static DdlScriptResult None { get; } = new(null, []);
 }
@@ -150,6 +151,17 @@ public static class DiarioDdlBuilder
         return sb.ToString();
     }
 
+    /// <summary>Texto de ALT_SCRIPT/ALT_SCRAPO: o Diario guarda &lt;&lt;csq&gt;&gt; no lugar da quebra de linha. Vazio se so tem espaco.</summary>
+    public static string FreeScript(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        return raw.Replace("<<csq>>", "\n").Trim();
+    }
+
+    /// <summary>Junta, na ordem do Diario: script antes do DDL, o DDL gerado e o script depois do DDL (os vazios saem).</summary>
+    public static string Combine(IEnumerable<string> before, string ddl, IEnumerable<string> after) =>
+        string.Join("\n;\n", before.Append(ddl).Concat(after).Select(t => t.Trim()).Where(t => t.Length > 0));
+
     public static string Build(IEnumerable<DiarioRow> rows)
     {
         var sb = new StringBuilder();
@@ -215,10 +227,37 @@ public sealed class DiarioDdlSource(DiarioOptions options) : IDdlSource
             while (await r.ReadAsync(ct))
                 rows.Add(new DiarioRow(N(0), S(1), N(2), S(3), S(4).Length > 0 ? S(4) : null, S(5), S(6), N(7) == 1, S(8), N(9) == 1, N(10) == 1, N(11)));
 
-            var text = DiarioDdlBuilder.Build(rows);
+            await r.CloseAsync();
+
+            // scripts livres (antes/depois do DDL): se faltar permissao em movalt a conferencia segue so com o DDL do dicionario
+            var before = new List<string>();
+            var after = new List<string>();
+            var warnings = new List<string>();
+            var freeRead = true;
+            try
+            {
+                await using var fc = new MySqlCommand("SELECT DISTINCT ALT_SCRIPT, ALT_SCRAPO FROM movalt WHERE PEN_CODIGO = @r", conn);
+                fc.Parameters.AddWithValue("@r", req);
+                await using var fr = await fc.ExecuteReaderAsync(ct);
+                while (await fr.ReadAsync(ct))
+                {
+                    var b = DiarioDdlBuilder.FreeScript(fr.IsDBNull(0) ? null : fr.GetString(0));
+                    var a = DiarioDdlBuilder.FreeScript(fr.IsDBNull(1) ? null : fr.GetString(1));
+                    if (b.Length > 0 && !before.Contains(b)) before.Add(b);
+                    if (a.Length > 0 && !after.Contains(a)) after.Add(a);
+                }
+            }
+            catch (MySqlException ex)
+            {
+                freeRead = false;
+                warnings.Add($"Diario: nao foi possivel ler os scripts livres (movalt: {ex.Message}). Peca SELECT em movalt; ate la so o DDL do dicionario e conferido.");
+            }
+
+            var text = DiarioDdlBuilder.Combine(before, DiarioDdlBuilder.Build(rows), after);
+            // so e "sem DDL" quando o dicionario E os scripts livres foram lidos e estao vazios
             return text.Length == 0
-                ? new DdlScriptResult(null, [], NoDdl: true)
-                : new DdlScriptResult(new DdlScript(req, text, "Diario (scrger/scrcam)"), []);
+                ? new DdlScriptResult(null, warnings, NoDdl: freeRead, SourceFailed: !freeRead)
+                : new DdlScriptResult(new DdlScript(req, text, freeRead ? "Diario (DDL + scripts livres)" : "Diario (so DDL do dicionario)"), warnings);
         }
         catch (MySqlException ex)
         {
@@ -234,6 +273,7 @@ public sealed class CompositeDdlSource(params IDdlSource[] sources) : IDdlSource
     {
         var warnings = new List<string>();
         var noDdl = false;
+        var failed = false;
         foreach (var s in sources)
         {
             try
@@ -242,9 +282,11 @@ public sealed class CompositeDdlSource(params IDdlSource[] sources) : IDdlSource
                 warnings.AddRange(res.Warnings);
                 if (res.Script is not null) return new DdlScriptResult(res.Script, warnings);
                 noDdl |= res.NoDdl;
+                failed |= res.SourceFailed;
             }
-            catch (DdlSourceException ex) { warnings.Add(ex.Message); }
+            catch (DdlSourceException ex) { warnings.Add(ex.Message); failed = true; }
         }
-        return new DdlScriptResult(null, warnings, noDdl);
+        // se alguma fonte falhou, nao da para afirmar "sem DDL"
+        return new DdlScriptResult(null, warnings, noDdl && !failed, failed);
     }
 }

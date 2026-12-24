@@ -246,3 +246,33 @@ public class CompositeAndOptionsTests
         finally { Environment.SetEnvironmentVariable("DDLMONITOR_Mysql__Password", null); }
     }
 }
+
+public class DiarioFreeScriptTests
+{
+    [Fact]
+    public void Csq_marker_becomes_line_break_and_blank_is_empty()
+    {
+        Assert.Equal("INSERT INTO A VALUES (1);\nINSERT INTO A VALUES (2);", DiarioDdlBuilder.FreeScript("  INSERT INTO A VALUES (1);<<csq>>INSERT INTO A VALUES (2);  "));
+        Assert.Equal("", DiarioDdlBuilder.FreeScript("  <<csq>> \r\n"));
+        Assert.Equal("", DiarioDdlBuilder.FreeScript(null));
+    }
+
+    [Fact]
+    public void Combine_orders_before_ddl_after_and_drops_empty_parts()
+    {
+        var text = DiarioDdlBuilder.Combine(["UPDATE A SET X=1"], "ALTER TABLE A ADD Y int;", ["INSERT INTO B VALUES (1)"]);
+        Assert.True(text.IndexOf("UPDATE") < text.IndexOf("ALTER") && text.IndexOf("ALTER") < text.IndexOf("INSERT"));
+        Assert.Equal("", DiarioDdlBuilder.Combine([], "", []));
+        Assert.Equal("ALTER TABLE A ADD Y int;", DiarioDdlBuilder.Combine([], "ALTER TABLE A ADD Y int;", []));
+    }
+
+    [Fact]
+    public void Free_data_commands_become_unverifiable_and_hidden_ddl_is_still_checked()
+    {
+        // script sem ';' no fim nao pode "grudar" no comando seguinte
+        var text = DiarioDdlBuilder.Combine(["UPDATE CAMETI SET A=1"], "", ["ALTER TABLE T ADD COL1 int"]);
+        var objs = DdlMonitor.Parsing.DdlParser.Parse(text);
+        Assert.Equal([DdlMonitor.Parsing.ObjectKind.Unverifiable, DdlMonitor.Parsing.ObjectKind.Column], objs.Select(o => o.Kind));
+        Assert.Contains("UPDATE CAMETI", objs[0].Source);
+    }
+}

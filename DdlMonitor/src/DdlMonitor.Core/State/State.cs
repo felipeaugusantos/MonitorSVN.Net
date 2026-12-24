@@ -12,6 +12,8 @@ public sealed class WatchItem
     public DateTimeOffset Date { get; set; }
     /// <summary>Resumo do que ja foi avisado. Mesmo resumo = nada de novo = nao avisa de novo.</summary>
     public string? Signature { get; set; }
+    /// <summary>Varreduras seguidas em que a fonte do script (Diario) falhou para este req.</summary>
+    public int FailCount { get; set; }
 }
 
 public sealed class MonitorState

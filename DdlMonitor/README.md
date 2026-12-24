@@ -39,7 +39,7 @@ Cole o DDL no arquivo e salve. Regras (também em `scripts/LEIA-ME.txt`):
 - Não mova nem apague: aplicado/pendente é recalculado a cada execução, pelo banco.
 - Arquivo vazio, sem nenhum comando reconhecível ou com nome fora da convenção gera **aviso** no relatório, sem interromper o resto.
 
-Com `Diario.Enabled=true`, req sem arquivo em `scripts/` é lido direto do dicionário do Diário (`scrger`/`scrcam`, só `SELECT`). A pasta tem prioridade.
+Com `Diario.Enabled=true`, req sem arquivo em `scripts/` é lido direto do Diário (só `SELECT`): o DDL do dicionário (`scrger`/`scrcam`) mais os scripts livres antes e depois do DDL (`movalt.ALT_SCRIPT`/`ALT_SCRAPO`, que precisam de `SELECT` em `movalt`; sem ele só o DDL do dicionário é conferido e há um aviso). A pasta tem prioridade.
 
 ## Rodar
 
@@ -99,6 +99,8 @@ O mesmo código (`DdlMonitor.Core`) roda dentro do Monitor SVN a cada varredura,
 **Pasta acima das versões:** em `Svn.Folders` pode entrar tanto a pasta de uma versão (`...379.48.2.30.72.461`) quanto uma pasta que contém várias (`...379.48.02.30.FECHADAS`); neste caso o req é associado às subpastas de versão que o commit alterou (cópias de pasta inteira não contam).
 
 **Sem VersionMap:** se a versão não casa com nenhum prefixo do `VersionMap`, vale a convenção `BANCO_AUTCOM_<versão>`, primeiro com o nome inteiro da pasta e depois sem a última parte (a build), quando o banco existe no servidor (modo Monitor SVN).
+
+**Falha da fonte:** se o Diário não responde para um req, ele não é tratado como "sem script": fica em acompanhamento e só gera aviso (com o motivo) depois de `SourceFailureTolerance` (3) varreduras seguidas falhando.
 
 **Req sem DDL:** quando o Diário responde que o req não tem DDL, ele não entra em "sem script cadastrado": fica em silêncio por `NoDdlGraceDays` (14) e sai da lista.
 
