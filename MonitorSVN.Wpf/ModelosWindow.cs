@@ -21,18 +21,7 @@ public sealed class ModelosWindow : Window
     {
         _settings = settings;
         _entries = entries;
-        Owner = owner;
-        Title = "Modelos";
-        Width = 560;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleDialog(this, owner, "Modelos", 560);
 
         foreach (var t in settings.Rules.Select(r => r.TemplateJob).Where(t => t.Length > 0).Distinct())
             _templates.Items.Add(t);

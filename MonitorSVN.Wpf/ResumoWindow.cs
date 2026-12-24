@@ -32,18 +32,7 @@ public sealed class ResumoWindow : Window
     public ResumoWindow(Window owner, IEnumerable<LogEntry> entries)
     {
         _entries = entries;
-        Owner = owner;
-        Title = "Resumo";
-        Width = 640;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleDialog(this, owner, "Resumo", 640);
 
         foreach (var p in Periods) _period.Items.Add(p.Text);
         _period.SelectedIndex = 1;

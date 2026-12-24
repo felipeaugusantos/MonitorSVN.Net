@@ -37,18 +37,7 @@ public sealed class EmailWindow : Window
     public EmailWindow(Window owner, AppSettings settings)
     {
         _settings = settings;
-        Owner = owner;
-        Title = "Avisos";
-        Width = 620;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleDialog(this, owner, "Avisos", 620);
 
         _notifySuccess.IsChecked = settings.NotifySuccess;
         _enabled.IsChecked = settings.EmailEnabled;

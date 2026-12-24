@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using MonitorSVN.Models;
 using MonitorSVN.Services;
+using static MonitorSVN.UiKit;
 
 namespace MonitorSVN;
 
@@ -28,19 +29,7 @@ public sealed class ConsultaSvnWindow : Window
     public ConsultaSvnWindow(Window owner, AppSettings settings)
     {
         _settings = settings;
-        Title = "Consulta SVN";
-        Width = 1100;
-        Height = 640;
-        MinWidth = 800;
-        MinHeight = 420;
-        // janela independente (sem Owner): a principal continua utilizavel; por isso aparece na barra de tarefas
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ShowInTaskbar = true;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleTool(this, "Consulta SVN", 1100, 640, 800, 420);
 
         foreach (var p in Periods) _period.Items.Add(p.Text);
         _period.SelectedIndex = 1;
@@ -63,8 +52,8 @@ public sealed class ConsultaSvnWindow : Window
         _search.Click += async (_, _) => await SearchAsync();
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
-        var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
-        close.Click += (_, _) => Close();
+        var close = CloseButton(this);
+        close.HorizontalAlignment = HorizontalAlignment.Left;   // fica ao lado dos outros botoes (StackPanel)
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         buttons.Children.Add(_copy);
         buttons.Children.Add(close);
@@ -99,7 +88,14 @@ public sealed class ConsultaSvnWindow : Window
         root.Children.Add(_grid);
         root.Children.Add(_status);
         root.Children.Add(buttons);
-        Content = root;
+        // cabecalho padrao no topo; o restante ocupa o espaco que sobra
+        var page = new DockPanel { LastChildFill = true };
+        var head = Header("Consulta SVN", "Procura commits nos diretórios monitorados, ao vivo, por revisão ou por texto.");
+        head.Margin = new Thickness(20, 20, 20, 0);
+        DockPanel.SetDock(head, Dock.Top);
+        page.Children.Add(head);
+        page.Children.Add(root);
+        Content = page;
 
         _query.KeyDown += (_, e) => { if (e.Key == Key.Enter) e.Handled = true; };   // Enter e tratado pelo botao padrao
         Loaded += (_, _) => { _query.Focus(); SetStatus("Digite um número de revisão ou um texto e clique em Consultar, ou deixe vazio para ver os commits mais novos."); };

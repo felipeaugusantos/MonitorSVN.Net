@@ -28,18 +28,7 @@ public sealed class VersionFoldersWindow : Window
         _analyzer = analyzer;
         _closingText = closingText;
 
-        Owner = owner;
-        Title = $"Pastas da versão {VersionFolders.BaseName(version)}";
-        Width = 1180;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleDialog(this, owner, $"Pastas da versão {VersionFolders.BaseName(version)}", 1180);
 
         _grid.IsReadOnly = true;
         _grid.AutoGenerateColumns = false;

@@ -35,18 +35,7 @@ public sealed class RemoverLibWindow : Window
         _settings = settings;
         _lib = lib;
         (_dayVersions, _daySkipped) = TemplateLibService.DayVersions(entries, settings, DateTime.Now);
-        Owner = owner;
-        Title = "Remover lib dos modelos";
-        Width = 640;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleDialog(this, owner, "Remover lib dos modelos", 640);
 
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(Label("Lib a remover"));

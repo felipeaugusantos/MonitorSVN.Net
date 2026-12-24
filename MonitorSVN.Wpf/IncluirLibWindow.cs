@@ -53,18 +53,7 @@ public sealed class IncluirLibWindow : Window
                                               : string.Join(Environment.NewLine, _dayVersions)
         };
         _days.IsEnabled = _dayVersions.Count > 0;
-        Owner = owner;
-        Title = "Incluir lib nos modelos";
-        Width = 640;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleDialog(this, owner, "Incluir lib nos modelos", 640);
 
         foreach (var k in Kinds) _kind.Items.Add(k);
         _kind.SelectedIndex = 0;

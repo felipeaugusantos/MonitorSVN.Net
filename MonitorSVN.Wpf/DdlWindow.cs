@@ -4,6 +4,7 @@ using System.Windows.Input;
 using DdlCore = global::DdlMonitor;
 using MonitorSVN.Models;
 using MonitorSVN.Services;
+using static MonitorSVN.UiKit;
 
 namespace MonitorSVN;
 
@@ -38,18 +39,7 @@ public sealed class DdlWindow : Window
     {
         _settings = settings;
         _dataFolder = dataFolder;
-        Title = "Conferência de DDL";
-        Width = 1020;
-        Height = 800;
-        MinWidth = 760;
-        MinHeight = 520;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ShowInTaskbar = true;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleTool(this, "Conferência de DDL", 1020, 800, 760, 520);
 
         _folder.Items.Add(AllFolders);
         foreach (var d in DdlWatch.FolderUrls(settings)) _folder.Items.Add(d.TrimEnd('/').Split('/').Last());
@@ -62,16 +52,10 @@ public sealed class DdlWindow : Window
         _ignored.SelectionChanged += (_, _) => _remove.IsEnabled = _ignored.SelectedIndex >= 0;
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
-        var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
-        close.Click += (_, _) => Close();
+        var close = CloseButton(this);
 
         // cabecalho
-        var title = new TextBlock { Text = "Conferência de DDL", FontSize = 22, FontWeight = FontWeights.SemiBold };
-        var subtitle = new TextBlock { Text = "Veja por que um requisito foi (ou não foi) avisado e ignore alarmes falsos. Somente leitura: nenhum banco é alterado.", Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap };
-        subtitle.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-        header.Children.Add(title);
-        header.Children.Add(subtitle);
+        var header = Header("Conferência de DDL", "Veja por que um requisito foi (ou não foi) avisado e ignore alarmes falsos. Somente leitura: nenhum banco é alterado.");
 
         // formulario em cartao: cada campo com seu rotulo
         var form = new Grid();
@@ -108,15 +92,7 @@ public sealed class DdlWindow : Window
         ignPanel.Children.Add(_ignored);
         ignPanel.Children.Add(_remove);
 
-        // rodape: status a esquerda, Fechar a direita
-        var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _status.Margin = new Thickness(0, 0, 12, 0);
-        _status.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(close, 1);
-        footer.Children.Add(_status);
-        footer.Children.Add(close);
+        var footer = Footer(_status, close);
 
         var root = new Grid { Margin = new Thickness(24, 20, 24, 20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -141,28 +117,6 @@ public sealed class DdlWindow : Window
         _req.KeyDown += (_, e) => { if (e.Key == Key.Enter) e.Handled = true; };
         Loaded += async (_, _) => { _req.Focus(); await RefreshIgnoredAsync(); SetStatus("Digite o número do requisito e clique em Explicar. Só lê: não grava nada e não altera bancos."); };
         Closed += (_, _) => _cts?.Cancel();
-    }
-
-    private static TextBlock FieldLabel(string text)
-    {
-        var t = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) };
-        t.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        return t;
-    }
-
-    private static void Place(Grid g, UIElement e, int col, int row)
-    {
-        Grid.SetColumn(e, col);
-        Grid.SetRow(e, row);
-        g.Children.Add(e);
-    }
-
-    private static Border Card(UIElement child, Thickness margin)
-    {
-        var b = new Border { Padding = new Thickness(16), Margin = margin, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = child };
-        b.SetResourceReference(Border.BackgroundProperty, "SurfaceAltBrush");
-        b.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-        return b;
     }
 
     /// <summary>Preenche o requisito e ja explica (usado pelos avisos da central).</summary>

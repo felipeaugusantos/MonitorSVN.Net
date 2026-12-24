@@ -170,6 +170,27 @@ public sealed class LogEntry : INotifyPropertyChanged
         }
     }
 
+    private LogEntry? _resolvedBy;
+
+    /// <summary>Revisao mais nova da mesma versao que gerou com sucesso depois deste erro. Calculada, nao gravada.</summary>
+    [JsonIgnore]
+    public LogEntry? ResolvedBy
+    {
+        get => _resolvedBy;
+        set
+        {
+            if (ReferenceEquals(_resolvedBy, value)) return;
+            _resolvedBy = value;
+            OnChanged();
+            OnChanged(nameof(IsResolvedError));
+            OnChanged(nameof(ResolvedRevText));
+            OnChanged(nameof(ToolTipText));
+        }
+    }
+
+    [JsonIgnore] public bool IsResolvedError => Status == BuildStatus.Error && _resolvedBy is not null;
+    [JsonIgnore] public string ResolvedRevText => _resolvedBy is null ? "" : " · r" + _resolvedBy.Revision;
+
     private string? _suspect;
 
     /// <summary>Provável responsável pelo erro ("autor (Rev n)"). Nulo = ainda não pesquisado; vazio = pesquisado sem resultado.</summary>
@@ -263,6 +284,7 @@ public sealed class LogEntry : INotifyPropertyChanged
             var text = string.IsNullOrWhiteSpace(ErrorDetail) ? StatusText : StatusText + Environment.NewLine + ErrorDetail;
             if (Status == BuildStatus.Error && !string.IsNullOrWhiteSpace(Suspect))
                 text += Environment.NewLine + Environment.NewLine + "Provável responsável: " + Suspect;
+            if (IsResolvedError) text += Environment.NewLine + Environment.NewLine + $"Resolvido pela revisão r{_resolvedBy!.Revision}.";
             if (ZipBelowMax) text += Environment.NewLine + Environment.NewLine + ZipHint;
             return text;
         }

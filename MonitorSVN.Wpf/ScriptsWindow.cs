@@ -130,21 +130,8 @@ public sealed class ScriptsWindow : Window
         _runStore = runStore;
         _settings = settings;
         _save = save;
-        Title = "Scripts a rodar";
-        // nao passa da tela: em notebook de 768 px a janela antiga ficava cortada
-        var work = SystemParameters.WorkArea;
-        Width = Math.Min(1000, work.Width - 40);
-        Height = Math.Min(900, work.Height - 40);
-        MinWidth = Math.Min(820, Width);
-        MinHeight = Math.Min(620, Height);
-        // janela independente (sem Owner): a principal continua utilizavel; por isso aparece na barra de tarefas
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ShowInTaskbar = true;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        // nao passa da tela (notebook de 768 px) e fecha com Esc; janela independente, por isso aparece na barra de tarefas
+        UiKit.StyleTool(this, "Scripts a rodar", 1000, 900, 820, 620);
 
         _root.Text = settings.ScriptsRoot;
         _sub.Text = settings.ScriptsSubfolder;

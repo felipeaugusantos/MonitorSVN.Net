@@ -93,8 +93,10 @@ public partial class MainWindow : Window
         _view.Filter = o =>
         {
             if (o is not LogEntry { Dismissed: false } e) return false;
+            if (_errorsOnly && !(e.Status == BuildStatus.Error && e.ResolvedBy is null)) return false;
             // pesquisando (revisao, autor ou versao): procura em todos os dias e mostra tambem as linhas recolhidas
             if (_search.IsActive) return _search.Matches(e);
+            if (_errorsOnly) return true;   // todos os dias, sem recolher grupos
             return _grouping.IsVisible(e) &&
                    (dtpFilter.SelectedDate is not { } day || e.Timestamp.Date == day.Date);
         };
@@ -1247,8 +1249,36 @@ public partial class MainWindow : Window
     {
         if (_view is null) return;
         _grouping.Rebuild(_entries.Where(e => !e.Dismissed));
+        _unresolved = ErrorResolution.Apply(_entries);   // antes do filtro: ele usa ResolvedBy
         _view.Refresh();
+        UpdateEmptyText();
+        UpdateDetail();
         UpdateStatusBar();
+    }
+
+    private bool _errorsOnly;
+    private (int Unresolved, int Resolved) _unresolved;
+
+    private void UpdateEmptyText() =>
+        lblEmpty.Text = _errorsOnly ? "Nenhum erro sem solução" : _search.IsActive ? "Nenhum resultado encontrado" : "Nenhum commit nesta data";
+
+    private void StErrors_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _errorsOnly = !_errorsOnly;
+        RefreshGrid();
+    }
+
+    private void Grid_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => UpdateDetail();
+
+    /// <summary>Painel sob a grade: detalhe do erro da linha selecionada.</summary>
+    private void UpdateDetail()
+    {
+        if (grid.SelectedItem is LogEntry { Status: BuildStatus.Error } err)
+        {
+            lblDetail.Text = ErrorResolution.Describe(err);
+            detailPanel.Visibility = Visibility.Visible;
+        }
+        else detailPanel.Visibility = Visibility.Collapsed;
     }
 
     private static string AppVersion()
@@ -1274,9 +1304,12 @@ public partial class MainWindow : Window
     {
         var live = _entries.Where(e => !e.Dismissed).ToList();
         var running = live.Count(e => e.Status == BuildStatus.InProgress);
-        var errors = live.Count(e => e.Status == BuildStatus.Error);
+        var errors = _unresolved.Unresolved;
         stBuilds.Text = running > 0 ? $"Em andamento: {running}" : "Sem build em andamento";
-        stErrors.Text = errors > 0 ? $"Com erro: {errors}" : "Sem erros";
+        stErrors.Text = (errors > 0 ? $"Erros sem solução: {errors}" : "Sem erros pendentes") + (_errorsOnly ? " ✕" : "");
+        stErrors.ToolTip = (_errorsOnly ? "Mostrando só os erros sem solução, de todos os dias. Clique para voltar à lista normal."
+                                        : "Erros de geração ainda sem uma revisão posterior que tenha gerado com sucesso. Clique para ver só eles.") +
+                           (_unresolved.Resolved > 0 ? $"{Environment.NewLine}Já resolvidos (revisão posterior gerou): {_unresolved.Resolved}." : "");
         stErrors.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, errors > 0 ? "DangerBrush" : "TextMutedBrush");
         stErrors.FontWeight = errors > 0 ? FontWeights.SemiBold : FontWeights.Normal;
         stDdl.Text = _ddlText;
@@ -1333,7 +1366,6 @@ public partial class MainWindow : Window
     {
         if (_view is null) return;
         _search = new LogSearch(txtSearch.Text);
-        lblEmpty.Text = _search.IsActive ? "Nenhum resultado encontrado" : "Nenhum commit nesta data";
         RefreshGrid();
     }
 

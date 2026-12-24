@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using MonitorSVN.Services;
+using static MonitorSVN.UiKit;
 
 namespace MonitorSVN;
 
@@ -30,25 +31,9 @@ public sealed class NoticesWindow : Window
     {
         _center = center;
         _explainReq = explainReq;
-        Title = "Central de avisos";
-        Width = 1000;
-        Height = 740;
-        MinWidth = 760;
-        MinHeight = 520;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ShowInTaskbar = true;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleTool(this, "Central de avisos", 1000, 740, 760, 520);
 
-        var title = new TextBlock { Text = "Central de avisos", FontSize = 22, FontWeight = FontWeights.SemiBold };
-        var sub = new TextBlock { Text = "Tudo que o Monitor SVN avisou, guardado por 30 dias. Em negrito, o que ainda não foi lido.", Margin = new Thickness(0, 2, 0, 0) };
-        sub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-        header.Children.Add(title);
-        header.Children.Add(sub);
+        var header = Header("Central de avisos", "Tudo que o Monitor SVN avisou, guardado por 30 dias. Em negrito, o que ainda não foi lido.");
 
         var markAll = new Button { Content = "Marcar todos como lidos", Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(12, 0, 8, 0) };
         var clear = new Button { Content = "Limpar lidos", Height = 32, Padding = new Thickness(14, 0, 14, 0),
@@ -99,18 +84,11 @@ public sealed class NoticesWindow : Window
         actions.Children.Add(_copy);
         actions.Children.Add(_delete);
 
-        var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
-        close.Click += (_, _) => Close();
-        _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(close, 1);
-        footer.Children.Add(_status);
-        footer.Children.Add(close);
+        var close = CloseButton(this);
+        var footer = Footer(_status, close);
 
         var detailPanel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        detailPanel.Children.Add(new TextBlock { Text = "Detalhe", FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4), Opacity = 0.75 });
+        detailPanel.Children.Add(FieldLabel("Detalhe"));
         detailPanel.Children.Add(_detail);
         detailPanel.Children.Add(actions);
 

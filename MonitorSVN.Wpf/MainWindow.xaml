@@ -119,8 +119,12 @@
         <DataTemplate x:Key="StatusTemplate">
             <Border x:Name="Pill" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="10"
                     Padding="10,2" Background="{DynamicResource NeutralSoftBrush}" ToolTip="{Binding ToolTipText}">
-                <TextBlock x:Name="Label" Text="Pendente" FontSize="11.5" FontWeight="SemiBold"
-                           Foreground="{DynamicResource NeutralBrush}"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="Label" Text="Pendente" FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource NeutralBrush}"/>
+                    <TextBlock x:Name="ResolvedRev" Text="{Binding ResolvedRevText}" FontSize="11.5" Visibility="Collapsed"
+                               Foreground="{DynamicResource TextMutedBrush}"/>
+                </StackPanel>
             </Border>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Ignored">
@@ -140,6 +144,12 @@
                     <Setter TargetName="Pill" Property="Background" Value="{DynamicResource DangerSoftBrush}"/>
                     <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                     <Setter TargetName="Label" Property="Text" Value="Erro"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsResolvedError}" Value="True">
+                    <Setter TargetName="Pill" Property="Background" Value="{DynamicResource NeutralSoftBrush}"/>
+                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                    <Setter TargetName="Label" Property="Text" Value="Erro resolvido"/>
+                    <Setter TargetName="ResolvedRev" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsPast}" Value="True">
                     <Setter TargetName="Pill" Property="Opacity" Value="0.65"/>
@@ -385,8 +395,16 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Detalhe do erro selecionado: o que houve, quem provavelmente causou, se ja foi resolvido -->
+                <Border x:Name="detailPanel" DockPanel.Dock="Bottom" Padding="20,10,20,10" BorderThickness="0,1,0,0"
+                        BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource DangerSoftBrush}" Visibility="Collapsed">
+                    <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="lblDetail" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                    </ScrollViewer>
+                </Border>
+
                 <Grid>
-                    <DataGrid x:Name="grid" SizeChanged="Grid_SizeChanged" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                    <DataGrid x:Name="grid" SizeChanged="Grid_SizeChanged" SelectionChanged="Grid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                               MouseDoubleClick="Grid_MouseDoubleClick"
                               PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown"
                               CanUserResizeRows="False" HeadersVisibility="Column" SelectionMode="Single"
@@ -556,7 +574,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Status" Width="112" HeaderStyle="{StaticResource HeaderCenter}"
+                            <DataGridTemplateColumn Header="Status" Width="168" HeaderStyle="{StaticResource HeaderCenter}"
                                                     CellTemplate="{StaticResource StatusTemplate}"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -610,8 +628,8 @@
                                MouseLeftButtonUp="StNotices_Click" ToolTip="Central de avisos: clique para abrir"/>
                     <TextBlock x:Name="stBuilds" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0"
                                ToolTip="Versões com build em andamento"/>
-                    <TextBlock x:Name="stErrors" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0"
-                               ToolTip="Versões que terminaram com erro (não dispensadas)"/>
+                    <TextBlock x:Name="stErrors" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0" Cursor="Hand"
+                               MouseLeftButtonUp="StErrors_Click"/>
                     <TextBlock x:Name="stDdl" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0" Cursor="Hand"
                                MouseLeftButtonUp="StDdl_Click" ToolTip="Conferência de DDL: clique para abrir"/>
                     <TextBlock x:Name="stMode" Foreground="{DynamicResource TextMutedBrush}" Margin="18,0,0,0"

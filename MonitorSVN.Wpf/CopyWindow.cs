@@ -43,18 +43,7 @@ public sealed class CopyWindow : Window
         _title = CopyRules.TitleFor(cloud);
         _roots = targetRoots.ToList();
 
-        Owner = owner;
-        Title = $"{_title} — {_name}";
-        Width = 780;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        SetResourceReference(ForegroundProperty, "TextBrush");
-        ThemeManager.Attach(this);
+        UiKit.StyleDialog(this, owner, $"{_title} — {_name}", 780);
 
         _go.SetResourceReference(StyleProperty, "PrimaryButton");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
