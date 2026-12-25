@@ -124,6 +124,16 @@ public sealed class LogEntry : INotifyPropertyChanged
 
     [JsonIgnore] public bool HasPendingDdl => _pendingDdlTip.Length > 0;
 
+    private bool _pendingDdlInherited;
+
+    /// <summary>true = o "!" desta linha-pai vem de outra revisao do grupo (esta revisao em si nao tem script pendente).</summary>
+    [JsonIgnore]
+    public bool PendingDdlInherited
+    {
+        get => _pendingDdlInherited;
+        set { if (_pendingDdlInherited == value) return; _pendingDdlInherited = value; OnChanged(); }
+    }
+
     private bool _canCloseLocal;
     private bool _canCloseCloud;
 

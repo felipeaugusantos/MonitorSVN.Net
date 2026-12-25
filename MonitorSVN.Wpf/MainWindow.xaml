@@ -415,6 +415,9 @@
                                                         <DataTrigger Binding="{Binding HasPendingDdl}" Value="True">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                         </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PendingDdlInherited}" Value="True">
+                                                            <Setter Property="Opacity" Value="0.45"/>
+                                                        </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </TextBlock.Style>

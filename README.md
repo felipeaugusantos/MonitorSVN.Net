@@ -596,7 +596,7 @@ Em **Consultas → Conferência de DDL**:
 - **Gerar script**: digite o req e o app confere em cada pasta de versão (só leitura) e grava o `.sql` dos pendentes por banco em `reports\manual\<data>_req<N>_scripts`, abrindo a pasta. Serve para req que já foi avisado e não gera relatório novo.
 - **Acompanhamento**: lista o que **ainda não foi aplicado** (req, versão, banco, objetos) e o que **já foi aplicado** nos últimos 90 dias (o monitor registra a data em que percebe que o script pendente foi aplicado).
 
-Na lista de monitoramentos, a coluna **DDL** mostra um **!** nas versões com script ainda não aplicado; a dica lista req, banco e objetos e o clique abre a Conferência de DDL naquele req.
+Na lista de monitoramentos, a coluna **DDL** mostra um **!** nas versões com script ainda não aplicado; a dica lista req, banco e objetos e o clique abre a Conferência de DDL naquele req. O **!** vale só para a revisão cujo commit tem o req pendente; a linha-pai de um grupo recolhido mostra um **!** apagado quando outra revisão do grupo tem script pendente.
 
 O arquivo é só para rodar manualmente no Workbench: o monitor nunca o executa nem altera banco. **Decisão:** por ora o app não roda nada sozinho no banco, nem manual nem automático; qualquer execução (mesmo com acompanhamento) só será criada se for pedida de novo. Os marcadores por req deixam o formato pronto para uma execução automatizada com acompanhamento no futuro. A coluna **Autor** da lista foi alargada para caber nomes como `scheila.dornelles`.
 

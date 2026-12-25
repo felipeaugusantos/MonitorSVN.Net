@@ -1645,24 +1645,45 @@ public partial class MainWindow : Window
             var t = await DdlWatch.TrackingAsync(_store.Folder, CancellationToken.None);
             var byFolder = t.Pending.GroupBy(w => global::DdlMonitor.Database.VersionDatabaseMapper.LastSegment(w.Folder), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
-            var flagged = new Dictionary<(string Version, DateTime Day), List<global::DdlMonitor.State.WatchItem>>();
+            // exato por revisao: so a linha cujo commit tem o req pendente recebe o "!"
+            var own = new Dictionary<LogEntry, List<global::DdlMonitor.State.WatchItem>>();
             foreach (var e in _entries)
                 if (byFolder.TryGetValue(e.Version, out var items))
                 {
-                    var mine = items.Where(w => w.Revision.ToString() == e.Revision.TrimStart('r', 'R')).ToList();
-                    if (mine.Count == 0) continue;
-                    var key = (e.Version, e.Timestamp.Date);
-                    if (!flagged.TryGetValue(key, out var l)) flagged[key] = l = [];
-                    l.AddRange(mine);
+                    var rev = e.Revision.TrimStart('r', 'R');
+                    var mine = items.Where(w => w.Revision.ToString() == rev).ToList();
+                    if (mine.Count > 0) own[e] = mine;
                 }
+
+            string Tip(IEnumerable<global::DdlMonitor.State.WatchItem> items, string prefix)
+            {
+                var distinct = items.GroupBy(w => (w.Req, w.Revision)).Select(g => g.First()).OrderBy(w => w.Req).ToList();
+                return prefix + string.Join(Environment.NewLine, distinct.Select(w =>
+                           $"Req {w.Req} (r{w.Revision}) em {w.PendingDatabase}: {string.Join(", ", w.PendingObjects)}")) +
+                       Environment.NewLine + "Clique para abrir a Conferência de DDL.";
+            }
+
             foreach (var e in _entries)
             {
-                if (!flagged.TryGetValue((e.Version, e.Timestamp.Date), out var items)) { e.PendingDdlTip = ""; e.PendingDdlReq = 0; continue; }
-                var distinct = items.GroupBy(w => w.Req).Select(g => g.First()).OrderBy(w => w.Req).ToList();
-                e.PendingDdlReq = distinct[0].Req;
-                e.PendingDdlTip = "Script DDL ainda não aplicado:" + Environment.NewLine +
-                    string.Join(Environment.NewLine, distinct.Select(w => $"Req {w.Req} em {w.PendingDatabase} ({string.Join(", ", w.PendingObjects)})")) +
-                    Environment.NewLine + "Clique para abrir a Conferência de DDL.";
+                if (own.TryGetValue(e, out var mine))
+                {
+                    e.PendingDdlInherited = false;
+                    e.PendingDdlReq = mine.OrderBy(w => w.Req).First().Req;
+                    e.PendingDdlTip = Tip(mine, "Esta revisão tem script DDL ainda não aplicado:" + Environment.NewLine);
+                    continue;
+                }
+                // linha-pai de um grupo: avisa (em tom mais fraco) que outra revisao do grupo tem script pendente
+                var fromChildren = e.HasChildren
+                    ? _entries.Where(c => c.IsChild && c.Version == e.Version && c.Timestamp.Date == e.Timestamp.Date && own.ContainsKey(c))
+                              .SelectMany(c => own[c]).ToList()
+                    : [];
+                if (fromChildren.Count > 0)
+                {
+                    e.PendingDdlInherited = true;
+                    e.PendingDdlReq = fromChildren.OrderBy(w => w.Req).First().Req;
+                    e.PendingDdlTip = Tip(fromChildren, "Outras revisões deste grupo têm script DDL ainda não aplicado (expanda para ver quais):" + Environment.NewLine);
+                }
+                else { e.PendingDdlInherited = false; e.PendingDdlTip = ""; e.PendingDdlReq = 0; }
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
