@@ -495,6 +495,27 @@ public class TrackingAndGenerateTests
     }
 
     [Fact]
+    public async Task Same_database_is_read_once_even_with_several_folders_and_time_is_reported()
+    {
+        const string F2 = "svn://h/x/379.48.2.30.74.150.100.22";
+        var o = new DdlMonitorOptions
+        {
+            Svn = { Folders = [F, F2] },
+            VersionMap = [new() { Prefix = "379.48.2.30.74.150.100", Database = "DB_X" }],
+        };
+        var insp = new FakeInspector(new() { ["DB_X"] = new DbSchema() });
+        var svn = new FakeSvn(new() { [F] = [C(10, "Req. 1")], [F2] = [C(11, "Req. 1")] });
+        var explainer = new ReqExplainer(o, svn, new FakeSource(new() { [1] = Script }), insp, new VersionDatabaseMapper(o.VersionMap), new MemoryState());
+
+        var text = await explainer.ExplainAsync(1, default);
+        Assert.Contains("379.48.2.30.74.150.100.21", text);
+        Assert.Contains("379.48.2.30.74.150.100.22", text);
+        Assert.Single(insp.Loaded);
+        Assert.Contains("Tempo:", text);
+        Assert.True(text.IndexOf("100.21", StringComparison.Ordinal) < text.LastIndexOf("100.22", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Generate_explains_why_there_is_nothing()
     {
         var o = Options();

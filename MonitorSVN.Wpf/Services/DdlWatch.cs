@@ -50,6 +50,18 @@ public static class DdlWatch
         return o;
     }
 
+    private static (DateTime At, string Key, List<string> Databases)? _dbCache;
+
+    /// <summary>Lista de bancos do MySQL com cache de 5 min (Explicar e Gerar script pedem varias vezes seguidas; a lista quase nao muda).</summary>
+    private static async Task<List<string>> ListDatabasesCachedAsync(DdlCore.Configuration.MySqlOptions m, CancellationToken ct)
+    {
+        var key = $"{m.Host}:{m.Port}:{m.User}";
+        if (_dbCache is { } c && c.Key == key && DateTime.Now - c.At < TimeSpan.FromMinutes(5)) return c.Databases;
+        var list = await MySqlSchema.ListDatabasesAsync(m.Host, m.Port, m.User, m.Password, ct);
+        _dbCache = (DateTime.Now, key, list);
+        return list;
+    }
+
     /// <summary>Uma operacao por vez sobre o state.json (varredura, ignorar, explicar): evita regravar o estado por cima.</summary>
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
@@ -68,7 +80,7 @@ public static class DdlWatch
         var o = BuildOptions(s, dataFolder);
         DdlCore.Scripts.ScriptFolderInitializer.EnsureFolder(o.ScriptsFolder);
         List<string> available;
-        try { available = await MySqlSchema.ListDatabasesAsync(o.Mysql.Host, o.Mysql.Port, o.Mysql.User, o.Mysql.Password, ct); }
+        try { available = await ListDatabasesCachedAsync(o.Mysql, ct); }
         catch (MySqlConnector.MySqlException ex) { return $"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}"; }
 
         var folderSource = new DdlCore.Scripts.FolderDdlSource(o.ScriptsFolder);
@@ -163,7 +175,7 @@ public static class DdlWatch
         var o = BuildOptions(s, dataFolder);
         DdlCore.Scripts.ScriptFolderInitializer.EnsureFolder(o.ScriptsFolder);
         List<string> available;
-        try { available = await MySqlSchema.ListDatabasesAsync(o.Mysql.Host, o.Mysql.Port, o.Mysql.User, o.Mysql.Password, ct); }
+        try { available = await ListDatabasesCachedAsync(o.Mysql, ct); }
         catch (MySqlConnector.MySqlException ex) { return ($"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}", null); }
 
         var folderSource = new DdlCore.Scripts.FolderDdlSource(o.ScriptsFolder);

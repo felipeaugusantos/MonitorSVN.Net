@@ -22,6 +22,47 @@ public sealed class ReqExplainer(
     IStateStore stateStore)
 {
     private const int MaxLines = 80;
+    private const int SvnParallelism = 4;
+
+    /// <summary>
+    /// Procura o req em todas as pastas monitoradas, ate <see cref="SvnParallelism"/> consultas de cada vez (o svn log --search e a parte
+    /// lenta). A ordem do resultado e a das pastas; erro de uma pasta vira texto, sem derrubar as outras.
+    /// </summary>
+    private async Task<List<(string Folder, IReadOnlyList<SvnCommit> Commits, string? Error)>> FindAllAsync(int req, CancellationToken ct)
+    {
+        using var gate = new SemaphoreSlim(SvnParallelism);
+        var tasks = options.Svn.Folders.Select(async folder =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                try { return (folder, await svn.FindReqAsync(folder, req, ct), (string?)null); }
+                catch (SvnException ex) { return (folder, (IReadOnlyList<SvnCommit>)[], ex.Message); }
+            }
+            finally { gate.Release(); }
+        }).ToList();
+        return (await Task.WhenAll(tasks)).ToList();
+    }
+
+    /// <summary>
+    /// Le cada banco modelo uma vez so, com as tabelas de todas as pastas que usam o banco, e todos os bancos ao mesmo tempo
+    /// (antes era uma leitura por pasta, em fila). O resultado e uma tarefa por banco; quem usa espera so a que precisa.
+    /// </summary>
+    private Dictionary<string, Task<DbSchema>> StartSchemaLoads(IEnumerable<string> folders, int req, DdlScript script, MonitorState state, CancellationToken ct)
+    {
+        var tables = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in folders)
+        {
+            if (state.FindRule(req, folder) is not null) continue;
+            var objs = DdlParser.Parse(script.TextFor(DdlVersionKeys.For(folder)));
+            if (objs.Count == 0) continue;
+            var db = resolver.ResolveDatabase(folder);
+            if (db is null) continue;
+            if (!tables.TryGetValue(db, out var set)) tables[db] = set = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var o in objs.Where(o => o.Table.Length > 0)) set.Add(o.Table);
+        }
+        return tables.ToDictionary(kv => kv.Key, kv => Task.Run(() => inspector.LoadAsync(kv.Key, kv.Value, ct), ct), StringComparer.OrdinalIgnoreCase);
+    }
 
     public async Task<string> ExplainAsync(int req, CancellationToken ct)
     {
@@ -33,12 +74,10 @@ public sealed class ReqExplainer(
         sb.AppendLine().AppendLine("1) Commits com \"Req. " + req + "\" nas pastas monitoradas");
         var versionFolders = new Dictionary<string, SvnCommit>(StringComparer.OrdinalIgnoreCase);
         var anyCommit = false;
-        foreach (var folder in options.Svn.Folders)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var (folder, commits, error) in await FindAllAsync(req, ct))
         {
-            ct.ThrowIfCancellationRequested();
-            IReadOnlyList<SvnCommit> commits;
-            try { commits = await svn.FindReqAsync(folder, req, ct); }
-            catch (SvnException ex) { sb.AppendLine($"  ERRO ao consultar {VersionDatabaseMapper.LastSegment(folder)}: {ex.Message}"); continue; }
+            if (error is not null) { sb.AppendLine($"  ERRO ao consultar {VersionDatabaseMapper.LastSegment(folder)}: {error}"); continue; }
             foreach (var c in commits.Where(c => c.Req == req).OrderBy(c => c.Revision))
             {
                 var versions = SvnVersionFolders.Expand(folder, c);
@@ -87,6 +126,8 @@ public sealed class ReqExplainer(
                 sb.AppendLine($"  Trecho {(p.Version is null ? "(sem versao: vale para todas as pastas)" : "versao do DDL " + p.Version)}: {DdlParser.Parse(p.Text).Count} objeto(s)");
 
         // 4) por pasta
+        var svnTime = clock.Elapsed;
+        var loads = StartSchemaLoads(versionFolders.Keys, req, sr.Script, state, ct);
         sb.AppendLine().AppendLine("4) Conferencia por pasta");
         if (versionFolders.Count == 0) sb.AppendLine("  Nenhuma pasta de versao para conferir.");
         foreach (var (folder, commit) in versionFolders.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
@@ -121,7 +162,7 @@ public sealed class ReqExplainer(
             sb.AppendLine("    Banco modelo: " + db);
 
             DbSchema schema;
-            try { schema = await inspector.LoadAsync(db, objs.Where(o => o.Table.Length > 0).Select(o => o.Table).ToHashSet(StringComparer.OrdinalIgnoreCase), ct); }
+            try { schema = await loads[db]; }
             catch (SchemaException ex) { sb.AppendLine("    ERRO: " + ex.Message); continue; }
 
             var results = ObjectClassifier.Classify(objs, schema);
@@ -136,6 +177,7 @@ public sealed class ReqExplainer(
                 ? "ha pendencia: o monitor avisa uma vez (e de novo se o resultado mudar)."
                 : manual.Count > 0 ? "so conferencia manual: avisa uma vez e sai da lista." : "tudo aplicado: nada a avisar."));
         }
+        sb.AppendLine().AppendLine($"Tempo: {clock.Elapsed.TotalSeconds:0.0} s (consulta ao SVN: {svnTime.TotalSeconds:0.0} s).");
         return sb.ToString();
     }
 
@@ -151,12 +193,9 @@ public sealed class ReqExplainer(
         var state = stateStore.Load();
 
         var versionFolders = new Dictionary<string, SvnCommit>(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in options.Svn.Folders)
+        foreach (var (folder, commits, error) in await FindAllAsync(req, ct))
         {
-            ct.ThrowIfCancellationRequested();
-            IReadOnlyList<SvnCommit> commits;
-            try { commits = await svn.FindReqAsync(folder, req, ct); }
-            catch (SvnException ex) { notes.Add($"Erro ao consultar {VersionDatabaseMapper.LastSegment(folder)}: {ex.Message}"); continue; }
+            if (error is not null) { notes.Add($"Erro ao consultar {VersionDatabaseMapper.LastSegment(folder)}: {error}"); continue; }
             foreach (var c in commits.Where(c => c.Req == req).OrderBy(c => c.Revision))
                 foreach (var v in SvnVersionFolders.Expand(folder, c))
                     if (!versionFolders.TryGetValue(v, out var old) || c.Revision > old.Revision) versionFolders[v] = c;
@@ -175,6 +214,7 @@ public sealed class ReqExplainer(
             return (result, notes);
         }
 
+        var loads = StartSchemaLoads(versionFolders.Keys, req, sr.Script, state, ct);
         foreach (var (folder, commit) in versionFolders.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
         {
             ct.ThrowIfCancellationRequested();
@@ -188,7 +228,7 @@ public sealed class ReqExplainer(
             if (db is null) { notes.Add($"{name}: sem banco modelo" + (resolver.ExpectedDatabase(folder) is { } e ? $" (esperado {e})." : ".")); continue; }
 
             DbSchema schema;
-            try { schema = await inspector.LoadAsync(db, objs.Where(o => o.Table.Length > 0).Select(o => o.Table).ToHashSet(StringComparer.OrdinalIgnoreCase), ct); }
+            try { schema = await loads[db]; }
             catch (SchemaException ex) { notes.Add($"{name}: {ex.Message}"); continue; }
 
             foreach (var r in ObjectClassifier.Classify(objs, schema))
