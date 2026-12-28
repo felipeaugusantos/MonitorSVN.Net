@@ -53,6 +53,36 @@ public sealed class LogEntry : INotifyPropertyChanged
     public DateTime? StartedAt { get; set; }
 
     private string _closingText = "";
+    private string _nextStep = "";
+    private DateTime? _detectedAt;
+    private bool _isNew;
+
+    /// <summary>Proximo passo sugerido da linha (Fechar, Copiar, Reprocessar ou vazio). Nao e gravado.</summary>
+    [JsonIgnore]
+    public string NextStep
+    {
+        get => _nextStep;
+        set { if (_nextStep == value) return; _nextStep = value; OnChanged(); OnChanged(nameof(HasOtherStep)); }
+    }
+
+    /// <summary>Ha um proximo passo diferente de Fechar (que tem botao proprio): Copiar ou Reprocessar.</summary>
+    [JsonIgnore] public bool HasOtherStep => _nextStep.Length > 0 && _nextStep != MonitorSVN.Services.MonitorView.StepClose;
+
+    /// <summary>Quando esta sessao viu a linha pela primeira vez (nulo = ja existia ao abrir). Nao e gravado.</summary>
+    [JsonIgnore]
+    public DateTime? DetectedAt
+    {
+        get => _detectedAt;
+        set { _detectedAt = value; }
+    }
+
+    /// <summary>Linha detectada ha poucos minutos: aparece em destaque (some sozinha).</summary>
+    [JsonIgnore]
+    public bool IsNew
+    {
+        get => _isNew;
+        set { if (_isNew == value) return; _isNew = value; OnChanged(); }
+    }
 
     /// <summary>Situacao do fechamento da versao (coluna Fechamento). Nao e gravada: vem do ClosingService.</summary>
     [JsonIgnore]

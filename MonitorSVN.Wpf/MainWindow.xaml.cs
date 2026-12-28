@@ -529,6 +529,7 @@ public partial class MainWindow : Window
             case ShortcutAction.Search: tabs.SelectedIndex = 0; txtSearch.Focus(); txtSearch.SelectAll(); break;
             case ShortcutAction.TabMonitor: tabs.SelectedIndex = 0; break;
             case ShortcutAction.TabSettings: tabs.SelectedIndex = 1; break;
+            case ShortcutAction.ClearFilters: tabs.SelectedIndex = 0; ClearListFilters(); break;
             case ShortcutAction.ErrorsOnly: tabs.SelectedIndex = 0; StErrors_Click(this, null!); break;
             case ShortcutAction.OpenConsultaSvn: MnuConsultaSvn_Click(this, new RoutedEventArgs()); break;
             case ShortcutAction.OpenScripts: MnuScripts_Click(this, new RoutedEventArgs()); break;
@@ -573,7 +574,7 @@ public partial class MainWindow : Window
 
     private void BtnCopyWarn_Click(object sender, RoutedEventArgs e) => CopyDiagnostic(lblWarn.Text, "Aviso");
 
-    private void BtnCopyDetail_Click(object sender, RoutedEventArgs e) => CopyDiagnostic(lblDetail.Text, "Detalhe do erro");
+    private void BtnCopyDetail_Click(object sender, RoutedEventArgs e) => CopyDiagnostic(lblDetail.Text, _detailLabel);
 
     private void BtnDismissWarn_Click(object sender, RoutedEventArgs e) => warnBanner.Visibility = Visibility.Collapsed;
 
@@ -662,7 +663,9 @@ public partial class MainWindow : Window
 
     private async Task OnSchedulerTickAsync()
     {
+        ExpireNew();
         await UpdateRoleAsync();
+        UpdateScanState();
         if (!_role.IsMonitor) return;
         CheckWatchdog();
         if (_running || _dirs.Count == 0) return;
@@ -710,6 +713,7 @@ public partial class MainWindow : Window
     {
         if (_running || !_role.IsMonitor) return;
         _running = true;
+        UpdateScanState();
         btnRun.IsEnabled = false;
         progress.Visibility = Visibility.Visible;
         _scanCts = new CancellationTokenSource();
@@ -1081,6 +1085,14 @@ public partial class MainWindow : Window
             item.IsEnabled = valid;
             item.ToolTip = reason;
         }
+        // itens que nao dependem da pasta voltam a valer (podem ter sido desligados pela selecao multipla)
+        if (grid.ContextMenu is { } menu)
+        {
+            var folderItems = new[] { mnuCloseLocal, mnuCloseCloud, mnuCopyLocal, mnuCopyCloud, mnuCleanLocal, mnuCleanCloud };
+            foreach (var mi in menu.Items.OfType<System.Windows.Controls.MenuItem>().Where(m => !folderItems.Contains(m) && m != mnuCopyRevs && m != mnuOpenJenkinsAll))
+            { mi.IsEnabled = true; mi.ClearValue(FrameworkElement.ToolTipProperty); }
+        }
+        ApplyMultiSelectionToMenu();
     }
 
     /// <summary>Clique em "Local" ou "Cloud" na coluna Pastas: abre a pasta no Explorer.</summary>
@@ -1364,7 +1376,7 @@ public partial class MainWindow : Window
     {
         if (FindParent<System.Windows.Controls.DataGridRow>(e.OriginalSource as DependencyObject) is { } row)
         {
-            row.IsSelected = true;
+            if (!row.IsSelected) { grid.SelectedItems.Clear(); row.IsSelected = true; }   // clicar numa linha ja selecionada mantem a selecao multipla
             if (row.Item is LogEntry entry) UpdateVersionMenu(entry);   // liga so o que a versao tem (Local e/ou Cloud)
         }
     }
@@ -1481,6 +1493,7 @@ public partial class MainWindow : Window
         AppLog.Info($"Registro excluido pelo operador: r{entry.Revision} ({entry.Version}, {entry.Author}).");
         RefreshGrid();
         SaveAll();
+        ShowUndo(entry);
     }
 
     /// <summary>Reagrupa por versao (mais antigo primeiro, os demais recuados) e atualiza a grade.</summary>
@@ -1489,9 +1502,13 @@ public partial class MainWindow : Window
         if (_view is null) return;
         _grouping.Rebuild(_entries.Where(e => !e.Dismissed));
         _unresolved = ErrorResolution.Apply(_entries);   // antes do filtro: ele usa ResolvedBy
+        ApplyNextSteps();
+        DetectNew();
         _view.Refresh();
         UpdateChips();
         UpdateEmptyText();
+        UpdateFilterUi();
+        UpdateScanState();
         UpdateDetail();
         UpdateStatusBar();
     }
@@ -1509,33 +1526,243 @@ public partial class MainWindow : Window
         RefreshGrid();
     }
 
-    /// <summary>Monta os filtros rapidos (Todos, Em andamento, Erros, DDL pendente, Prontos) com a contagem de cada um.</summary>
+    private static readonly ListChip[] ChipOrder = { ListChip.Errors, ListChip.Ddl, ListChip.Running, ListChip.Pending, ListChip.Ready, ListChip.All };
+
+    private static string ChipBrush(ListChip chip) => chip switch
+    {
+        ListChip.Errors => "DangerBrush",
+        ListChip.Ddl => "WarningBrush",
+        ListChip.Running => "PrimaryBrush",
+        ListChip.Ready => "SuccessBrush",
+        ListChip.Pending => "TextMutedBrush",
+        _ => "TextBrush",
+    };
+
+    /// <summary>Monta os cartoes de "o que precisa de voce" (Erros, DDL, Em andamento, Pendentes, Prontos, Todos), cada um com a contagem; clicar filtra.</summary>
     private void UpdateChips()
     {
         chipBar.Children.Clear();
-        foreach (var chip in Enum.GetValues<ListChip>())
+        foreach (var chip in ChipOrder)
         {
             var n = ListFilter.Count(_entries, chip);
             var on = chip == _chip;
+            var count = new System.Windows.Controls.TextBlock { Text = n.ToString("N0"), FontSize = 18, FontWeight = FontWeights.SemiBold };
+            count.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, n == 0 && chip != ListChip.All ? "TextMutedBrush" : ChipBrush(chip));
+            var label = new System.Windows.Controls.TextBlock { Text = ListFilter.Label(chip), FontSize = 11.5, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
+            label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, on ? "PrimaryBrush" : "TextMutedBrush");
+            var stack = new System.Windows.Controls.StackPanel();
+            stack.Children.Add(count);
+            stack.Children.Add(label);
             var b = new System.Windows.Controls.Button
             {
-                Content = $"{ListFilter.Label(chip)}  {n}",
-                Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 4),
-                FontSize = 12, BorderThickness = new Thickness(1),
+                Content = stack, MinWidth = 118, Height = 52, MinHeight = 0, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 8, 6),
+                BorderThickness = new Thickness(1), HorizontalContentAlignment = HorizontalAlignment.Left,
                 Tag = chip,
-                ToolTip = on ? "Clique para voltar a mostrar tudo" : $"Mostrar só: {ListFilter.Label(chip)}",
+                ToolTip = on ? "Clique para voltar a mostrar tudo" : $"Mostrar só: {ListFilter.Label(chip)} (de todos os dias)",
             };
             System.Windows.Automation.AutomationProperties.SetName(b, $"Filtro {ListFilter.Label(chip)}: {n} {(on ? "(ativo)" : "")}".Trim());
             b.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, on ? "PrimarySoftBrush" : "SurfaceBrush");
-            b.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, on ? "PrimaryBrush" : "TextMutedBrush");
             b.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, on ? "PrimaryBrush" : "BorderBrush");
-            if (on) b.FontWeight = FontWeights.SemiBold;
             b.Click += (_, _) =>
             {
                 _chip = _chip == chip ? ListChip.All : chip;
                 RefreshGrid();
             };
             chipBar.Children.Add(b);
+        }
+    }
+
+    // ---------------------------------------------------------------- filtros, contagem e estado da lista
+
+    private bool AnyListFilter => _chip != ListChip.All || _search.IsActive || dtpFilter.SelectedDate?.Date != DateTime.Today;
+
+    /// <summary>Contagem "N de M", aviso do que esta valendo, botao Limpar filtros e estado vazio com saida.</summary>
+    private void UpdateFilterUi()
+    {
+        var total = _entries.Count(e => !e.Dismissed);
+        lblCount.Text = MonitorView.Count(grid.Items.Count, total);
+        lblCount.ToolTip = "Linhas visíveis agora, do total de registros (commits recolhidos num grupo não aparecem na contagem)";
+        btnClearFilters.Visibility = AnyListFilter ? Visibility.Visible : Visibility.Collapsed;
+        btnEmptyClear.Visibility = AnyListFilter && grid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var hint = _search.IsActive ? "Buscando em todos os dias: o filtro de data não vale enquanto houver busca. Esc limpa o campo."
+            : _chip != ListChip.All ? $"Filtro \"{ListFilter.Label(_chip)}\": mostra todos os dias. Clique no cartão de novo para voltar."
+            : null;
+        lblSearchHint.Text = hint ?? "";
+        lblSearchHint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ClearListFilters()
+    {
+        _chip = ListChip.All;
+        txtSearch.Clear();
+        dtpFilter.SelectedDate = DateTime.Today;
+        RefreshGrid();
+    }
+
+    private void BtnClearFilters_Click(object sender, RoutedEventArgs e) => ClearListFilters();
+
+    private void BtnDay_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string kind }) return;
+        dtpFilter.SelectedDate = kind switch { "today" => DateTime.Today, "yesterday" => DateTime.Today.AddDays(-1), _ => null };
+    }
+
+    private bool _compactRows;
+
+    /// <summary>Menu "Colunas": mostra ou oculta colunas e liga o modo de linhas compactas (so a aparencia; nada e gravado).</summary>
+    private void BtnColumns_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = btnColumns, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var col in grid.Columns)
+        {
+            if (col.Header is not string name || name.Length == 0 || name == "Revisão") continue;
+            var c = col;
+            var item = new System.Windows.Controls.MenuItem { Header = name, IsCheckable = true, IsChecked = c.Visibility == Visibility.Visible, StaysOpenOnClick = true };
+            item.Click += (_, _) => c.Visibility = item.IsChecked ? Visibility.Visible : Visibility.Collapsed;
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        var compact = new System.Windows.Controls.MenuItem { Header = "Linhas compactas", IsCheckable = true, IsChecked = _compactRows, StaysOpenOnClick = true };
+        compact.Click += (_, _) => { _compactRows = compact.IsChecked; grid.RowHeight = _compactRows ? 30 : 38; };
+        menu.Items.Add(compact);
+        menu.IsOpen = true;
+    }
+
+    private void BtnTools_Click(object sender, RoutedEventArgs e)
+    {
+        if (btnTools.ContextMenu is not { } menu) return;
+        menu.PlacementTarget = btnTools;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    // ---------------------------------------------------------------- estado da varredura, proximo passo, novos
+
+    private void UpdateScanState() =>
+        lblScanState.Text = MonitorView.ScanState(DateTime.Now, _lastRun, _settings.ScanIntervalMinutes, _running, _role.IsMonitor);
+
+    private void ApplyNextSteps()
+    {
+        foreach (var e in _entries) e.NextStep = e.Dismissed ? "" : MonitorView.NextStep(e);
+    }
+
+    private readonly HashSet<LogEntry> _known = new(ReferenceEqualityComparer.Instance);
+    private bool _knownReady;
+
+    /// <summary>Marca como "novas" as linhas que apareceram depois de a janela abrir (destaque por 5 minutos).</summary>
+    private void DetectNew()
+    {
+        var now = DateTime.Now;
+        foreach (var e in _entries)
+        {
+            if (e.Dismissed || !_known.Add(e)) continue;
+            if (!_knownReady) continue;   // o historico que ja existia ao abrir nao e "novo"
+            e.DetectedAt = now;
+            e.IsNew = true;
+        }
+        _knownReady = true;
+    }
+
+    private void ExpireNew()
+    {
+        var now = DateTime.Now;
+        foreach (var e in _entries.Where(x => x.IsNew)) if (!MonitorView.IsNew(e.DetectedAt, now)) e.IsNew = false;
+    }
+
+    private void BtnNextStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LogEntry entry } fe) return;
+        switch (entry.NextStep)
+        {
+            case MonitorView.StepCopy:
+                grid.SelectedItem = entry;
+                var local = DestinationCheck.IsReady(entry, false);
+                var cloud = DestinationCheck.IsReady(entry, true);
+                if (local && cloud) OpenActionsMenu(entry, fe); else CopyVersion(cloud: cloud);
+                break;
+            case MonitorView.StepReprocess:
+                grid.SelectedItem = entry;
+                MnuReprocess_Click(sender, e);
+                break;
+            case MonitorView.StepClose:
+                BtnCloseShortcut_Click(sender, e);
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- desfazer exclusao
+
+    private LogEntry? _undoEntry;
+    private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(12) };
+
+    private void ShowUndo(LogEntry entry)
+    {
+        _undoEntry = entry;
+        btnUndo.Visibility = Visibility.Visible;
+        lblInfo.Text = $"Registro r{entry.Revision} excluído da lista.";
+        _undoTimer.Stop();
+        _undoTimer.Tick -= UndoExpired;
+        _undoTimer.Tick += UndoExpired;
+        _undoTimer.Start();
+    }
+
+    private void UndoExpired(object? sender, EventArgs e)
+    {
+        _undoTimer.Stop();
+        _undoEntry = null;
+        btnUndo.Visibility = Visibility.Collapsed;
+    }
+
+    private void BtnUndo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_undoEntry is not { } entry) return;
+        entry.Dismissed = false;
+        AppLog.Info($"Exclusao desfeita pelo operador: r{entry.Revision} ({entry.Version}).");
+        UndoExpired(null, EventArgs.Empty);
+        RefreshGrid();
+        SaveAll();
+        lblInfo.Text = $"Registro r{entry.Revision} de volta à lista.";
+    }
+
+    // ---------------------------------------------------------------- varias linhas selecionadas (so copiar e abrir)
+
+    private List<LogEntry> SelectedEntries => grid.SelectedItems.OfType<LogEntry>().ToList();
+
+    private void MnuCopyRevs_Click(object sender, RoutedEventArgs e)
+    {
+        var sel = SelectedEntries;
+        if (sel.Count == 0) return;
+        try
+        {
+            Clipboard.SetText(string.Join(", ", sel.Select(x => x.Revision)));
+            lblInfo.Text = $"{sel.Count} revisões copiadas.";
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            MessageDialog.Info(this, "Monitor SVN", "Não foi possível acessar a área de transferência. Tente de novo.");
+        }
+    }
+
+    /// <summary>Abre no navegador a pagina de cada versao selecionada (uma vez por versao, no maximo 8).</summary>
+    private void MnuOpenJenkinsAll_Click(object sender, RoutedEventArgs e)
+    {
+        var distinct = SelectedEntries.Where(x => x.Status != BuildStatus.Pending).GroupBy(x => x.Version).Select(g => g.First()).ToList();
+        if (distinct.Count == 0) { MessageDialog.Info(this, "Monitor SVN", "Nenhuma das versões selecionadas foi disparada no Jenkins ainda."); return; }
+        if (distinct.Count > 8 && !MessageDialog.Confirm(this, "Atenção", $"Abrir {distinct.Count} páginas no navegador? Serão abertas só as 8 primeiras.")) return;
+        foreach (var entry in distinct.Take(8)) OpenInJenkins(entry);
+    }
+
+    /// <summary>Com varias linhas selecionadas, o menu mostra so copiar e abrir; fechar, copiar para a rede, limpar e reprocessar ficam para uma linha por vez.</summary>
+    private void ApplyMultiSelectionToMenu()
+    {
+        if (grid.ContextMenu is not { } menu) return;
+        var multi = grid.SelectedItems.Count > 1;
+        mnuCopyRevs.Visibility = mnuOpenJenkinsAll.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+        if (!multi) return;
+        foreach (var item in menu.Items.OfType<System.Windows.Controls.MenuItem>())
+        {
+            item.IsEnabled = item == mnuCopyRevs || item == mnuOpenJenkinsAll;
+            if (!item.IsEnabled) item.ToolTip = "Disponível com uma linha só selecionada";
         }
     }
 
@@ -1577,12 +1804,34 @@ public partial class MainWindow : Window
 
     private void Grid_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => UpdateDetail();
 
-    /// <summary>Painel sob a grade: detalhe do erro da linha selecionada.</summary>
+    private string _detailLabel = "Detalhe do erro";
+
+    /// <summary>Painel sob a grade: detalhe do erro (se a linha e um erro) ou linha do tempo e situacao da versao selecionada.</summary>
     private void UpdateDetail()
     {
+        var sel = SelectedEntries;
+        if (sel.Count > 1)
+        {
+            lblDetail.Text = $"{sel.Count} linhas selecionadas: " + string.Join(", ", sel.Take(10).Select(x => "r" + x.Revision)) + (sel.Count > 10 ? $" … (+{sel.Count - 10})" : "") +
+                             Environment.NewLine + "Com várias linhas, o botão direito copia as revisões ou abre as versões no Jenkins. Fechar, copiar para a rede e limpar ficam para uma linha por vez.";
+            detailPanel.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SurfaceAltBrush");
+            btnCopyDetail.Visibility = Visibility.Collapsed;
+            detailPanel.Visibility = Visibility.Visible;
+            return;
+        }
+        btnCopyDetail.Visibility = Visibility.Visible;
         if (grid.SelectedItem is LogEntry { Status: BuildStatus.Error } err)
         {
             lblDetail.Text = ErrorResolution.Describe(err);
+            _detailLabel = "Detalhe do erro";
+            detailPanel.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "DangerSoftBrush");
+            detailPanel.Visibility = Visibility.Visible;
+        }
+        else if (grid.SelectedItem is LogEntry entry)
+        {
+            lblDetail.Text = MonitorView.Timeline(entry);
+            _detailLabel = "Situação da versão";
+            detailPanel.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SurfaceAltBrush");
             detailPanel.Visibility = Visibility.Visible;
         }
         else detailPanel.Visibility = Visibility.Collapsed;

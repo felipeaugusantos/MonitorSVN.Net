@@ -3,13 +3,14 @@ using MonitorSVN.Models;
 namespace MonitorSVN.Services;
 
 /// <summary>Filtro rapido (chips) da lista de monitoramentos.</summary>
-public enum ListChip { All, Running, Errors, Ddl, Ready }
+public enum ListChip { All, Running, Pending, Errors, Ddl, Ready }
 
 public static class ListFilter
 {
     public static bool Matches(LogEntry e, ListChip chip) => chip switch
     {
         ListChip.Running => e.Status == BuildStatus.InProgress,
+        ListChip.Pending => e.Status == BuildStatus.Pending,
         ListChip.Errors => e.Status == BuildStatus.Error && e.ResolvedBy is null,
         ListChip.Ddl => e.HasPendingDdl,
         ListChip.Ready => DestinationCheck.IsReady(e, false) || DestinationCheck.IsReady(e, true),
@@ -22,6 +23,7 @@ public static class ListFilter
     public static string Label(ListChip chip) => chip switch
     {
         ListChip.Running => "Em andamento",
+        ListChip.Pending => "Pendentes",
         ListChip.Errors => "Erros",
         ListChip.Ddl => "DDL pendente",
         ListChip.Ready => "Prontos para copiar",

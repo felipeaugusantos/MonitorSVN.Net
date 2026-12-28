@@ -4,7 +4,7 @@ namespace MonitorSVN;
 
 public enum ShortcutAction
 {
-    ForceScan, Search, TabMonitor, TabSettings, ErrorsOnly,
+    ForceScan, Search, ClearFilters, TabMonitor, TabSettings, ErrorsOnly,
     OpenConsultaSvn, OpenScripts, OpenDdl, OpenNotices, About,
     ZoomIn, ZoomOut, ZoomReset
 }
@@ -30,6 +30,7 @@ public static class Shortcuts
                 Key.D1 or Key.NumPad1 => ShortcutAction.TabMonitor,
                 Key.D2 or Key.NumPad2 => ShortcutAction.TabSettings,
                 Key.E => ShortcutAction.ErrorsOnly,
+                Key.L => ShortcutAction.ClearFilters,
                 Key.OemPlus or Key.Add => ShortcutAction.ZoomIn,
                 Key.OemMinus or Key.Subtract => ShortcutAction.ZoomOut,
                 Key.D0 or Key.NumPad0 => ShortcutAction.ZoomReset,
@@ -52,6 +53,7 @@ public static class Shortcuts
         ("F5", "Forçar monitoramento"),
         ("Ctrl+F", "Buscar na lista (abre a aba Monitor)"),
         ("Ctrl+1 / Ctrl+2", "Aba Monitor / aba Configurações"),
+        ("Ctrl+L", "Limpar filtros da lista (volta para hoje, sem busca e sem filtro rápido)"),
         ("Ctrl+E", "Só erros sem solução (liga e desliga)"),
         ("Ctrl+Shift+C", "Consulta SVN"),
         ("Ctrl+Shift+S", "Scripts a rodar"),

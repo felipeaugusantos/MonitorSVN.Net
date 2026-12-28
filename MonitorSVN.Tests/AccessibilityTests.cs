@@ -29,6 +29,7 @@ public class AccessibilityTests
     [InlineData(Key.D1, ModifierKeys.Control, ShortcutAction.TabMonitor)]
     [InlineData(Key.D2, ModifierKeys.Control, ShortcutAction.TabSettings)]
     [InlineData(Key.E, ModifierKeys.Control, ShortcutAction.ErrorsOnly)]
+    [InlineData(Key.L, ModifierKeys.Control, ShortcutAction.ClearFilters)]
     [InlineData(Key.C, ModifierKeys.Control | ModifierKeys.Shift, ShortcutAction.OpenConsultaSvn)]
     [InlineData(Key.S, ModifierKeys.Control | ModifierKeys.Shift, ShortcutAction.OpenScripts)]
     [InlineData(Key.D, ModifierKeys.Control | ModifierKeys.Shift, ShortcutAction.OpenDdl)]

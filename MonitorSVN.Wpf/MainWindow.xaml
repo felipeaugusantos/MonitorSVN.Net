@@ -215,17 +215,20 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,16">
             <Button x:Name="btnTheme" DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Center"
                     Content="&#xE708;" ToolTip="Alternar tema claro/escuro" Click="BtnTheme_Click"/>
-            <Button x:Name="btnModels" DockPanel.Dock="Right" Content="Modelos" Height="36" Padding="18,0"
-                    Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnModels_Click"
-                    ToolTip="Incluir libs nos modelos (pasta e Jenkins)"/>
-            <Button x:Name="btnEmail" DockPanel.Dock="Right" Content="Avisos" Height="36" Padding="18,0"
-                    Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnEmail_Click"
-                    ToolTip="Avisar por e-mail e no Google Chat quando uma versão terminar com erro ou demorar"/>
-            <Button x:Name="btnSummary" DockPanel.Dock="Right" Content="Resumo" Height="36" Padding="18,0"
-                    Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnSummary_Click"
-                    ToolTip="Totais, taxa de erro e tempos médios do histórico"/>
-            <Button x:Name="btnAbout" DockPanel.Dock="Right" Content="Sobre" Height="36" Padding="18,0"
-                    Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnAbout_Click" ToolTip="Versão, pastas e atalhos (F1)"/>
+            <Button x:Name="btnTools" DockPanel.Dock="Right" Content="Ferramentas ▾" Height="36" Padding="18,0"
+                    Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnTools_Click"
+                    AutomationProperties.Name="Ferramentas: Modelos, Avisos, Resumo e Sobre"
+                    ToolTip="Modelos, Avisos, Resumo e Sobre">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="_Modelos" Click="BtnModels_Click" ToolTip="Incluir libs nos modelos (pasta e Jenkins)"/>
+                        <MenuItem Header="_Avisos (e-mail e Google Chat)" Click="BtnEmail_Click" ToolTip="Avisar por e-mail e no Google Chat quando uma versão terminar com erro ou demorar"/>
+                        <MenuItem Header="_Resumo" Click="BtnSummary_Click" ToolTip="Totais, taxa de erro e tempos médios do histórico"/>
+                        <Separator/>
+                        <MenuItem Header="_Sobre" InputGestureText="F1" Click="BtnAbout_Click" ToolTip="Versão, pastas e atalhos"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
             <Button x:Name="btnRun" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Height="36"
                     Padding="18,0" Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnRun_Click"
                     ToolTip="Verifica o SVN agora (F5)" AutomationProperties.Name="Forçar monitoramento">
@@ -235,6 +238,10 @@
                     <TextBlock Text="Forçar monitoramento" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
+            <TextBlock x:Name="lblScanState" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,14,0" FontSize="12"
+                       Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="360"
+                       ToolTip="Quando o SVN foi verificado pela última vez e quando será a próxima verificação"
+                       AutomationProperties.LiveSetting="Polite"/>
             <StackPanel>
                 <Menu x:Name="mainMenu" Style="{StaticResource MenuBar}" HorizontalAlignment="Left" Margin="-8,0,0,6">
                     <MenuItem Header="_Consultas" Style="{StaticResource MenuBarItem}">
@@ -265,27 +272,45 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Últimos monitoramentos" Style="{StaticResource CardTitle}" VerticalAlignment="Top"
-                               Margin="0,6,16,0"/>
+                    <StackPanel VerticalAlignment="Top" Margin="0,2,16,0">
+                        <TextBlock Text="Últimos monitoramentos" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="lblCount" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
                     <!-- Os filtros quebram de linha quando a janela e estreita, em vez de serem cortados -->
                     <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                             <TextBlock Text="Commit feito em" Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <DatePicker x:Name="dtpFilter" Width="150" SelectedDateChanged="DtpFilter_Changed"/>
+                            <DatePicker x:Name="dtpFilter" Width="150" SelectedDateChanged="DtpFilter_Changed"
+                                        AutomationProperties.Name="Data do commit"/>
+                            <Button Content="Hoje" Tag="today" Click="BtnDay_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12" Margin="6,0,0,0"
+                                    ToolTip="Mostrar só os commits de hoje"/>
+                            <Button Content="Ontem" Tag="yesterday" Click="BtnDay_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12" Margin="4,0,0,0"
+                                    ToolTip="Mostrar só os commits de ontem"/>
+                            <Button Content="Todos os dias" Tag="all" Click="BtnDay_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12" Margin="4,0,0,0"
+                                    ToolTip="Mostrar os commits de todos os dias carregados"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="18,0,0,6">
                             <TextBlock Text="Buscar:" Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox x:Name="txtSearch" Width="190" MaxLength="60" TextChanged="TxtSearch_Changed"
                                      KeyDown="TxtSearch_KeyDown"
+                                     AutomationProperties.Name="Buscar na lista"
                                      ToolTip="Pesquisa por revisão (ex.: 507109 ou r507109), autor ou versão, em todos os dias carregados (ignora a data).&#x0a;Vários termos: todos precisam casar (ex.: renan 150.100).&#x0a;Esc limpa."/>
                         </StackPanel>
+                        <Button x:Name="btnClearFilters" Content="Limpar filtros" Click="BtnClearFilters_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12"
+                                Margin="12,0,0,6" Visibility="Collapsed" ToolTip="Volta para hoje, sem busca e sem filtro rápido (Ctrl+L)"/>
+                        <Button x:Name="btnColumns" Content="Colunas ▾" Click="BtnColumns_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12"
+                                Margin="12,0,0,6" ToolTip="Mostrar ou ocultar colunas e deixar as linhas mais compactas"
+                                AutomationProperties.Name="Escolher colunas visíveis"/>
                     </WrapPanel>
                 </Grid>
 
                 <!-- Filtros rapidos com contagem (montados no codigo) -->
                 <WrapPanel x:Name="chipBar" DockPanel.Dock="Top" Margin="20,0,20,8"/>
+                <TextBlock x:Name="lblSearchHint" DockPanel.Dock="Top" Margin="20,0,20,8" FontSize="12" Visibility="Collapsed"
+                           Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
 
                 <!-- Legenda compacta da coluna Pastas; o "?" abre a legenda completa -->
                 <Border DockPanel.Dock="Bottom" Padding="20,6,20,6" BorderThickness="0,1,0,0"
@@ -322,7 +347,7 @@
                 <Border x:Name="detailPanel" DockPanel.Dock="Bottom" Padding="20,10,20,10" BorderThickness="0,1,0,0"
                         BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource DangerSoftBrush}" Visibility="Collapsed">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="Copiar detalhes" Height="28" MinHeight="0" Padding="12,0" Margin="16,0,0,0"
+                        <Button x:Name="btnCopyDetail" DockPanel.Dock="Right" Content="Copiar detalhes" Height="28" MinHeight="0" Padding="12,0" Margin="16,0,0,0"
                                 VerticalAlignment="Top" Click="BtnCopyDetail_Click"
                                 ToolTip="Copia o erro com versão, revisão e dados do app, para mandar ao suporte"/>
                         <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
@@ -335,7 +360,8 @@
                     <DataGrid x:Name="grid" SizeChanged="Grid_SizeChanged" SelectionChanged="Grid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                               MouseDoubleClick="Grid_MouseDoubleClick" PreviewKeyDown="Grid_PreviewKeyDown"
                               PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown"
-                              CanUserResizeRows="False" HeadersVisibility="Column" SelectionMode="Single"
+                              CanUserResizeRows="False" HeadersVisibility="Column" SelectionMode="Extended" FrozenColumnCount="2"
+                              AutomationProperties.Name="Lista de monitoramentos"
                               SelectionUnit="FullRow" GridLinesVisibility="Horizontal"
                               HorizontalGridLinesBrush="{DynamicResource BorderBrush}"
                               VerticalGridLinesBrush="Transparent" BorderThickness="0,1,0,0"
@@ -347,6 +373,8 @@
                             <ContextMenu>
                                 <MenuItem Header="Abrir no Jenkins" Click="MnuOpenJenkins_Click"/>
                                 <MenuItem Header="Copiar nº da revisão" Click="MnuCopyRev_Click"/>
+                                <MenuItem x:Name="mnuCopyRevs" Header="Copiar revisões selecionadas" Click="MnuCopyRevs_Click" Visibility="Collapsed"/>
+                                <MenuItem x:Name="mnuOpenJenkinsAll" Header="Abrir no Jenkins (versões selecionadas)" Click="MnuOpenJenkinsAll_Click" Visibility="Collapsed"/>
                                 <Separator/>
                                 <MenuItem Header="Ver pastas da versão" Click="MnuViewFolders_Click"/>
                                 <Separator/>
@@ -390,8 +418,19 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Revisão" Binding="{Binding RevisionText}"
-                                                HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="112"/>
+                                                HeaderStyle="{StaticResource HeaderCenter}" Width="112">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CellCenter}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsNew}" Value="True">
+                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+                                                <Setter Property="ToolTip" Value="Novo: detectado há poucos minutos"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                             <DataGridTextColumn Header="Autor" Binding="{Binding Author}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
                                                 ElementStyle="{StaticResource CellCenter}" Width="150"/>
@@ -541,7 +580,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Ações" Width="150" HeaderStyle="{StaticResource HeaderCenter}">
+                            <DataGridTemplateColumn Header="Ações" Width="190" HeaderStyle="{StaticResource HeaderCenter}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -560,6 +599,20 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
+                                            <Button Content="{Binding NextStep}" MinHeight="0" Height="26" Padding="10,0" FontSize="11" Margin="0,0,4,0"
+                                                    Click="BtnNextStep_Click" AutomationProperties.Name="Próximo passo da versão"
+                                                    ToolTip="{Binding NextStep}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasOtherStep}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
                                             <Button Content="Ações ⋯" MinHeight="0" Height="26" Padding="10,0" FontSize="11"
                                                     Click="BtnActions_Click" AutomationProperties.Name="Ações da versão"
                                                     ToolTip="Fechar, copiar, limpar, abrir no Jenkins… (só o que vale para esta versão agora)"/>
@@ -571,9 +624,10 @@
                     </DataGrid>
 
                     <!-- Estado vazio -->
-                    <TextBlock x:Name="lblEmpty" Text="Nenhum commit nesta data" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,0">
+                    <TextBlock x:Name="lblEmpty" Text="Nenhum commit nesta data" HorizontalAlignment="Center"
                                TextWrapping="Wrap" TextAlignment="Center" MaxWidth="480"
-                               Margin="0,24,0,0" IsHitTestVisible="False">
+                               IsHitTestVisible="False">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
@@ -586,6 +640,9 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <Button x:Name="btnEmptyClear" Content="Limpar filtros" Click="BtnClearFilters_Click" HorizontalAlignment="Center" Margin="0,10,0,0"
+                            Height="30" Padding="14,0" Visibility="Collapsed"/>
+                    </StackPanel>
                 </Grid>
             </DockPanel>
         </Border>
@@ -916,6 +973,9 @@
                 <Button x:Name="btnCancelScan" DockPanel.Dock="Left" Content="Cancelar" Height="22" MinHeight="0" Padding="10,0" FontSize="12"
                         Margin="0,0,12,0" VerticalAlignment="Center" Visibility="Collapsed" Click="BtnCancelScan_Click"
                         ToolTip="Interrompe a leitura do SVN e a conferência de DDL. Disparos de build já iniciados terminam."/>
+                <Button x:Name="btnUndo" DockPanel.Dock="Left" Content="Desfazer" Height="22" MinHeight="0" Padding="10,0" FontSize="12"
+                        Margin="0,0,12,0" VerticalAlignment="Center" Visibility="Collapsed" Click="BtnUndo_Click"
+                        ToolTip="Desfaz a última exclusão de registro (some em alguns segundos)"/>
                 <TextBlock x:Name="lblInfo" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Text="Aguardando a primeira verificação..."/>
             </DockPanel>

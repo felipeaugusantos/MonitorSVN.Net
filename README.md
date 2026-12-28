@@ -369,6 +369,7 @@ A **barra de status** no rodapé mostra, à esquerda, a mensagem da varredura (c
 | **Ctrl+F** | Buscar na lista (abre a aba Monitor) |
 | **Ctrl+1** / **Ctrl+2** | Aba Monitor / aba Configurações |
 | **Ctrl+E** | Só erros sem solução (liga e desliga) |
+| **Ctrl+L** | Limpar filtros da lista (hoje, sem busca e sem cartão) |
 | **Ctrl+Shift+C** / **S** / **D** / **A** | Consulta SVN / Scripts a rodar / Conferência de DDL / Central de avisos |
 | **Ctrl++** / **Ctrl+-** / **Ctrl+0** | Aumentar / diminuir / restaurar o tamanho da interface (100% a 150%, salvo) |
 | **F1** | Sobre (que também lista os atalhos) |
@@ -468,9 +469,16 @@ fechamento em andamento, o app pergunta antes, porque sair cancela os fechamento
 
 ## Lista de monitoramentos
 
-- **Filtros rápidos** acima da lista, com contagem: Todos, Em andamento, Erros, DDL pendente e Prontos para copiar. Clique de novo no chip ativo para voltar a Todos. Os filtros olham todos os dias.
+- **Cabeçalho:** **Forçar monitoramento** fica em destaque, com o estado da varredura ao lado ("Verificado às 14:32 · próxima às 15:00 (em 20 min)"). Modelos, Avisos, Resumo e Sobre ficam no menu **Ferramentas ▾**.
+- **Cartões** acima da lista, com a contagem em destaque: Erros, DDL pendente, Em andamento, Pendentes, Prontos para copiar e Todos. Clique de novo no cartão ativo para voltar a Todos. Os cartões olham todos os dias.
+- **Filtros:** **Hoje**, **Ontem** e **Todos os dias** ao lado do calendário, **Limpar filtros** (**Ctrl+L**) e o contador "N de M" sob o título. Um aviso diz quando a busca ou um cartão faz o filtro de data deixar de valer; com a lista vazia por causa de filtro, o estado vazio traz o botão Limpar filtros.
+- **Colunas ▾** mostra ou oculta Autor, Commit, Geração, DDL, Pastas, Destino e Fechamento e liga **Linhas compactas** (só aparência, vale enquanto o app está aberto). A coluna Revisão fica fixa ao rolar para o lado. A lista é agrupada por versão e por isso não ordena por coluna.
+- **Novos:** revisões detectadas depois de a janela abrir aparecem em negrito e na cor de destaque por 5 minutos.
+- **Detalhe sob a lista** para qualquer linha selecionada: linha do tempo (commit → geração → fechamento → pastas → destino) e o que falta ("Falta fechar a pasta Cloud", "destino não encontrado"). O erro mantém o painel vermelho; **Copiar detalhes** copia o texto.
+- **Várias linhas:** Ctrl/Shift+clique seleciona várias; o botão direito oferece só **Copiar revisões selecionadas** e **Abrir no Jenkins** (uma página por versão, no máximo 8). Fechar, copiar para a rede, limpar e reprocessar valem para uma linha por vez.
+- **Desfazer:** depois de **Excluir** um registro com erro, a barra de status mostra **Desfazer** por 12 segundos.
 - **Colunas:** Revisão, Autor, Versão, **Status**, **Commit** (dia e hora), **Geração** (início → término e duração; some em janela estreita), DDL, Pastas, Destino, Fechamento e **Ações**.
-- **Ações:** o botão "Ações ⋯" abre o mesmo menu do botão direito; o que não vale naquele momento fica desabilitado, com o motivo no tooltip. O botão **Fechar** aparece quando há pasta aberta (com Local e Cloud abertas, abre o menu para escolher). As confirmações não mudaram.
+- **Ações:** o botão "Ações ⋯" abre o mesmo menu do botão direito; o que não vale naquele momento fica desabilitado, com o motivo no tooltip. O **próximo passo** da linha aparece como botão: **Fechar** quando há pasta aberta, **Copiar** quando a versão está pronta para a rede e **Reprocessar** num erro sem solução (pede a confirmação de sempre; com Local e Cloud prontas, abre o menu para escolher). O botão **Fechar** aparece quando há pasta aberta (com Local e Cloud abertas, abre o menu para escolher). As confirmações não mudaram.
 - **Legenda** da coluna Pastas em uma linha; o "?" abre a completa.
 - Commits recuados de um grupo aparecem em cinza e com fonte menor.
 - Teclado: Enter ou Espaço na linha selecionada abre o menu de ações. Botões e filtros têm nome para leitor de tela.
