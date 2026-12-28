@@ -312,6 +312,6 @@ public sealed class ModelosWindow : Window
     private void OpenAddDialog()
     {
         var dialog = new IncluirLibWindow(this, _settings, _templates.Items.Cast<string>().ToList(), Selected, _entries);
-        if (dialog.ShowDialog() == true) LoadLibs();
+        if (dialog.ShowDialog() == true || dialog.Applied) LoadLibs();
     }
 }
