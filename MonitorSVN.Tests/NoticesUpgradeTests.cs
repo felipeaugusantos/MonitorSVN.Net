@@ -89,4 +89,38 @@ public class NoticesUpgradeTests
         t.Join();
         if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
     }
+
+    [Fact]
+    public void Window_survives_new_notices_grouping_collapse_and_both_layouts()
+    {
+        Exception? error = null;
+        var t = new Thread(() =>
+        {
+            try
+            {
+                var c = new NoticeCenter();
+                for (var k = 0; k < 30; k++)
+                    c.Add((NoticeKind)(k % 4), (NoticeSeverity)(k % 3), "T" + k, "REQ 47437" + (k % 10) + " linha\nmais", DateTime.Now.AddHours(-k * 5));
+                var w = new NoticesWindow(null!, c, _ => { }) { Width = 1300, Height = 760 };
+                w.ShowActivated = false;
+                w.Show();
+                var d = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                c.Add(NoticeKind.Build, NoticeSeverity.Error, "Novo", "texto", DateTime.Now);   // chega com a janela aberta
+                d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                c.MarkAllRead();
+                d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                w.Width = 800;   // layout estreito
+                w.UpdateLayout();
+                d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Assert.Equal("Central de avisos", w.Title);   // tudo lido: sem contagem
+                w.Close();
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join();
+        if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
+    }
 }

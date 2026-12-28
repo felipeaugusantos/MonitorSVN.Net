@@ -29,6 +29,12 @@ public sealed class NoticeItem
     public string SeverityText => Severity switch { NoticeSeverity.Error => "Erro", NoticeSeverity.Warning => "Atenção", _ => "Info" };
     public string TimeText => Time.ToString("dd/MM HH:mm");
 
+    // so para a tela (nao vao para o avisos.json)
+    [JsonIgnore] public string SeverityLabel => NoticeView.SeveritySymbol(Severity) + " " + SeverityText;
+    [JsonIgnore] public string PreviewText => (Kind == NoticeKind.Ddl && Reqs() is { Count: > 0 } r ? "REQ " + string.Join(", ", r) + " · " : "") + NoticeView.Preview(Text, 90);
+    [JsonIgnore] public string RelativeText => NoticeView.Relative(Time, DateTime.Now);
+    [JsonIgnore] public string GroupText { get; set; } = "";
+
     /// <summary>Hora do aviso (a data fica no titulo do grupo do dia).</summary>
     [JsonIgnore] public string HourText => Time.ToString("HH:mm");
 
@@ -131,6 +137,34 @@ public sealed class NoticeCenter
         lock (_gate) foreach (var i in items) if (_items.All(x => x.Id != i.Id)) _items.Add(i);
         Save();
         Changed?.Invoke();
+    }
+
+    /// <summary>Marca como lidos (ou nao lidos) varios avisos de uma vez.</summary>
+    public void MarkMany(IEnumerable<Guid> ids, bool read)
+    {
+        var set = ids.ToHashSet();
+        lock (_gate) foreach (var i in _items.Where(x => set.Contains(x.Id))) i.Read = read;
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Tira varios avisos do historico e os devolve (para poder desfazer).</summary>
+    public List<NoticeItem> TakeMany(IEnumerable<Guid> ids)
+    {
+        var set = ids.ToHashSet();
+        List<NoticeItem> removed;
+        lock (_gate) { removed = _items.Where(i => set.Contains(i.Id)).ToList(); _items.RemoveAll(i => set.Contains(i.Id)); }
+        if (removed.Count > 0) { Save(); Changed?.Invoke(); }
+        return removed;
+    }
+
+    /// <summary>Tira os avisos anteriores a <paramref name="cutoff"/> e os devolve (para poder desfazer).</summary>
+    public List<NoticeItem> TakeOlderThan(DateTime cutoff)
+    {
+        List<NoticeItem> removed;
+        lock (_gate) { removed = _items.Where(i => i.Time < cutoff).ToList(); _items.RemoveAll(i => i.Time < cutoff); }
+        if (removed.Count > 0) { Save(); Changed?.Invoke(); }
+        return removed;
     }
 
     public int ReadCount { get { lock (_gate) return _items.Count(i => i.Read); } }

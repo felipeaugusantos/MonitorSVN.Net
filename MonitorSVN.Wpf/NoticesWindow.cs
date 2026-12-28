@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Threading;
 using MonitorSVN.Services;
 using static MonitorSVN.UiKit;
@@ -11,15 +13,29 @@ namespace MonitorSVN;
 /// <summary>
 /// Central de avisos: historico de tudo que o app avisou (builds com erro ou demorando, DDL a aplicar, varredura parada,
 /// fechamentos), com lido/nao lido e acoes. Os avisos de DDL levam direto para a explicacao do requisito.
-/// Cartoes filtram por tipo, a busca procura no titulo e no texto e a lista agrupa por dia.
+/// Cartoes e filtros (gravidade, periodo, busca) combinam; a lista agrupa por dia, tipo ou gravidade e aceita selecao multipla.
+/// Gravar so acontece no historico de avisos (lido/nao lido e excluir), sempre com desfazer.
 /// </summary>
 public sealed class NoticesWindow : Window
 {
+    // tamanho/posicao e a opcao "marcar como lido ao abrir" lembrados so enquanto o app esta aberto
+    private static double s_w, s_h, s_left = double.NaN, s_top;
+    private static bool s_markOnOpen = true;
+    private static int s_group;
+
+    private const int UndoSeconds = 15;
+
     private readonly NoticeCenter _center;
     private readonly Action<int> _explainReq;
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
-    private readonly TextBox _search = new() { Width = 280, Height = 30, VerticalContentAlignment = VerticalAlignment.Center,
+    private readonly TextBox _search = new() { Width = 240, Height = 30, VerticalContentAlignment = VerticalAlignment.Center,
         ToolTip = "Procura no título e no texto dos avisos (Ctrl+F). Vários termos: todos precisam aparecer. Esc limpa." };
+    private readonly ComboBox _sevBox = new() { Height = 30, MinWidth = 150, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly ComboBox _periodBox = new() { Height = 30, MinWidth = 120, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly ComboBox _groupBox = new() { Height = 30, MinWidth = 120, Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Volta a mostrar todos os avisos (Ctrl+L)" };
+    private readonly TextBlock _counter = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
     private readonly TextBox _detail = new()
     {
         IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -27,54 +43,99 @@ public sealed class NoticesWindow : Window
     };
     private readonly TextBlock _detailTitle = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _detailMeta = new() { FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
-    private readonly Button _copy = new() { Content = "Copiar texto", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly WrapPanel _reqPanel = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button _copy = new() { Content = "Copiar ▾", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _toggle = new() { Content = "Marcar como lido", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _delete = new() { Content = "Excluir", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
-    private readonly Button _explain = new() { Content = "Explicar req ▾", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly Button _clear = new() { Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Apaga do histórico os avisos já lidos (dá para desfazer por 10 s)" };
-    private readonly Button _markAll = new() { Content = "Marcar todos como lidos", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _next = new() { Content = "Próximo não lido (N)", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
+    private readonly Button _clear = new() { Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga do histórico os avisos já lidos (dá para desfazer)" };
+    private readonly Button _older = new() { Content = "Limpar antigos ▾", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga avisos mais antigos que X dias (dá para desfazer)" };
+    private readonly Button _markAll = new() { Content = "Marcar todos como lidos", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
+    private readonly CheckBox _markOnOpen = new() { Content = "Marcar como lido ao abrir", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6),
+        ToolTip = "Ao selecionar um aviso não lido, ele passa a lido. Desligue para só ler sem marcar." };
     private readonly Button _undo = new() { Content = "Desfazer", Height = 26, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _retention = new() { FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _empty = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center, MaxWidth = 460, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly StackPanel _cards = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
     private readonly Dictionary<NoticeChip, (Border Box, TextBlock Count)> _cardMap = new();
-    private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly HashSet<string> _collapsed = new();
+    private readonly HashSet<Guid> _known = new();
+    private readonly Grid _body = new();
+    private readonly Border _listBox = new();
+    private readonly Grid _detailPanel = new() { Margin = new Thickness(0, 12, 0, 0) };
     private NoticeChip _chip = NoticeChip.All;
     private List<NoticeItem> _shown = new();
     private Action? _undoAction;
+    private int _undoLeft;
+    private bool _refreshing;
+    private bool _firstRefresh = true;
+    private bool _wide;
     private readonly Action _changed;
 
     public NoticesWindow(Window owner, NoticeCenter center, Action<int> explainReq)
     {
         _center = center;
         _explainReq = explainReq;
-        UiKit.StyleTool(this, "Central de avisos", 1000, 740, 760, 520);
+        StyleTool(this, "Central de avisos", Math.Max(1000, s_w), Math.Max(740, s_h), 760, 520);
+        if (!double.IsNaN(s_left))
+        {
+            var work = SystemParameters.WorkArea;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = Math.Clamp(s_left, work.Left, Math.Max(work.Left, work.Right - Width));
+            Top = Math.Clamp(s_top, work.Top, Math.Max(work.Top, work.Bottom - Height));
+        }
+        Closing += (_, _) =>
+        {
+            if (WindowState != WindowState.Normal) return;
+            s_w = Width; s_h = Height; s_left = Left; s_top = Top;
+        };
 
         var header = Header("Central de avisos", "Tudo que o Monitor SVN avisou, guardado por 30 dias. O ponto azul marca o que ainda não foi lido.");
         BuildCards();
 
-        _markAll.Click += (_, _) => _center.MarkAllRead();
-        _clear.Click += (_, _) =>
-        {
-            var removed = _center.TakeRead();
-            if (removed.Count == 0) { SetStatus("Não há avisos lidos para limpar."); return; }
-            SetStatus($"{removed.Count} aviso(s) lido(s) apagado(s).", () => _center.Restore(removed));
-        };
+        // ---- filtros: busca, gravidade, periodo, agrupamento
+        foreach (var s in new[] { "Todas as gravidades", "✕ Erro", "⚠ Atenção", "ℹ Info" }) _sevBox.Items.Add(s);
+        foreach (var s in new[] { "Qualquer data", "Só hoje", "Últimos 7 dias" }) _periodBox.Items.Add(s);
+        foreach (var s in new[] { "Agrupar por dia", "Agrupar por tipo", "Agrupar por gravidade", "Sem grupos" }) _groupBox.Items.Add(s);
+        _sevBox.SelectedIndex = 0;
+        _periodBox.SelectedIndex = 0;
+        _groupBox.SelectedIndex = s_group;
         var searchLbl = new TextBlock { Text = "Buscar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         searchLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = false };
-        var barRight = new StackPanel { Orientation = Orientation.Horizontal };
-        barRight.Children.Add(_markAll);
-        barRight.Children.Add(_clear);
-        DockPanel.SetDock(barRight, Dock.Right);
-        var barLeft = new StackPanel { Orientation = Orientation.Horizontal };
-        barLeft.Children.Add(searchLbl);
-        barLeft.Children.Add(_search);
-        bar.Children.Add(barRight);
-        bar.Children.Add(barLeft);
+        _counter.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_counter, System.Windows.Automation.AutomationLiveSetting.Polite);
+        var filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        foreach (UIElement e in new UIElement[] { searchLbl, _search, _sevBox, _periodBox, _groupBox, _clearFilters, _counter }) filterBar.Children.Add(e);
+        foreach (var combo in new[] { _sevBox, _periodBox, _groupBox })
+            combo.SelectionChanged += (_, _) => { if (ReferenceEquals(combo, _groupBox)) s_group = _groupBox.SelectedIndex; Refresh(); };
+        _clearFilters.Click += (_, _) => ClearFilters();
 
-        // colunas: ponto de nao lido, hora, tipo, gravidade (etiqueta) e o titulo
+        // ---- resumo e acoes em lote
+        _markOnOpen.IsChecked = s_markOnOpen;
+        _markOnOpen.Checked += (_, _) => s_markOnOpen = true;
+        _markOnOpen.Unchecked += (_, _) => s_markOnOpen = false;
+        _markAll.Click += (_, _) =>
+        {
+            var ids = _center.Items.Where(i => !i.Read).Select(i => i.Id).ToList();
+            _center.MarkAllRead();
+            SetStatus($"{ids.Count} aviso(s) marcado(s) como lido(s).", () => _center.MarkMany(ids, false));
+        };
+        _clear.Click += (_, _) => ClearRead();
+        _older.Click += (_, _) => ShowOlderMenu();
+        _next.Click += (_, _) => GoToNextUnread();
+        var summaryRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
+        var actionsBar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (UIElement e in new UIElement[] { _next, _markAll, _clear, _older, _markOnOpen }) actionsBar.Children.Add(e);
+        DockPanel.SetDock(_summary, Dock.Top);
+        _summary.Margin = new Thickness(0, 0, 0, 6);
+        summaryRow.Children.Add(_summary);
+        summaryRow.Children.Add(actionsBar);
+
+        // ---- colunas: ponto de nao lido, quando, tipo, gravidade (etiqueta com simbolo) e aviso com previa
         var dot = new FrameworkElementFactory(typeof(System.Windows.Shapes.Ellipse), "Dot");
         dot.SetValue(FrameworkElement.WidthProperty, 9.0);
         dot.SetValue(FrameworkElement.HeightProperty, 9.0);
@@ -86,7 +147,9 @@ public sealed class NoticesWindow : Window
         readTrigger.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Hidden, "Dot"));
         dotTpl.Triggers.Add(readTrigger);
         _grid.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = dotTpl, Width = 30, SortMemberPath = nameof(NoticeItem.Read) });
-        ResumoWindow.AddColumn(_grid, "Hora", nameof(NoticeItem.HourText), 64);
+        var whenStyle = new Style(typeof(TextBlock));
+        whenStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(NoticeItem.TimeText))));
+        _grid.Columns.Add(new DataGridTextColumn { Header = "Quando", Binding = new Binding(nameof(NoticeItem.RelativeText)), Width = 84, ElementStyle = whenStyle });
         ResumoWindow.AddColumn(_grid, "Tipo", nameof(NoticeItem.KindText), 100);
 
         var pill = new FrameworkElementFactory(typeof(Border), "Pill");
@@ -96,7 +159,7 @@ public sealed class NoticesWindow : Window
         pill.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         pill.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
         var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
-        pillText.SetBinding(TextBlock.TextProperty, new Binding(nameof(NoticeItem.SeverityText)));
+        pillText.SetBinding(TextBlock.TextProperty, new Binding(nameof(NoticeItem.SeverityLabel)));
         pillText.SetValue(TextBlock.FontSizeProperty, 11.5);
         pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -111,21 +174,25 @@ public sealed class NoticesWindow : Window
         }
         Tint(NoticeSeverity.Error, "DangerBrush", "DangerSoftBrush");
         Tint(NoticeSeverity.Warning, "WarningBrush", "WarningSoftBrush");
-        _grid.Columns.Add(new DataGridTemplateColumn { Header = "Gravidade", CellTemplate = pillTpl, Width = 110, SortMemberPath = nameof(NoticeItem.Severity) });
-        _grid.Columns.Add(new DataGridTextColumn { Header = "Aviso", Binding = new Binding(nameof(NoticeItem.Title)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        _grid.Columns.Add(new DataGridTemplateColumn { Header = "Gravidade", CellTemplate = pillTpl, Width = 120, SortMemberPath = nameof(NoticeItem.Severity) });
+        _grid.Columns.Add(new DataGridTemplateColumn
+        {
+            Header = "Aviso", Width = new DataGridLength(1, DataGridLengthUnitType.Star), SortMemberPath = nameof(NoticeItem.Title),
+            CellTemplate = Template(@"<StackPanel Margin=""0,5"" VerticalAlignment=""Center"">
+  <TextBlock Text=""{Binding Title}"" TextTrimming=""CharacterEllipsis""/>
+  <TextBlock Text=""{Binding PreviewText}"" FontSize=""11.5"" FontWeight=""Normal"" Opacity=""0.7"" TextTrimming=""CharacterEllipsis""/>
+</StackPanel>")
+        });
+        _grid.RowHeight = double.NaN;
+        _grid.MinRowHeight = 44;
+        _grid.SelectionMode = DataGridSelectionMode.Extended;
         var rowStyle = new Style(typeof(DataGridRow));
         var unread = new DataTrigger { Binding = new Binding(nameof(NoticeItem.Read)), Value = false };
         unread.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
         rowStyle.Triggers.Add(unread);
         _grid.RowStyle = rowStyle;
         _grid.VerticalAlignment = VerticalAlignment.Stretch;
-        // dias agrupados: o titulo do grupo mostra "Hoje (3)"
-        var groupHeader = new FrameworkElementFactory(typeof(TextBlock));
-        groupHeader.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-        groupHeader.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 4, 0, 4));
-        groupHeader.SetBinding(TextBlock.TextProperty, new Binding("Name") { StringFormat = "{0}" });
-        groupHeader.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        _grid.GroupStyle.Add(new GroupStyle { HeaderTemplate = new DataTemplate { VisualTree = groupHeader } });
+        _grid.GroupStyle.Add(BuildGroupStyle());
         _grid.SelectionChanged += (_, _) => OnSelected();
 
         _search.TextChanged += (_, _) => Refresh();
@@ -133,18 +200,17 @@ public sealed class NoticesWindow : Window
         {
             if (e.Key == Key.Escape && _search.Text.Length > 0) { _search.Clear(); e.Handled = true; }
         };
-        _copy.Click += (_, _) =>
-        {
-            if (_grid.SelectedItem is not NoticeItem n) return;
-            try { Clipboard.SetText(n.Title + Environment.NewLine + n.Text); SetStatus("Texto copiado."); }
-            catch (System.Runtime.InteropServices.COMException) { SetStatus("Não foi possível acessar a área de transferência."); }
-        };
+        _copy.Click += (_, _) => ShowCopyMenu();
         _toggle.Click += (_, _) => ToggleRead();
         _delete.Click += (_, _) => DeleteSelected();
-        _explain.Click += (_, _) => ShowReqMenu();
-        _explain.SetResourceReference(StyleProperty, "PrimaryButton");
         _undo.Click += (_, _) => { var a = _undoAction; HideUndo(); a?.Invoke(); SetStatus("Desfeito."); };
-        _undoTimer.Tick += (_, _) => HideUndo();
+        _undoTimer.Tick += (_, _) =>
+        {
+            if (--_undoLeft <= 0) { HideUndo(); return; }
+            _undo.Content = NoticeView.UndoLabel(_undoLeft);
+        };
+        _clockTimer.Tick += (_, _) => _grid.Items.Refresh();   // "ha 12 min" acompanha o relogio
+        _clockTimer.Start();
 
         _grid.PreviewKeyDown += (_, e) =>
         {
@@ -152,16 +218,12 @@ public sealed class NoticesWindow : Window
             if (e.Key == Key.Delete) { DeleteSelected(); e.Handled = true; }
             else if (e.Key == Key.Enter) { ToggleRead(); e.Handled = true; }
         };
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { _search.Focus(); _search.SelectAll(); e.Handled = true; }
-        };
+        PreviewKeyDown += OnKey;
 
-        // detalhe: titulo e meta a esquerda, acoes do aviso a direita
+        // ---- detalhe: titulo, meta e req a esquerda, acoes do aviso a direita
         _detailMeta.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var detailHead = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        actions.Children.Add(_explain);
         actions.Children.Add(_toggle);
         actions.Children.Add(_copy);
         actions.Children.Add(_delete);
@@ -169,17 +231,19 @@ public sealed class NoticesWindow : Window
         var titles = new StackPanel();
         titles.Children.Add(_detailTitle);
         titles.Children.Add(_detailMeta);
+        titles.Children.Add(_reqPanel);
         detailHead.Children.Add(actions);
         detailHead.Children.Add(titles);
         _detail.SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        var detailPanel = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        detailPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        detailPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _detailPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _detailPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Grid.SetRow(_detail, 1);
-        detailPanel.Children.Add(detailHead);
-        detailPanel.Children.Add(_detail);
+        _detailPanel.Children.Add(detailHead);
+        _detailPanel.Children.Add(_detail);
 
+        // ---- rodape
         _status.TextWrapping = TextWrapping.Wrap;
+        _retention.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var close = CloseButton(this);
         var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -187,48 +251,124 @@ public sealed class NoticesWindow : Window
         var statusRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         statusRow.Children.Add(_status);
         statusRow.Children.Add(_undo);
+        var footLeft = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        footLeft.Children.Add(statusRow);
+        footLeft.Children.Add(_retention);
         Grid.SetColumn(close, 1);
-        footer.Children.Add(statusRow);
+        footer.Children.Add(footLeft);
         footer.Children.Add(close);
 
         var listArea = new Grid();
         listArea.Children.Add(_grid);
         _empty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         listArea.Children.Add(_empty);
+        _listBox.Child = listArea;
+        _body.Children.Add(_listBox);
+        _body.Children.Add(_detailPanel);
+        ApplyLayout(true);
 
         var root = new Grid { Margin = new Thickness(24, 20, 24, 20) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                                // 0 titulo
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                                // 1 cartoes
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                                // 2 busca e lote
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 120 });         // 3 lista
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 150 });         // 4 detalhe
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                                // 5 rodape
+        for (var i = 0; i < 6; i++)
+            root.RowDefinitions.Add(new RowDefinition { Height = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         Grid.SetRow(_cards, 1);
-        Grid.SetRow(bar, 2);
-        Grid.SetRow(listArea, 3);
-        Grid.SetRow(detailPanel, 4);
+        Grid.SetRow(filterBar, 2);
+        Grid.SetRow(summaryRow, 3);
+        Grid.SetRow(_body, 4);
         Grid.SetRow(footer, 5);
         root.Children.Add(header);
         root.Children.Add(_cards);
-        root.Children.Add(bar);
-        root.Children.Add(listArea);
-        root.Children.Add(detailPanel);
+        root.Children.Add(filterBar);
+        root.Children.Add(summaryRow);
+        root.Children.Add(_body);
         root.Children.Add(footer);
         Content = root;
+        SizeChanged += (_, _) => ApplyLayout(false);
 
         foreach (var (el, name) in new (DependencyObject, string)[]
         {
-            (_search, "Buscar avisos"), (_grid, "Avisos"), (_detail, "Texto do aviso selecionado"), (_copy, "Copiar texto do aviso"),
-            (_toggle, "Marcar como lido ou não lido"), (_delete, "Excluir aviso"), (_explain, "Explicar o requisito do aviso"),
-            (_clear, "Limpar avisos lidos"), (_markAll, "Marcar todos como lidos"), (_undo, "Desfazer"),
+            (_search, "Buscar avisos"), (_grid, "Avisos"), (_detail, "Texto do aviso selecionado"), (_copy, "Copiar título, texto ou tudo"),
+            (_toggle, "Marcar como lido ou não lido"), (_delete, "Excluir aviso"), (_sevBox, "Filtrar por gravidade"), (_periodBox, "Filtrar por período"),
+            (_groupBox, "Agrupar avisos"), (_clearFilters, "Limpar filtros"), (_next, "Ir para o próximo aviso não lido"),
+            (_clear, "Limpar avisos lidos"), (_older, "Limpar avisos antigos"), (_markAll, "Marcar todos como lidos"), (_markOnOpen, "Marcar como lido ao abrir"), (_undo, "Desfazer"),
         })
             System.Windows.Automation.AutomationProperties.SetName(el, name);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
 
         _changed = () => Dispatcher.BeginInvoke(Refresh);
         _center.Changed += _changed;
-        Closed += (_, _) => { _center.Changed -= _changed; _undoTimer.Stop(); };
+        Closed += (_, _) => { _center.Changed -= _changed; _undoTimer.Stop(); _clockTimer.Stop(); };
         Loaded += (_, _) => { Refresh(); SetStatus(""); };
+    }
+
+    // ------------------------------------------------------------ pecas
+
+    private static DataTemplate Template(string inner) =>
+        (DataTemplate)XamlReader.Parse(
+            @"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">" + inner + "</DataTemplate>");
+
+    /// <summary>Grupo recolhivel, com a contagem e "Marcar o grupo como lido".</summary>
+    private GroupStyle BuildGroupStyle()
+    {
+        var exp = new FrameworkElementFactory(typeof(Expander));
+        exp.SetBinding(HeaderedContentControl.HeaderProperty, new Binding());
+        exp.SetValue(Expander.IsExpandedProperty, true);
+        exp.SetValue(HeaderedContentControl.HeaderTemplateProperty, Template(
+            @"<DockPanel LastChildFill=""True"" MinWidth=""560"">
+  <Button DockPanel.Dock=""Right"" Content=""Marcar o grupo como lido"" Padding=""10,0"" Height=""24"" MinHeight=""0"" FontWeight=""Normal"" Margin=""0,0,8,0""/>
+  <TextBlock Text=""{Binding Name}"" FontWeight=""SemiBold"" Foreground=""{DynamicResource TextMutedBrush}"" VerticalAlignment=""Center""/>
+</DockPanel>"));
+        exp.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+        exp.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is Expander x && x.Header is CollectionViewGroup g && g.Name is string name)
+                x.IsExpanded = !_collapsed.Contains(NoticeView.KeyOfLabel(name));
+        }));
+        RoutedEventHandler toggled = (s, _) =>
+        {
+            if (s is not Expander x || x.Header is not CollectionViewGroup { Name: string name }) return;
+            var key = NoticeView.KeyOfLabel(name);
+            if (x.IsExpanded) _collapsed.Remove(key); else _collapsed.Add(key);
+        };
+        exp.AddHandler(Expander.ExpandedEvent, toggled);
+        exp.AddHandler(Expander.CollapsedEvent, toggled);
+        exp.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is not Button { DataContext: CollectionViewGroup g }) return;
+            e.Handled = true;
+            var ids = g.Items.OfType<NoticeItem>().Where(i => !i.Read).Select(i => i.Id).ToList();
+            if (ids.Count == 0) { SetStatus("Todos os avisos desse grupo já estão lidos."); return; }
+            _center.MarkMany(ids, true);
+            SetStatus($"{ids.Count} aviso(s) do grupo marcado(s) como lido(s).", () => _center.MarkMany(ids, false));
+        }));
+        var style = new Style(typeof(GroupItem));
+        style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(GroupItem)) { VisualTree = exp }));
+        return new GroupStyle { ContainerStyle = style };
+    }
+
+    /// <summary>Janela larga: lista e detalhe lado a lado; senao, um sobre o outro.</summary>
+    private void ApplyLayout(bool force)
+    {
+        var wide = ActualWidth >= 1180;
+        if (!force && wide == _wide) return;
+        _wide = wide;
+        _body.RowDefinitions.Clear();
+        _body.ColumnDefinitions.Clear();
+        if (wide)
+        {
+            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 300 });
+            Grid.SetRow(_listBox, 0); Grid.SetColumn(_listBox, 0);
+            Grid.SetRow(_detailPanel, 0); Grid.SetColumn(_detailPanel, 1);
+            _detailPanel.Margin = new Thickness(14, 0, 0, 0);
+        }
+        else
+        {
+            _body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 120 });
+            _body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 150 });
+            Grid.SetRow(_listBox, 0); Grid.SetColumn(_listBox, 0);
+            Grid.SetRow(_detailPanel, 1); Grid.SetColumn(_detailPanel, 0);
+            _detailPanel.Margin = new Thickness(0, 12, 0, 0);
+        }
     }
 
     /// <summary>Cartoes de filtro com contagem; clicar filtra, clicar de novo mostra todos.</summary>
@@ -276,12 +416,34 @@ public sealed class NoticesWindow : Window
         }
     }
 
+    // ------------------------------------------------------------ estado e acoes
+
+    private NoticeQuery Query() => new(_chip,
+        _sevBox.SelectedIndex switch { 1 => NoticeSeverity.Error, 2 => NoticeSeverity.Warning, 3 => NoticeSeverity.Info, _ => null },
+        _periodBox.SelectedIndex switch { 1 => NoticePeriod.Today, 2 => NoticePeriod.Week, _ => NoticePeriod.All },
+        _search.Text);
+
+    private NoticeGroup Group => (NoticeGroup)Math.Clamp(_groupBox.SelectedIndex, 0, 3);
+
+    private List<NoticeItem> Selected() => _grid.SelectedItems.OfType<NoticeItem>().ToList();
+
+    private void ClearFilters()
+    {
+        _chip = NoticeChip.All;
+        _sevBox.SelectedIndex = 0;
+        _periodBox.SelectedIndex = 0;
+        _search.Clear();
+        Refresh();
+    }
+
     private void SetStatus(string text, Action? undo = null)
     {
         _status.Text = text;
         HideUndo();
         if (undo is null) return;
         _undoAction = undo;
+        _undoLeft = UndoSeconds;
+        _undo.Content = NoticeView.UndoLabel(_undoLeft);
         _undo.Visibility = Visibility.Visible;
         _undoTimer.Start();
     }
@@ -295,72 +457,207 @@ public sealed class NoticesWindow : Window
 
     private void ToggleRead()
     {
-        if (_grid.SelectedItem is not NoticeItem n) return;
-        var id = n.Id;
-        _center.MarkRead(id, !n.Read);
-        Reselect(id);
+        var sel = Selected();
+        if (sel.Count == 0) return;
+        var makeRead = sel.Any(i => !i.Read);   // algum nao lido: marca todos como lidos; senao, volta a nao lidos
+        var ids = sel.Select(i => i.Id).ToList();
+        var changed = sel.Where(i => i.Read != makeRead).Select(i => i.Id).ToList();
+        _center.MarkMany(ids, makeRead);
+        Reselect(ids);
+        SetStatus(makeRead ? $"{changed.Count} aviso(s) marcado(s) como lido(s)." : $"{changed.Count} aviso(s) marcado(s) como não lido(s).",
+            () => _center.MarkMany(changed, !makeRead));
     }
 
     private void DeleteSelected()
     {
-        if (_grid.SelectedItem is not NoticeItem n) return;
-        var taken = _center.Take(n.Id);
-        if (taken is not null) SetStatus("Aviso excluído.", () => _center.Restore([taken]));
+        var sel = Selected();
+        if (sel.Count == 0) return;
+        var taken = _center.TakeMany(sel.Select(i => i.Id));
+        if (taken.Count > 0) SetStatus(taken.Count == 1 ? "Aviso excluído." : $"{taken.Count} avisos excluídos.", () => _center.Restore(taken));
+    }
+
+    private void ClearRead()
+    {
+        var n = _center.ReadCount;
+        if (n == 0) { SetStatus("Não há avisos lidos para limpar."); return; }
+        if (n > 20 && !MessageDialog.Confirm(this, "Limpar lidos", $"Apagar {n} avisos já lidos? Dá para desfazer por {UndoSeconds} s.")) return;
+        var removed = _center.TakeRead();
+        SetStatus($"{removed.Count} aviso(s) lido(s) apagado(s).", () => _center.Restore(removed));
+    }
+
+    private void ShowOlderMenu()
+    {
+        var menu = new ContextMenu { PlacementTarget = _older, Placement = PlacementMode.Bottom };
+        foreach (var days in new[] { 1, 3, 7, 15 })
+        {
+            var d = days;
+            var mi = new MenuItem { Header = d == 1 ? "Mais antigos que 1 dia" : $"Mais antigos que {d} dias" };
+            mi.Click += (_, _) =>
+            {
+                var cutoff = DateTime.Now.AddDays(-d);
+                var count = _center.Items.Count(i => i.Time < cutoff);
+                if (count == 0) { SetStatus($"Nenhum aviso com mais de {d} dia(s)."); return; }
+                if (count > 20 && !MessageDialog.Confirm(this, "Limpar antigos", $"Apagar {count} avisos com mais de {d} dia(s)? Dá para desfazer por {UndoSeconds} s.")) return;
+                var removed = _center.TakeOlderThan(cutoff);
+                SetStatus($"{removed.Count} aviso(s) antigo(s) apagado(s).", () => _center.Restore(removed));
+            };
+            menu.Items.Add(mi);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void ShowCopyMenu()
+    {
+        var sel = Selected();
+        if (sel.Count == 0) return;
+        var menu = new ContextMenu { PlacementTarget = _copy, Placement = PlacementMode.Bottom };
+        void Add(string header, Func<NoticeItem, string> pick, string done)
+        {
+            var mi = new MenuItem { Header = header };
+            mi.Click += (_, _) =>
+            {
+                var sep = Environment.NewLine + Environment.NewLine;
+                try { Clipboard.SetText(string.Join(sep, sel.Select(pick))); SetStatus(done); }
+                catch (System.Runtime.InteropServices.COMException) { SetStatus("Não foi possível acessar a área de transferência."); }
+            };
+            menu.Items.Add(mi);
+        }
+        Add("Copiar título", n => n.Title, "Título copiado.");
+        Add("Copiar texto", n => n.Text, "Texto copiado.");
+        Add("Copiar tudo (título, tipo, hora e texto)", NoticeView.CopyAll, "Aviso copiado.");
+        menu.IsOpen = true;
+    }
+
+    private void GoToNextUnread()
+    {
+        var current = _grid.SelectedItem is NoticeItem c && Selected().Count == 1 ? c.Id : (Guid?)null;
+        if (NoticeView.NextUnread(_shown, current) is not { } next) { SetStatus("Não há avisos não lidos nesta lista."); return; }
+        _grid.SelectedItems.Clear();
+        _grid.SelectedItem = next;
+        _grid.ScrollIntoView(next);
+        _grid.Focus();
+    }
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+        if (ctrl && e.Key == Key.F) { _search.Focus(); _search.SelectAll(); e.Handled = true; return; }
+        if (ctrl && e.Key == Key.L) { ClearFilters(); e.Handled = true; return; }
+        if (e.Key == Key.F6)
+        {
+            if (_detail.IsKeyboardFocused) _grid.Focus(); else _detail.Focus();
+            e.Handled = true;
+            return;
+        }
+        var typing = Keyboard.FocusedElement is TextBox { IsReadOnly: false } or ComboBox;
+        if (typing || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.Key == Key.N) { GoToNextUnread(); e.Handled = true; }
+        else if (e.Key == Key.M && _grid.SelectedItem is not null) { ToggleRead(); e.Handled = true; }
     }
 
     private void Refresh()
     {
-        var keep = (_grid.SelectedItem as NoticeItem)?.Id;
-        var all = _center.Items;
-        _shown = all.Where(i => NoticeFilter.Matches(i, _chip) && NoticeFilter.MatchesSearch(i, _search.Text)).ToList();
-        var view = new ListCollectionView(_shown);
-        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NoticeItem.DayText)));
-        _grid.ItemsSource = view;
-        if (keep is { } id) _grid.SelectedItem = _shown.FirstOrDefault(i => i.Id == id);
-        if (_grid.SelectedItem is null) OnSelected();
+        _refreshing = true;
+        try
+        {
+            var keep = Selected().Select(i => i.Id).ToHashSet();
+            var all = _center.Items;
+            var q = Query();
+            var today = DateTime.Today;
+            _shown = all.Where(i => NoticeView.Matches(i, q, today)).ToList();
+
+            // texto dos grupos (com a contagem) so para exibir; "Sem grupos" nao agrupa
+            var group = Group;
+            foreach (var g in _shown.GroupBy(i => NoticeView.GroupKey(i, group, today)))
+            {
+                var label = NoticeView.GroupLabel(g.Key, g.Count(), g.Count(i => !i.Read));
+                foreach (var i in g) i.GroupText = label;
+            }
+            var view = new ListCollectionView(_shown);
+            if (group != NoticeGroup.None) view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NoticeItem.GroupText)));
+            _grid.ItemsSource = view;
+            foreach (var item in _shown.Where(i => keep.Contains(i.Id))) _grid.SelectedItems.Add(item);
+        }
+        finally { _refreshing = false; }
+        OnSelected();
+
+        var allItems = _center.Items;
         UpdateCards();
         var read = _center.ReadCount;
         _clear.Content = read > 0 ? $"Limpar lidos ({read})" : "Limpar lidos";
         _clear.IsEnabled = read > 0;
         _markAll.IsEnabled = _center.Unread > 0;
-        if (_shown.Count == 0)
-        {
-            _empty.Text = all.Count == 0
-                ? "Nenhum aviso ainda.\nOs avisos de erro, demora, DDL e fechamento aparecem aqui."
-                : "Nenhum aviso com esse filtro ou busca.\nClique no cartão ativo ou limpe a busca para ver todos.";
-        }
+        _next.IsEnabled = _shown.Any(i => !i.Read);
+        _older.IsEnabled = allItems.Count > 0;
+        _clearFilters.IsEnabled = NoticeView.IsActive(Query());
+        _counter.Text = NoticeView.CountText(_shown.Count, allItems.Count);
+        _summary.Text = NoticeView.Summary(allItems);
+        _retention.Text = NoticeView.RetentionText(allItems.Count);
+        Title = NoticeView.WindowTitle(_center.Unread);
+        _empty.Text = NoticeView.EmptyText(allItems.Count > 0, NoticeView.IsActive(Query()));
         _empty.Visibility = _shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        // avisos que chegaram com a janela aberta
+        var fresh = allItems.Count(i => !_known.Contains(i.Id));
+        if (!_firstRefresh && fresh > 0) SetStatus(NoticeView.NewText(fresh));
+        _known.Clear();
+        foreach (var i in allItems) _known.Add(i.Id);
+        _firstRefresh = false;
     }
 
-    private void Reselect(Guid id) => _grid.SelectedItem = _shown.FirstOrDefault(i => i.Id == id);
+    private void Reselect(IEnumerable<Guid> ids)
+    {
+        var set = ids.ToHashSet();
+        _refreshing = true;   // refazer a selecao nao conta como "abrir" o aviso
+        try
+        {
+            _grid.SelectedItems.Clear();
+            foreach (var item in _shown.Where(i => set.Contains(i.Id))) _grid.SelectedItems.Add(item);
+        }
+        finally { _refreshing = false; }
+        OnSelected();
+    }
 
     private void OnSelected()
     {
-        var n = _grid.SelectedItem as NoticeItem;
-        _detail.Text = n is null ? "" : n.Text;
-        _detailTitle.Text = n is null ? "Selecione um aviso" : n.Title;
-        _detailMeta.Text = n is null ? "" : $"{n.KindText} · {n.SeverityText} · {n.Time:dd/MM/yyyy HH:mm}";
-        var has = n is not null;
-        _copy.IsEnabled = _toggle.IsEnabled = _delete.IsEnabled = has;
-        _toggle.Content = n is { Read: false } ? "Marcar como lido" : "Marcar como não lido";
-        _explain.Visibility = n is not null && n.Kind == NoticeKind.Ddl && n.Reqs().Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // abrir um aviso nao lido ja conta como lido
-        if (n is { Read: false }) { var id = n.Id; Dispatcher.BeginInvoke(() => _center.MarkRead(id)); }
-    }
-
-    private void ShowReqMenu()
-    {
-        if (_grid.SelectedItem is not NoticeItem n) return;
-        var reqs = n.Reqs();
-        if (reqs.Count == 1) { _explainReq(reqs[0]); return; }
-        var menu = new ContextMenu { PlacementTarget = _explain, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (var r in reqs)
+        var sel = Selected();
+        _reqPanel.Children.Clear();
+        _reqPanel.Visibility = Visibility.Collapsed;
+        if (sel.Count > 1)
         {
-            var item = new MenuItem { Header = $"Explicar req {r}" };
-            var req = r;
-            item.Click += (_, _) => _explainReq(req);
-            menu.Items.Add(item);
+            _detail.Text = string.Join(Environment.NewLine, sel.Select(n => $"• {n.SeverityText} · {n.KindText} · {n.Title}"));
+            _detailTitle.Text = NoticeView.SelectionText(sel.Count);
+            _detailMeta.Text = $"{sel.Count(n => !n.Read)} não lido(s) · use as ações ao lado para todos de uma vez";
         }
-        menu.IsOpen = true;
+        else
+        {
+            var n = sel.FirstOrDefault();
+            _detail.Text = n is null ? "" : n.Text;
+            _detailTitle.Text = n is null ? "Selecione um aviso" : n.Title;
+            _detailMeta.Text = n is null ? "" : $"{n.KindText} · {n.SeverityText} · {n.Time:dd/MM/yyyy HH:mm}";
+            if (n is { Kind: NoticeKind.Ddl } && n.Reqs() is { Count: > 0 } reqs)
+            {
+                foreach (var r in reqs)
+                {
+                    var req = r;
+                    var b = new Button { Content = $"Explicar req {req}", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 4) };
+                    b.SetResourceReference(StyleProperty, "PrimaryButton");
+                    System.Windows.Automation.AutomationProperties.SetName(b, $"Explicar o requisito {req}");
+                    b.Click += (_, _) => _explainReq(req);
+                    _reqPanel.Children.Add(b);
+                }
+                _reqPanel.Visibility = Visibility.Visible;
+            }
+            // abrir um aviso nao lido ja conta como lido (so se a opcao estiver ligada e a selecao foi do usuario)
+            if (n is { Read: false } && !_refreshing && _markOnOpen.IsChecked == true)
+            {
+                var id = n.Id;
+                Dispatcher.BeginInvoke(() => _center.MarkRead(id));
+            }
+        }
+        var has = sel.Count > 0;
+        _copy.IsEnabled = _toggle.IsEnabled = _delete.IsEnabled = has;
+        _toggle.Content = sel.Any(i => !i.Read) || sel.Count == 0 ? "Marcar como lido" : "Marcar como não lido";
+        _delete.Content = sel.Count > 1 ? $"Excluir ({sel.Count})" : "Excluir";
     }
 }

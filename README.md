@@ -431,7 +431,18 @@ O rodapé mostra **Erros sem solução: n**. Um erro é dado como resolvido quan
 
 ### Central de avisos
 
-Menu **Consultas → Central de avisos** (ou clicar em "Avisos: n novo(s)" na barra de status). Guarda por 30 dias (até 300) tudo que o app avisou: build com erro ou demorando, DDL a aplicar, varredura parada, fechamento com erro e avisos da varredura. Avisos novos ficam em negrito e com um ponto azul; abrir um aviso o marca como lido. O mesmo aviso não se repete em 6 horas. Cartões no topo filtram por Não lidos, Erros, Build, DDL e Monitor/fechamento, com a contagem de cada um; a lista é agrupada por dia (Hoje, Ontem…) e tem busca no título e no texto (**Ctrl+F**). Há marcar todos como lidos, limpar lidos (mostra quantos), copiar texto e excluir; limpar e excluir têm **Desfazer** por 10 s. Teclado: **Delete** exclui e **Enter** alterna lido/não lido. Nos avisos de DDL, **Explicar req** abre a Conferência de DDL já explicando o requisito. O histórico fica em `%APPDATA%\MonitorSVN\avisos.json`.
+Menu **Consultas → Central de avisos** (ou clicar em "Avisos: n novo(s)" na barra de status). Guarda por 30 dias (até 300) tudo que o app avisou: build com erro ou demorando, DDL a aplicar, varredura parada, fechamento com erro e avisos da varredura. Avisos novos ficam em negrito e com um ponto azul; abrir um aviso o marca como lido. O mesmo aviso não se repete em 6 horas. Cartões no topo filtram por Não lidos, Erros, Build, DDL e Monitor/fechamento, com a contagem de cada um; a lista é agrupada por dia (Hoje, Ontem…) e tem busca no título e no texto (**Ctrl+F**). Há marcar todos como lidos, limpar lidos (mostra quantos), copiar texto e excluir; limpar e excluir têm **Desfazer**. Teclado: **Delete** exclui e **Enter** alterna lido/não lido. Nos avisos de DDL, **Explicar req** abre a Conferência de DDL já explicando o requisito. O histórico fica em `%APPDATA%\MonitorSVN\avisos.json`.
+
+Melhorias da janela:
+- **Resumo e navegação:** uma frase no topo ("3 não lidos · 2 erros · último aviso às 14:32"), o botão **Próximo não lido** (tecla **N**) e a contagem no título da janela ("Central de avisos (5)").
+- **Filtros combináveis:** cartões (tipo) + **gravidade** + **período** (hoje ou 7 dias) + busca, com "N de M aviso(s)" e **Limpar filtros** (**Ctrl+L**).
+- **Seleção múltipla** (Ctrl/Shift): marcar lido, copiar e excluir valem para todos os selecionados, todos com **Desfazer** (15 s, com contagem regressiva).
+- **Linhas:** "há 12 min" (hora exata no tooltip), gravidade com símbolo (✕ ⚠ ℹ) e prévia de uma linha do texto; nos avisos de DDL a prévia começa com "REQ …".
+- **Detalhe:** um botão **Explicar req N** para cada requisito citado, **Copiar ▾** (título, texto ou tudo) e a opção **Marcar como lido ao abrir** (ligada por padrão; lembrada até fechar o app).
+- **Agrupar** por dia, tipo ou gravidade (ou sem grupos); grupos recolhíveis, com contagem, não lidos e **Marcar o grupo como lido**.
+- **Limpeza:** rodapé "Usando X de 300 avisos; ficam guardados por 30 dias", confirmação quando vai apagar mais de 20 e **Limpar antigos ▾** (mais de 1, 3, 7 ou 15 dias).
+- **Teclado e layout:** **N** próximo não lido, **M** alterna lido, **F6** alterna lista/detalhe, **Ctrl+F** busca. Em janela larga (1180 px ou mais) o detalhe fica ao lado da lista. A janela lembra tamanho e posição até fechar o app e anuncia quando chegam avisos novos.
+- O formato do `avisos.json` não mudou; as gravações continuam só no histórico de avisos (lido/não lido e excluir).
 
 ### Conferência dos scripts DDL dos requisitos
 
