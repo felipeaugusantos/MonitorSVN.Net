@@ -4,7 +4,10 @@ namespace MonitorSVN.Services;
 
 public sealed record DayStat(DateTime Day, int Commits, int Generated, int Errors, TimeSpan? AvgBuild)
 {
-    public string DayText => Day.ToString("dd/MM/yyyy (ddd)");
+    /// <summary>O dia com mais erros do periodo (so quando houve algum): destacado na tabela.</summary>
+    public bool IsWorst { get; init; }
+    public bool IsToday => Day.Date == DateTime.Today;
+    public string DayText => Day.ToString("dd/MM/yyyy (ddd)") + (IsToday ? " · hoje" : "") + (IsWorst ? " · mais erros" : "");
     public string AvgText => SummaryCalculator.Format(AvgBuild);
 }
 
@@ -19,6 +22,7 @@ public sealed class Summary
 {
     public int Days { get; init; }
     public DateTime From { get; init; }
+    public DateTime To { get; init; }
     public int Commits { get; init; }
     public int Generated { get; init; }
     public int Errors { get; init; }
@@ -44,10 +48,16 @@ public sealed class Summary
 public static class SummaryCalculator
 {
     /// <summary>Resumo dos ultimos <paramref name="days"/> dias (1 = so hoje), contando pela data do commit.</summary>
-    public static Summary Calculate(IEnumerable<LogEntry> entries, DateTime today, int days)
+    public static Summary Calculate(IEnumerable<LogEntry> entries, DateTime today, int days) =>
+        Calculate(entries, today.Date.AddDays(-(days - 1)), today.Date);
+
+    /// <summary>Resumo do intervalo <paramref name="from"/> a <paramref name="to"/> (inclusive), contando pela data do commit.</summary>
+    public static Summary Calculate(IEnumerable<LogEntry> entries, DateTime from, DateTime to)
     {
-        var from = today.Date.AddDays(-(days - 1));
-        var list = entries.Where(e => e.Timestamp.Date >= from && e.Timestamp.Date <= today.Date).ToList();
+        from = from.Date;
+        to = to.Date;
+        var days = (int)(to - from).TotalDays + 1;
+        var list = entries.Where(e => e.Timestamp.Date >= from && e.Timestamp.Date <= to).ToList();
 
         var generated = list.Where(e => e.Status == BuildStatus.Generated).ToList();
         var errors = list.Count(e => e.Status == BuildStatus.Error);
@@ -56,6 +66,7 @@ public static class SummaryCalculator
         {
             Days = days,
             From = from,
+            To = to,
             Commits = list.Count,
             Generated = generated.Count,
             Errors = errors,
@@ -69,17 +80,23 @@ public static class SummaryCalculator
             AvgCommitToReady = Average(generated
                 .Where(e => e.FinishedAt is { } f && f >= e.Timestamp)
                 .Select(e => e.FinishedAt!.Value - e.Timestamp).ToList()),
-            ByDay = list.GroupBy(e => e.Timestamp.Date).OrderByDescending(g => g.Key)
+            ByDay = MarkWorst(list.GroupBy(e => e.Timestamp.Date).OrderByDescending(g => g.Key)
                 .Select(g =>
                 {
                     var gen = g.Where(e => e.Status == BuildStatus.Generated).ToList();
                     return new DayStat(g.Key, g.Count(), gen.Count, g.Count(e => e.Status == BuildStatus.Error),
                         Average(BuildTimes(gen)));
-                }).ToList(),
+                }).ToList()),
             ByAuthor = list.GroupBy(e => e.Author, StringComparer.OrdinalIgnoreCase)
                 .Select(g => new AuthorStat(g.Key, g.Count(), g.Count(e => e.Status == BuildStatus.Error)))
                 .OrderByDescending(a => a.Commits).ThenBy(a => a.Author, StringComparer.OrdinalIgnoreCase).ToList()
         };
+    }
+
+    private static List<DayStat> MarkWorst(List<DayStat> days)
+    {
+        var worst = days.Where(d => d.Errors > 0).OrderByDescending(d => d.Errors).ThenByDescending(d => d.Day).FirstOrDefault();
+        return worst is null ? days : days.Select(d => d == worst ? d with { IsWorst = true } : d).ToList();
     }
 
     private static List<TimeSpan> BuildTimes(IEnumerable<LogEntry> generated) =>

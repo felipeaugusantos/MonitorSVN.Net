@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using MonitorSVN.Models;
 using Xunit;
 
@@ -31,10 +31,16 @@ public class ResumoWindowTests
             };
             foreach (var data in new[] { entries, new List<LogEntry>() })
             {
-                var w = new ResumoWindow(null!, data);
+                var w = new ResumoWindow(null!, data, null, "http://localhost:8080");
                 Assert.True(w.ResizeMode == ResizeMode.CanResize && w.SizeToContent == SizeToContent.Manual);
                 Assert.Equal("Resumo", w.Title);
                 w.Measure(new Size(940, 780));   // monta os modelos de celula e os cartoes sem erro
+                w.Arrange(new Rect(0, 0, 940, 780));
+                w.UpdateLayout();
+                w.ShowActivated = false;
+                w.Show();   // dispara a consulta de releases e o primeiro desenho
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                w.Close();
             }
         });
     }

@@ -379,7 +379,7 @@ public partial class MainWindow : Window
             using var jenkins = new JenkinsClient(jUrl, jUser, jPass);
             return await jenkins.ListJobNamesAsync(ct);
         };
-        new ResumoWindow(this, _entries, jobLister).ShowDialog();
+        new ResumoWindow(this, _entries, jobLister, _settings.JenkinsUrl).ShowDialog();
     }
 
     private void BtnAbout_Click(object sender, RoutedEventArgs e)

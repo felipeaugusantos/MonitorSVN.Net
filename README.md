@@ -759,6 +759,12 @@ reabrir o app, e cada operador tem a sua lista.
   - **Período** em botões: Hoje, 7, 30 e 90 dias.
   - **Gráfico** de commits por dia com o dia de hoje destacado e contagens na legenda; **Por dia** e **Por autor** lado a lado (autor com barra da taxa de erro; clique no título da coluna para ordenar).
   - **Releases** com etiqueta "Última gerada" / "Só anteriores" e o destino de cada release.
+  - **Comparação:** cada indicador (Commits, Gerados, Erros e os dois tempos) mostra a variação contra o período anterior de mesmo tamanho ("▲ 12% vs. 7 dias antes"); verde é melhora e vermelho é piora, sempre com a seta e o número. Só aparece quando o histórico cobre o período anterior inteiro.
+  - **Clique nos indicadores** (Commits, Gerados, Erros, Em andamento): abre a lista dos commits do grupo, com **Copiar lista**, **Copiar revisão** e **Abrir no Jenkins**.
+  - **Período** também em **Escolher…**: de/até dentro dos 90 dias de histórico. As teclas **1** a **4** trocam entre os períodos prontos.
+  - **Gráfico** com linhas de grade, eixo com início/meio/fim e alternância **Commits / Só erros**; clicar numa barra seleciona o dia na tabela. **Por dia** destaca o dia com mais erros; **Por autor** tem busca (**Ctrl+F**); ambas mostram o total e uma mensagem quando vazias.
+  - **Releases** com filtro *Todas / Última gerada / Só anteriores* (com contagem), busca por versão e **Tentar de novo** se a consulta ao Jenkins falhar.
+  - **Exportar ▾** (**Ctrl+E**): commits do período, resumo por dia ou resumo por autor, em CSV. **Copiar resumo** (**Ctrl+C**) copia os indicadores em texto. O resultado aparece num aviso na janela, com **Abrir pasta** e **Copiar caminho**. **Atualizar** (**F5**) relê o histórico e consulta o Jenkins; o rodapé mostra a hora da atualização.
   - A janela é redimensionável e rola; tem nomes para leitor de tela.
 - **Consultas** (menu no topo): [Consulta SVN](#consulta-svn) e [Scripts a rodar](#scripts-a-rodar).
 - **Sobre**: versão do programa (muda a cada publicação).

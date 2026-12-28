@@ -15,13 +15,18 @@ public static class CsvExporter
     };
 
     /// <summary>Linhas dos últimos <paramref name="days"/> dias (pela data do commit), da mais nova para a mais antiga.</summary>
-    public static string Build(IEnumerable<LogEntry> entries, DateTime today, int days)
+    public static string Build(IEnumerable<LogEntry> entries, DateTime today, int days) =>
+        Build(entries, today.Date.AddDays(-(days - 1)), today.Date);
+
+    /// <summary>Linhas do intervalo <paramref name="from"/> a <paramref name="to"/> (inclusive), da mais nova para a mais antiga.</summary>
+    public static string Build(IEnumerable<LogEntry> entries, DateTime from, DateTime to)
     {
-        var from = today.Date.AddDays(-(days - 1));
+        from = from.Date;
+        to = to.Date;
         var sb = new StringBuilder();
         sb.Append(string.Join(Separator, Header)).Append("\r\n");
 
-        foreach (var e in entries.Where(e => e.Timestamp.Date >= from && e.Timestamp.Date <= today.Date)
+        foreach (var e in entries.Where(e => e.Timestamp.Date >= from && e.Timestamp.Date <= to)
                      .OrderByDescending(e => e.Timestamp).ThenByDescending(e => e.RevisionNumber))
         {
             var minutes = e.StartedAt is { } s && e.FinishedAt is { } f && f >= s
@@ -35,6 +40,26 @@ public static class CsvExporter
             };
             sb.Append(string.Join(Separator, fields.Select(Escape))).Append("\r\n");
         }
+        return sb.ToString();
+    }
+
+    /// <summary>Resumo por dia: uma linha por dia com commit (da mais nova para a mais antiga).</summary>
+    public static string BuildByDay(Summary s)
+    {
+        var sb = new StringBuilder();
+        sb.Append(string.Join(Separator, new[] { "Dia", "Commits", "Gerados", "Erros", "Tempo médio de geração" })).Append("\r\n");
+        foreach (var d in s.ByDay)
+            sb.Append(string.Join(Separator, new[] { d.Day.ToString("dd/MM/yyyy"), d.Commits.ToString(), d.Generated.ToString(), d.Errors.ToString(), d.AvgText }.Select(Escape))).Append("\r\n");
+        return sb.ToString();
+    }
+
+    /// <summary>Resumo por autor: commits, commits com erro e taxa de erro.</summary>
+    public static string BuildByAuthor(Summary s)
+    {
+        var sb = new StringBuilder();
+        sb.Append(string.Join(Separator, new[] { "Autor", "Commits", "Com erro", "Taxa de erro" })).Append("\r\n");
+        foreach (var a in s.ByAuthor)
+            sb.Append(string.Join(Separator, new[] { a.Author, a.Commits.ToString(), a.Errors.ToString(), a.RateText }.Select(Escape))).Append("\r\n");
         return sb.ToString();
     }
 

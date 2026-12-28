@@ -1,38 +1,54 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using MonitorSVN.Models;
 using MonitorSVN.Services;
+using static MonitorSVN.LibDialogKit;
 
 namespace MonitorSVN;
 
 /// <summary>
-/// Resumo gerencial do historico: indicadores, commits por dia, tabelas por dia e por autor e a secao Releases.
-/// Tudo com as cores do tema (claro/escuro); a cor nunca e a unica informacao (ha sempre texto e numero).
+/// Resumo gerencial do historico: indicadores (com comparacao e detalhe ao clicar), commits por dia, tabelas por dia e por
+/// autor e a secao Releases. Tudo com as cores do tema (claro/escuro); a cor nunca e a unica informacao (ha sempre texto e numero).
+/// Somente leitura: so lê o historico em memoria; o unico arquivo gravado e o CSV que o usuario escolhe exportar.
 /// </summary>
 public sealed class ResumoWindow : Window
 {
     private static readonly (string Text, int Days)[] Periods =
         { ("Hoje", 1), ("7 dias", 7), ("30 dias", 30), ("90 dias", 90) };
+    private const int CustomIndex = 4;
 
     private const double ChartHeight = 96;
 
     private readonly IEnumerable<LogEntry> _entries;
     private readonly Func<CancellationToken, Task<IReadOnlyList<string>>>? _listJobs;
+    private readonly string? _jenkinsUrl;
     private readonly CancellationTokenSource _cts = new();
     private IReadOnlyList<string>? _jobs;
     private bool _jobsLoaded;
+    private bool _jobsFailed;
+    private bool _loadingJobs;
     private int _selected = 1;
+    private DateTime _customFrom = DateTime.Today.AddDays(-6);
+    private DateTime _customTo = DateTime.Today;
+    private Summary _summary = null!;
+    private int _chartMode;   // 0 = commits, 1 = so erros
+    private SummaryGroup? _detailGroup;
+    private IReadOnlyList<ReleaseRow> _allReleases = Array.Empty<ReleaseRow>();
+    private SummaryExtras.ReleaseFilter _releaseFilter = SummaryExtras.ReleaseFilter.All;
 
     private readonly List<Button> _periodButtons = new();
-    private readonly (string Label, string Accent)[] _cardSpecs =
+    private readonly Button _customButton = new() { Content = "Escolher…", MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Escolher um intervalo de datas (até 90 dias)" };
+    private readonly TextBlock _periodText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+    private readonly (string Label, string Accent, SummaryGroup? Group)[] _cardSpecs =
     {
-        ("Commits", "NeutralBrush"), ("Gerados", "SuccessBrush"), ("Erros", "DangerBrush"),
-        ("Em andamento", "PrimaryBrush"), ("Tempo médio de geração", "NeutralBrush"), ("Commit até pronto", "NeutralBrush")
+        ("Commits", "NeutralBrush", SummaryGroup.Commits), ("Gerados", "SuccessBrush", SummaryGroup.Generated), ("Erros", "DangerBrush", SummaryGroup.Errors),
+        ("Em andamento", "PrimaryBrush", SummaryGroup.InProgress), ("Tempo médio de geração", "NeutralBrush", null), ("Commit até pronto", "NeutralBrush", null)
     };
-    private readonly List<(TextBlock Value, TextBlock Sub, Border Card)> _cards = new();
+    private readonly List<(TextBlock Value, TextBlock Sub, TextBlock Delta, Border Card)> _cards = new();
 
     private readonly StackPanel _content = new();
     private readonly TextBlock _empty = new()
@@ -42,21 +58,52 @@ public sealed class ResumoWindow : Window
                "do app. Em uma máquina nova ou recém-instalada ele começa vazio e vai enchendo com o uso."
     };
     private readonly StackPanel _chartSection = new();
-    private readonly System.Windows.Controls.Primitives.UniformGrid _chart = new() { Rows = 1, Height = ChartHeight, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly Grid _chartAxis = new() { Margin = new Thickness(0, 4, 0, 0) };
+    private readonly System.Windows.Controls.Primitives.UniformGrid _chart = new() { Rows = 1, Height = ChartHeight };
+    private readonly Grid _chartAxis = new() { Margin = new Thickness(30, 4, 0, 0) };
+    private readonly TextBlock _maxLabel = new() { FontSize = 10, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -2, 4, 0) };
+    private readonly TextBlock _midLabel = new() { FontSize = 10, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 4, 0) };
     private readonly Border _legendHost = new() { Margin = new Thickness(0, 8, 0, 0) };
+    private readonly List<Button> _modeButtons = new();
     private readonly DataGrid _dayGrid = NewGrid(260);
     private readonly DataGrid _authorGrid = NewGrid(260);
     private readonly DataGrid _releases = NewGrid(300);
+    private readonly TextBlock _dayTotal = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _dayEmpty = new() { Text = "Nenhum dia com commit neste período.", Margin = new Thickness(0, 8, 0, 4), Visibility = Visibility.Collapsed };
+    private readonly TextBlock _authorTotal = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _authorEmpty = new() { Margin = new Thickness(0, 8, 0, 4), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBox _authorSearch = new() { Width = 170, ToolTip = "Buscar autor (Ctrl+F)" };
     private readonly TextBlock _releaseNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly TextBlock _releaseEmpty = new() { Margin = new Thickness(0, 8, 0, 4), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+    private readonly List<Button> _releaseChips = new();
+    private readonly TextBox _releaseSearch = new() { Width = 170, ToolTip = "Buscar versão" };
+    private readonly ProgressBar _releaseProgress = new() { Height = 4, IsIndeterminate = true, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+    private readonly Button _releaseRetry = new() { Content = "Tentar de novo", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
     private readonly StackPanel _releaseSection = new();
     private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _stamp = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+
+    // detalhe ao clicar num indicador
+    private readonly Border _detailCard;
+    private readonly TextBlock _detailTitle = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly DataGrid _detailGrid = NewGrid(240);
+    private readonly TextBlock _detailEmpty = new() { Text = "Nenhum commit neste grupo.", Margin = new Thickness(0, 8, 0, 4), Visibility = Visibility.Collapsed };
+    private readonly Button _detailCopyList = new() { Content = "Copiar lista", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0) };
+    private readonly Button _detailCopyRev = new() { Content = "Copiar revisão", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0) };
+    private readonly Button _detailJenkins = new() { Content = "Abrir no Jenkins", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0) };
+
+    // resultado de exportar/copiar, na propria janela
+    private readonly Border _banner;
+    private readonly TextBlock _bannerText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel _bannerActions = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+
     private ScrollViewer _scroll = null!;
 
-    public ResumoWindow(Window owner, IEnumerable<LogEntry> entries, Func<CancellationToken, Task<IReadOnlyList<string>>>? listJobs = null)
+    public ResumoWindow(Window owner, IEnumerable<LogEntry> entries, Func<CancellationToken, Task<IReadOnlyList<string>>>? listJobs = null,
+        string? jenkinsUrl = null)
     {
         _entries = entries;
         _listJobs = listJobs;
+        _jenkinsUrl = jenkinsUrl;
         Closed += (_, _) => _cts.Cancel();
 
         UiKit.StyleDialog(this, owner, "Resumo", 940);
@@ -118,36 +165,151 @@ public sealed class ResumoWindow : Window
 
         // ---- topo fixo: titulo, periodo
         var header = UiKit.Header("Resumo", "Como estão as gerações de versão no período: totais, erros, tempos e releases.");
-        var period = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        var period = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         AutomationProperties.SetName(period, "Período do resumo");
         for (var i = 0; i < Periods.Length; i++)
         {
             var index = i;
-            var b = new Button { Content = Periods[i].Text, MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0) };
+            var b = new Button { Content = Periods[i].Text, MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0), ToolTip = $"{Periods[i].Text} (tecla {i + 1})" };
             AutomationProperties.SetName(b, "Período: " + Periods[i].Text);
             b.Click += (_, _) => SelectPeriod(index);
             _periodButtons.Add(b);
             period.Children.Add(b);
         }
+        AutomationProperties.SetName(_customButton, "Período: escolher datas");
+        _customButton.Click += (_, _) => ChooseRange();
+        _periodButtons.Add(_customButton);
+        period.Children.Add(_customButton);
+        Muted(_periodText);
+        period.Children.Add(_periodText);
+
+        _banner = Banner("SuccessSoftBrush", "SuccessBrush", _bannerText);
+        _banner.Child = null;
+        var bannerStack = new StackPanel();
+        var bannerTop = new Grid();
+        bannerTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bannerTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var bannerClose = new Button { Content = "✕", Width = 26, Height = 26, MinHeight = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, ToolTip = "Fechar o aviso" };
+        AutomationProperties.SetName(bannerClose, "Fechar o aviso");
+        bannerClose.Click += (_, _) => _banner.Visibility = Visibility.Collapsed;
+        Grid.SetColumn(bannerClose, 1);
+        bannerTop.Children.Add(_bannerText);
+        bannerTop.Children.Add(bannerClose);
+        bannerStack.Children.Add(bannerTop);
+        bannerStack.Children.Add(_bannerActions);
+        _banner.Child = bannerStack;
+        _banner.Margin = new Thickness(0, 0, 0, 8);
 
         // ---- indicadores
         var cards = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = _cardSpecs.Length, Margin = new Thickness(0, 0, -8, 12) };
-        foreach (var (label, accent) in _cardSpecs) cards.Children.Add(NewCard(label, accent));
+        for (var i = 0; i < _cardSpecs.Length; i++) cards.Children.Add(NewCard(i));
+
+        // ---- detalhe do indicador clicado
+        var detailHead = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        detailHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        detailHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var detailButtons = new StackPanel { Orientation = Orientation.Horizontal };
+        var detailClose = new Button { Content = "✕", Width = 28, Height = 28, MinHeight = 0, Padding = new Thickness(0), ToolTip = "Fechar a lista" };
+        AutomationProperties.SetName(detailClose, "Fechar a lista de commits");
+        detailClose.Click += (_, _) => ToggleDetail(null);
+        foreach (var b in new[] { _detailCopyList, _detailCopyRev, _detailJenkins }) detailButtons.Children.Add(b);
+        detailButtons.Children.Add(detailClose);
+        Grid.SetColumn(detailButtons, 1);
+        detailHead.Children.Add(_detailTitle);
+        detailHead.Children.Add(detailButtons);
+        AddNumber(_detailGrid, "Revisão", nameof(LogEntry.Revision), 90, right: false);
+        AddNumber(_detailGrid, "Autor", nameof(LogEntry.Author), 120, right: false);
+        AddNumber(_detailGrid, "Versão", nameof(LogEntry.Version), 210, right: false);
+        AddNumber(_detailGrid, "Commit", nameof(LogEntry.CommitText), 130, right: false);
+        AddNumber(_detailGrid, "Status", nameof(LogEntry.StatusText), 120, right: false);
+        AutomationProperties.SetName(_detailGrid, "Commits do grupo escolhido");
+        _detailEmpty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var detailBody = new StackPanel();
+        detailBody.Children.Add(detailHead);
+        detailBody.Children.Add(_detailGrid);
+        detailBody.Children.Add(_detailEmpty);
+        _detailCard = UiKit.Card(detailBody, new Thickness(0, 0, 0, 12));
+        _detailCard.Visibility = Visibility.Collapsed;
+        _detailGrid.SelectionChanged += (_, _) => UpdateDetailButtons();
+        _detailCopyList.Click += (_, _) => CopyDetailList();
+        _detailCopyRev.Click += (_, _) => { if (_detailGrid.SelectedItem is LogEntry en) Copy(en.Revision, "Revisão copiada."); };
+        _detailJenkins.Click += (_, _) => OpenJenkins();
 
         // ---- grafico
-        _chartSection.Children.Add(UiKit.FieldLabel("Commits por dia"));
-        _chartSection.Children.Add(_chart);
+        var chartHead = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+        chartHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        chartHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var chartTitle = UiKit.FieldLabel("Commits por dia (clique numa barra para ver o dia na tabela)");
+        chartTitle.VerticalAlignment = VerticalAlignment.Center;
+        chartTitle.Margin = new Thickness(0);
+        var modes = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (text, mode) in new[] { ("Commits", 0), ("Só erros", 1) })
+        {
+            var m = mode;
+            var b = new Button { Content = text, Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(6, 0, 0, 0) };
+            AutomationProperties.SetName(b, "Gráfico: " + text);
+            b.Click += (_, _) => { _chartMode = m; UpdateModeButtons(); DrawChart(_summary); };
+            _modeButtons.Add(b);
+            modes.Children.Add(b);
+        }
+        Grid.SetColumn(modes, 1);
+        chartHead.Children.Add(chartTitle);
+        chartHead.Children.Add(modes);
+        UpdateModeButtons();
+
+        var chartHost = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+        chartHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+        chartHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var lines = new Grid { Height = ChartHeight, IsHitTestVisible = false };
+        foreach (var va in new[] { VerticalAlignment.Top, VerticalAlignment.Center, VerticalAlignment.Bottom })
+        {
+            var line = new System.Windows.Shapes.Rectangle { Height = 1, VerticalAlignment = va, Opacity = 0.7 };
+            line.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "BorderBrush");
+            lines.Children.Add(line);
+        }
+        Muted(_maxLabel);
+        Muted(_midLabel);
+        var labels = new Grid { Height = ChartHeight, IsHitTestVisible = false };
+        labels.Children.Add(_maxLabel);
+        labels.Children.Add(_midLabel);
+        Grid.SetColumn(lines, 1);
+        Grid.SetColumn(_chart, 1);
+        chartHost.Children.Add(labels);
+        chartHost.Children.Add(lines);
+        chartHost.Children.Add(_chart);
+
+        _chartSection.Children.Add(chartHead);
+        _chartSection.Children.Add(chartHost);
         _chartSection.Children.Add(_chartAxis);
         _chartSection.Children.Add(_legendHost);
         var chartCard = UiKit.Card(_chartSection, new Thickness(0, 0, 0, 12));
 
         // ---- por dia | por autor, lado a lado
         var dayPanel = new StackPanel();
-        dayPanel.Children.Add(UiKit.FieldLabel("Por dia"));
+        dayPanel.Children.Add(UiKit.FieldLabel("Por dia (clique no título da coluna para ordenar)"));
+        Muted(_dayTotal);
+        _dayEmpty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         dayPanel.Children.Add(_dayGrid);
+        dayPanel.Children.Add(_dayEmpty);
+        dayPanel.Children.Add(_dayTotal);
+        var authorHead = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+        authorHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        authorHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var authorTitle = UiKit.FieldLabel("Por autor (clique no título da coluna para ordenar)");
+        authorTitle.VerticalAlignment = VerticalAlignment.Center;
+        authorTitle.Margin = new Thickness(0);
+        Grid.SetColumn(_authorSearch, 1);
+        authorHead.Children.Add(authorTitle);
+        authorHead.Children.Add(_authorSearch);
+        AutomationProperties.SetName(_authorSearch, "Buscar autor");
         var authorPanel = new StackPanel();
-        authorPanel.Children.Add(UiKit.FieldLabel("Por autor (clique no título da coluna para ordenar)"));
+        authorPanel.Children.Add(authorHead);
+        Muted(_authorTotal);
+        _authorEmpty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         authorPanel.Children.Add(_authorGrid);
+        authorPanel.Children.Add(_authorEmpty);
+        authorPanel.Children.Add(_authorTotal);
+        _authorSearch.TextChanged += (_, _) => ApplyAuthors();
         var two = new Grid { Margin = new Thickness(0, 0, 0, 12) };
         two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 330 });
         two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
@@ -160,16 +322,42 @@ public sealed class ResumoWindow : Window
         // ---- releases
         _releaseSection.Children.Add(UiKit.FieldLabel("Releases: a última de cada versão vai para VERSOES; as anteriores, para _VERSOES_INDIVIDUAIS"));
         _releaseNote.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var relBar = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        relBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        relBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var chips = new StackPanel { Orientation = Orientation.Horizontal };
+        for (var i = 0; i < 3; i++)
+        {
+            var filter = (SummaryExtras.ReleaseFilter)i;
+            var chip = new Button { Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
+            chip.Click += (_, _) => { _releaseFilter = filter; ApplyReleases(); };
+            _releaseChips.Add(chip);
+            chips.Children.Add(chip);
+        }
+        Grid.SetColumn(_releaseSearch, 1);
+        AutomationProperties.SetName(_releaseSearch, "Buscar versão");
+        _releaseSearch.TextChanged += (_, _) => ApplyReleases();
+        relBar.Children.Add(chips);
+        relBar.Children.Add(_releaseSearch);
+        _releaseEmpty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        AutomationProperties.SetLiveSetting(_releaseNote, AutomationLiveSetting.Polite);
+        _releaseRetry.Click += async (_, _) => await LoadJobsAsync();
+        _releaseSection.Children.Add(relBar);
+        _releaseSection.Children.Add(_releaseProgress);
         _releaseSection.Children.Add(_releaseNote);
+        _releaseSection.Children.Add(_releaseRetry);
         _releaseSection.Children.Add(_releases);
+        _releaseSection.Children.Add(_releaseEmpty);
         var releaseCard = UiKit.Card(_releaseSection, new Thickness(0, 0, 0, 0));
 
         _content.Children.Add(cards);
+        _content.Children.Add(_detailCard);
         _content.Children.Add(chartCard);
         _content.Children.Add(two);
         _content.Children.Add(releaseCard);
         _note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _empty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        Muted(_stamp);
 
         var body = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
         body.Children.Add(_empty);
@@ -179,34 +367,71 @@ public sealed class ResumoWindow : Window
 
         // ---- rodape fixo
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
-        var export = new Button { Content = "Exportar CSV…", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0),
-                                  ToolTip = "Salva os commits do período (com início, término, duração e status) para abrir no Excel" };
-        export.Click += (_, _) => Export();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var refresh = new Button { Content = "Atualizar (F5)", Padding = new Thickness(14, 0, 14, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Relê o histórico e consulta o Jenkins de novo" };
+        refresh.Click += async (_, _) => await RefreshAllAsync();
+        var copySummary = new Button { Content = "Copiar resumo", Padding = new Thickness(14, 0, 14, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Copia os indicadores do período em texto, para colar em e-mail ou chat (Ctrl+C)" };
+        copySummary.Click += (_, _) => Copy(SummaryExtras.SummaryText(_summary), "Resumo copiado.");
+        var export = new Button { Content = "Exportar ▾", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0),
+                                  ToolTip = "Salva dados do período em CSV para abrir no Excel (Ctrl+E)" };
+        var menu = new ContextMenu { PlacementTarget = export, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        foreach (var (text, kind) in new[] { ("Commits do período…", "commits"), ("Resumo por dia…", "days"), ("Resumo por autor…", "authors") })
+        {
+            var mi = new MenuItem { Header = text };
+            var k = kind;
+            mi.Click += (_, _) => ExportCsv(k);
+            menu.Items.Add(mi);
+        }
+        export.ContextMenu = menu;
+        export.Click += (_, _) => menu.IsOpen = true;
+        _openExportMenu = () => menu.IsOpen = true;
+        AutomationProperties.SetName(export, "Exportar CSV");
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(refresh);
+        buttons.Children.Add(copySummary);
         buttons.Children.Add(export);
         buttons.Children.Add(close);
+        var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _stamp.Margin = new Thickness(0, 0, 12, 0);
+        footer.Children.Add(_stamp);
+        Grid.SetColumn(buttons, 1);
+        footer.Children.Add(buttons);
 
         var top = new StackPanel();
         top.Children.Add(header);
         top.Children.Add(period);
+        top.Children.Add(_banner);
 
         var root = new DockPanel { Margin = new Thickness(24, 20, 24, 20) };
         DockPanel.SetDock(top, Dock.Top);
-        DockPanel.SetDock(buttons, Dock.Bottom);
+        DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(top);
-        root.Children.Add(buttons);
+        root.Children.Add(footer);
         root.Children.Add(_scroll);
         Content = root;
 
-        foreach (var g in new[] { _dayGrid, _authorGrid, _releases }) ForwardWheel(g);
+        foreach (var g in new[] { _dayGrid, _authorGrid, _releases, _detailGrid }) ForwardWheel(g);
         AutomationProperties.SetName(_dayGrid, "Commits por dia");
         AutomationProperties.SetName(_authorGrid, "Commits por autor");
         AutomationProperties.SetName(_releases, "Releases por versão");
+        AutomationProperties.SetLiveSetting(_banner, AutomationLiveSetting.Polite);
+        AutomationProperties.SetName(_chart, "Gráfico de commits por dia");
 
+        // o dia com mais erros ganha fundo de aviso (alem do texto "mais erros" na coluna Dia)
+        var dayRows = new Style(typeof(DataGridRow), _dayGrid.RowStyle);
+        var worst = new DataTrigger { Binding = new System.Windows.Data.Binding(nameof(DayStat.IsWorst)), Value = true };
+        worst.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("WarningSoftBrush")));
+        dayRows.Triggers.Add(worst);
+        _dayGrid.RowStyle = dayRows;
+
+        PreviewKeyDown += OnKey;
         UpdatePeriodButtons();
         Refresh();
         Loaded += async (_, _) => await LoadJobsAsync();
     }
+
+    private Action _openExportMenu = () => { };
 
     // ------------------------------------------------------------ pecas de interface
 
@@ -214,37 +439,64 @@ public sealed class ResumoWindow : Window
         (DataTemplate)XamlReader.Parse(
             @"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">" + inner + "</DataTemplate>");
 
-    private UIElement NewCard(string label, string accent)
+    private UIElement NewCard(int index)
     {
+        var (label, accent, group) = _cardSpecs[index];
         var accentBar = new Border { Width = 4 };
         accentBar.SetResourceReference(Border.BackgroundProperty, accent);
         var l = new TextBlock { Text = label, FontSize = 12, TextWrapping = TextWrapping.Wrap };
         l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var value = new TextBlock { FontSize = 24, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
         value.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var delta = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Visibility = Visibility.Collapsed };
         var sub = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
         sub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var text = new StackPanel { Margin = new Thickness(10, 8, 8, 8) };
         text.Children.Add(l);
         text.Children.Add(value);
+        text.Children.Add(delta);
         text.Children.Add(sub);
         var inner = new DockPanel();
         DockPanel.SetDock(accentBar, Dock.Left);
         inner.Children.Add(accentBar);
         inner.Children.Add(text);
-        var card = new Border { Child = inner, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 8, 0), ClipToBounds = true };
+        var card = new Border { Child = inner, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 8, 0), ClipToBounds = true, Background = Brushes.Transparent };
         card.SetResourceReference(Border.BackgroundProperty, "SurfaceAltBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-        _cards.Add((value, sub, card));
+        if (group is { } g)
+        {
+            card.Cursor = Cursors.Hand;
+            card.Focusable = true;
+            card.ToolTip = "Clique para ver os commits (Enter ou Espaço)";
+            card.MouseLeftButtonUp += (_, _) => ToggleDetail(g);
+            card.KeyDown += (_, e) =>
+            {
+                if (e.Key is Key.Enter or Key.Space) { e.Handled = true; ToggleDetail(g); }
+            };
+        }
+        _cards.Add((value, sub, delta, card));
         return card;
     }
 
-    private void SetCard(int index, string value, string sub)
+    private void SetCard(int index, string value, string sub, Variation? variation = null, string? against = null)
     {
-        var (v, s, card) = _cards[index];
+        var (v, s, d, card) = _cards[index];
         v.Text = value;
         s.Text = sub;
-        AutomationProperties.SetName(card, $"{_cardSpecs[index].Label}: {value}. {sub}");
+        if (variation is null) d.Visibility = Visibility.Collapsed;
+        else
+        {
+            d.Text = $"{variation.Text} vs. {against}";
+            d.SetResourceReference(TextBlock.ForegroundProperty, variation.Trend switch
+            {
+                Trend.Better => "SuccessBrush",
+                Trend.Worse => "DangerBrush",
+                _ => "TextMutedBrush"
+            });
+            d.Visibility = Visibility.Visible;
+        }
+        var cmp = variation is null ? "" : $" Variação: {variation.Text} em relação a {against}" + (variation.Trend switch { Trend.Better => " (melhor).", Trend.Worse => " (pior).", _ => "." });
+        AutomationProperties.SetName(card, $"{_cardSpecs[index].Label}: {value}. {sub}.{cmp}");
     }
 
     private void SelectPeriod(int index)
@@ -266,7 +518,65 @@ public sealed class ResumoWindow : Window
         }
     }
 
-    private int SelectedDays => Periods[Math.Max(0, _selected)].Days;
+    private void UpdateModeButtons()
+    {
+        for (var i = 0; i < _modeButtons.Count; i++)
+        {
+            if (i == _chartMode) _modeButtons[i].SetResourceReference(StyleProperty, "PrimaryButton");
+            else _modeButtons[i].ClearValue(StyleProperty);
+        }
+    }
+
+    /// <summary>Intervalo mostrado: um dos periodos prontos (terminando hoje) ou o escolhido pelo usuario.</summary>
+    private (DateTime From, DateTime To) Range() => _selected == CustomIndex
+        ? (_customFrom.Date, _customTo.Date)
+        : (DateTime.Today.AddDays(-(Periods[Math.Max(0, _selected)].Days - 1)), DateTime.Today);
+
+    /// <summary>Janelinha para escolher "de" e "até" (limitada aos dias de historico guardados).</summary>
+    private void ChooseRange()
+    {
+        var today = DateTime.Today;
+        var dlg = new Window();
+        UiKit.StyleDialog(dlg, this, "Escolher período", 380);
+        var from = new DatePicker { SelectedDate = _customFrom, DisplayDateStart = today.AddDays(-(MonitorService.HistoryDays - 1)), DisplayDateEnd = today };
+        var to = new DatePicker { SelectedDate = _customTo, DisplayDateStart = today.AddDays(-(MonitorService.HistoryDays - 1)), DisplayDateEnd = today };
+        AutomationProperties.SetName(from, "Data inicial");
+        AutomationProperties.SetName(to, "Data final");
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+        error.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        var hint = new TextBlock { Text = $"O histórico guarda {MonitorService.HistoryDays} dias.", FontSize = 12, Margin = new Thickness(0, 10, 0, 0) };
+        Muted(hint);
+        var ok = new Button { Content = "Aplicar", Width = 100, Height = 34, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        ok.SetResourceReference(StyleProperty, "PrimaryButton");
+        var cancel = new Button { Content = "Cancelar", Width = 100, Height = 34, IsCancel = true };
+        ok.Click += (_, _) =>
+        {
+            var msg = SummaryExtras.ValidateRange(from.SelectedDate, to.SelectedDate, DateTime.Today, MonitorService.HistoryDays);
+            if (msg is not null) { error.Text = msg; error.Visibility = Visibility.Visible; return; }
+            dlg.DialogResult = true;
+        };
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(UiKit.FieldLabel("De"));
+        panel.Children.Add(from);
+        var toLabel = UiKit.FieldLabel("Até");
+        toLabel.Margin = new Thickness(0, 10, 0, 4);
+        panel.Children.Add(toLabel);
+        panel.Children.Add(to);
+        panel.Children.Add(hint);
+        panel.Children.Add(error);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        row.Children.Add(ok);
+        row.Children.Add(cancel);
+        panel.Children.Add(row);
+        dlg.Content = panel;
+        if (dlg.ShowDialog() != true) return;
+
+        _customFrom = from.SelectedDate!.Value.Date;
+        _customTo = to.SelectedDate!.Value.Date;
+        _selected = CustomIndex;
+        UpdatePeriodButtons();
+        Refresh();
+    }
 
     /// <summary>Coluna de texto; numeros alinhados a direita (cabecalho junto).</summary>
     private static void AddNumber(DataGrid grid, string header, string path, double width, bool right = true)
@@ -376,8 +686,9 @@ public sealed class ResumoWindow : Window
     }
 
     /// <summary>Barras empilhadas por dia (todos os dias do periodo, inclusive os sem commit); o dia de hoje fica com o fundo destacado.</summary>
-    private void DrawChart(Summary s, int days)
+    private void DrawChart(Summary s)
     {
+        var days = s.Days;
         _chart.Children.Clear();
         _chartAxis.Children.Clear();
         _chartAxis.ColumnDefinitions.Clear();
@@ -386,10 +697,13 @@ public sealed class ResumoWindow : Window
         if (days <= 1) return;
 
         AutomationProperties.SetName(_chart,
-            $"Commits por dia de {s.From:dd/MM} a {s.From.AddDays(days - 1):dd/MM}: {s.Commits} commits, {s.Generated} gerados, {s.Errors} com erro.");
+            $"Commits por dia de {s.From:dd/MM} a {s.To:dd/MM}: {s.Commits} commits, {s.Generated} gerados, {s.Errors} com erro.");
 
+        var onlyErrors = _chartMode == 1;
         var byDay = s.ByDay.ToDictionary(d => d.Day);
-        var max = Math.Max(1, s.ByDay.Select(d => d.Commits).DefaultIfEmpty(0).Max());
+        var max = Math.Max(1, s.ByDay.Select(d => onlyErrors ? d.Errors : d.Commits).DefaultIfEmpty(0).Max());
+        _maxLabel.Text = max.ToString();
+        _midLabel.Text = max >= 2 ? (max / 2).ToString() : "";
         for (var i = 0; i < days; i++)
         {
             var day = s.From.AddDays(i);
@@ -398,23 +712,40 @@ public sealed class ResumoWindow : Window
             var generated = stat?.Generated ?? 0;
             var errors = stat?.Errors ?? 0;
             var others = commits - generated - errors;
+            var isToday = day == DateTime.Today;
+            var tip = $"{day:dd/MM/yyyy (ddd)}{(isToday ? " - hoje" : "")}\n{commits} commit(s): {generated} gerado(s), {errors} com erro, {others} outro(s)";
 
             var column = new Grid
             {
                 Margin = new Thickness(days > 30 ? 0.5 : 2, 0, days > 30 ? 0.5 : 2, 0), Background = Brushes.Transparent,
-                ToolTip = $"{day:dd/MM/yyyy (ddd)}{(day == DateTime.Today ? " - hoje" : "")}\n{commits} commit(s): {generated} gerado(s), {errors} com erro, {others} outro(s)"
+                ToolTip = tip, Cursor = commits > 0 ? Cursors.Hand : Cursors.Arrow
             };
-            if (day == DateTime.Today) column.SetResourceReference(Panel.BackgroundProperty, "HoverBrush");
+            ToolTipService.SetInitialShowDelay(column, 100);
+            AutomationProperties.SetName(column, tip.Replace("\n", ": "));
+            void Rest()
+            {
+                if (isToday) column.SetResourceReference(Panel.BackgroundProperty, "PrimarySoftBrush");
+                else column.Background = Brushes.Transparent;
+            }
+            Rest();
+            column.MouseEnter += (_, _) => column.SetResourceReference(Panel.BackgroundProperty, "HoverBrush");
+            column.MouseLeave += (_, _) => Rest();
+            var captured = day;
+            column.MouseLeftButtonUp += (_, _) => SelectDay(captured);
+
             var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
-            // de cima para baixo: Outros, Erros, Gerados (os gerados ficam na base)
-            foreach (var (count, brush) in new[] { (others, "BorderStrongBrush"), (errors, "DangerBrush"), (generated, "SuccessBrush") })
+            // de cima para baixo: Outros, Erros, Gerados (os gerados ficam na base); no modo "so erros", so os erros
+            var parts = onlyErrors
+                ? new[] { (errors, "DangerBrush") }
+                : new[] { (others, "BorderStrongBrush"), (errors, "DangerBrush"), (generated, "SuccessBrush") };
+            foreach (var (count, brush) in parts)
             {
                 if (count <= 0) continue;
                 var bar = new System.Windows.Shapes.Rectangle { Height = Math.Max(2, (ChartHeight - 2) * count / max), RadiusX = 1, RadiusY = 1 };
                 bar.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
                 stack.Children.Add(bar);
             }
-            if (commits == 0)   // dia sem commit: marca fina na base, para a escala continuar legivel
+            if ((onlyErrors ? errors : commits) == 0)   // dia sem o que o grafico mostra: marca fina na base, para a escala continuar legivel
             {
                 var tick = new System.Windows.Shapes.Rectangle { Height = 1 };
                 tick.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "BorderStrongBrush");
@@ -424,9 +755,8 @@ public sealed class ResumoWindow : Window
             _chart.Children.Add(column);
         }
 
-        // eixo: primeiro e ultimo dia
-        _chartAxis.ColumnDefinitions.Add(new ColumnDefinition());
-        _chartAxis.ColumnDefinitions.Add(new ColumnDefinition());
+        // eixo: primeiro, do meio e ultimo dia
+        for (var i = 0; i < 3; i++) _chartAxis.ColumnDefinitions.Add(new ColumnDefinition());
         void Axis(string text, int col, HorizontalAlignment align)
         {
             var t = new TextBlock { Text = text, FontSize = 11, HorizontalAlignment = align };
@@ -435,27 +765,138 @@ public sealed class ResumoWindow : Window
             _chartAxis.Children.Add(t);
         }
         Axis(s.From.ToString("dd/MM"), 0, HorizontalAlignment.Left);
-        Axis($"{s.From.AddDays(days - 1):dd/MM}   (máx. {max}/dia)", 1, HorizontalAlignment.Right);
+        Axis(s.From.AddDays(days / 2).ToString("dd/MM"), 1, HorizontalAlignment.Center);
+        Axis($"{s.To:dd/MM}{(s.To == DateTime.Today ? " (hoje)" : "")}   (máx. {max}/dia)", 2, HorizontalAlignment.Right);
     }
 
-    // ------------------------------------------------------------ dados
-
-    private void Export()
+    /// <summary>Clicar numa barra seleciona o dia na tabela "Por dia".</summary>
+    private void SelectDay(DateTime day)
     {
-        var days = SelectedDays;
-        var csv = CsvExporter.Build(_entries, DateTime.Now, days);
+        var item = (_dayGrid.ItemsSource as IEnumerable<DayStat>)?.FirstOrDefault(d => d.Day == day);
+        if (item is null) { _stamp.Text = $"Sem commits em {day:dd/MM/yyyy}."; return; }
+        _dayGrid.SelectedItem = item;
+        _dayGrid.ScrollIntoView(item);
+        _dayGrid.BringIntoView();
+        _stamp.Text = $"{day:dd/MM/yyyy}: {item.Commits} commit(s), {item.Generated} gerado(s), {item.Errors} com erro.";
+    }
+
+    // ------------------------------------------------------------ detalhe dos indicadores
+
+    private void ToggleDetail(SummaryGroup? group)
+    {
+        _detailGroup = group is { } g && g == _detailGroup ? null : group;
+        RefreshDetail();
+        if (_detailGroup is not null) _detailCard.BringIntoView();
+    }
+
+    private void RefreshDetail()
+    {
+        for (var i = 0; i < _cards.Count; i++)
+        {
+            var selected = _cardSpecs[i].Group is { } g && g == _detailGroup;
+            _cards[i].Card.SetResourceReference(Border.BorderBrushProperty, selected ? "PrimaryBrush" : "BorderBrush");
+            _cards[i].Card.BorderThickness = new Thickness(selected ? 2 : 1);
+        }
+        if (_detailGroup is not { } group) { _detailCard.Visibility = Visibility.Collapsed; return; }
+        var (from, to) = Range();
+        var rows = SummaryExtras.Select(_entries, from, to, group);
+        _detailTitle.Text = $"{SummaryExtras.GroupTitle(group)}: {rows.Count} commit(s)";
+        _detailGrid.ItemsSource = rows;
+        _detailGrid.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _detailEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _detailCopyList.IsEnabled = rows.Count > 0;
+        _detailCard.Visibility = Visibility.Visible;
+        UpdateDetailButtons();
+    }
+
+    private void UpdateDetailButtons()
+    {
+        var entry = _detailGrid.SelectedItem as LogEntry;
+        _detailCopyRev.IsEnabled = entry is not null;
+        _detailCopyRev.ToolTip = entry is null ? "Selecione um commit na lista." : null;
+        var url = entry is null || string.IsNullOrWhiteSpace(_jenkinsUrl) ? null : JenkinsClient.BuildUrl(_jenkinsUrl, entry.Version, entry.BuildNumber);
+        _detailJenkins.IsEnabled = url is not null;
+        _detailJenkins.ToolTip = string.IsNullOrWhiteSpace(_jenkinsUrl) ? "Configure a URL do Jenkins em Configurações."
+            : entry is null ? "Selecione um commit na lista." : url is null ? "Esta versão não tem página no Jenkins." : url.AbsoluteUri;
+    }
+
+    private void OpenJenkins()
+    {
+        if (_detailGrid.SelectedItem is not LogEntry entry || string.IsNullOrWhiteSpace(_jenkinsUrl)) return;
+        if (JenkinsClient.BuildUrl(_jenkinsUrl, entry.Version, entry.BuildNumber) is not { } url) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            ShowBanner("Não foi possível abrir o Jenkins: " + ex.Message, "error");
+        }
+    }
+
+    private void CopyDetailList()
+    {
+        if (_detailGrid.ItemsSource is not IEnumerable<LogEntry> rows) return;
+        var text = string.Join(Environment.NewLine, rows.Select(e => $"{e.Revision} | {e.Author} | {e.Version} | {e.CommitText} | {e.StatusText}"));
+        Copy(text, "Lista copiada.");
+    }
+
+    // ------------------------------------------------------------ copiar, exportar e avisos
+
+    private void Copy(string text, string done)
+    {
+        try { Clipboard.SetText(text); ShowBanner("✓ " + done, "ok"); }
+        catch (System.Runtime.InteropServices.COMException) { ShowBanner("Não foi possível copiar para a área de transferência.", "error"); }
+    }
+
+    private void ShowBanner(string text, string kind, string? path = null)
+    {
+        var (bg, fg) = kind switch
+        {
+            "ok" => ("SuccessSoftBrush", "SuccessBrush"),
+            "warn" => ("WarningSoftBrush", "WarningBrush"),
+            _ => ("DangerSoftBrush", "DangerBrush")
+        };
+        _banner.SetResourceReference(Border.BackgroundProperty, bg);
+        _bannerText.SetResourceReference(TextBlock.ForegroundProperty, fg);
+        _bannerText.Text = text;
+        _bannerActions.Children.Clear();
+        if (path is not null)
+        {
+            var open = new Button { Content = "Abrir pasta", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
+            open.Click += (_, _) =>
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { _bannerText.Text += "\nNão foi possível abrir a pasta: " + ex.Message; }
+            };
+            var copy = new Button { Content = "Copiar caminho", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0) };
+            copy.Click += (_, _) => { try { Clipboard.SetText(path); copy.Content = "✓ Copiado"; } catch (System.Runtime.InteropServices.COMException) { copy.Content = "Não foi possível copiar"; } };
+            _bannerActions.Children.Add(open);
+            _bannerActions.Children.Add(copy);
+        }
+        _bannerActions.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+        _banner.Visibility = Visibility.Visible;
+    }
+
+    private void ExportCsv(string kind)
+    {
+        var (from, to) = Range();
+        var csv = kind switch
+        {
+            "days" => CsvExporter.BuildByDay(_summary),
+            "authors" => CsvExporter.BuildByAuthor(_summary),
+            _ => CsvExporter.Build(_entries, from, to)
+        };
         var rows = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length - 1;
         if (rows == 0)
         {
-            MessageDialog.Info(this, "Exportar CSV", "Não há commits no período escolhido.");
+            ShowBanner("Não há dados no período escolhido para exportar.", "warn");
             return;
         }
 
+        var prefix = kind switch { "days" => "porDia", "authors" => "porAutor", _ => "commits" };
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Exportar CSV",
             Filter = "CSV (*.csv)|*.csv",
-            FileName = $"MonitorSVN-{DateTime.Now:yyyyMMdd}-{days}d.csv",
+            FileName = $"MonitorSVN-{prefix}-{DateTime.Now:yyyyMMdd}-{(to - from).Days + 1}d.csv",
             DefaultExt = ".csv",
             OverwritePrompt = true
         };
@@ -464,73 +905,157 @@ public sealed class ResumoWindow : Window
         try
         {
             CsvExporter.Save(dialog.FileName, csv);
-            AppLog.Info($"CSV exportado: {dialog.FileName} ({rows} linhas).");
-            MessageDialog.Info(this, "Exportar CSV", $"{rows} linha(s) salvas em:\n{dialog.FileName}");
+            AppLog.Info($"CSV exportado ({prefix}): {dialog.FileName} ({rows} linhas).");
+            ShowBanner($"{rows} linha(s) salvas em {dialog.FileName}", "ok", dialog.FileName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLog.Warn("Nao foi possivel exportar o CSV.", ex);
-            MessageDialog.Info(this, "Não foi possível salvar", ex.Message + "\n\nSe o arquivo estiver aberto no Excel, feche-o e tente de novo.");
+            ShowBanner("Não foi possível salvar: " + ex.Message + "\nSe o arquivo estiver aberto no Excel, feche-o e tente de novo.", "error");
         }
     }
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        var typing = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or DatePicker;
+        var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+        if (e.Key == Key.F5) { e.Handled = true; _ = RefreshAllAsync(); }
+        else if (ctrl && e.Key == Key.E) { e.Handled = true; _openExportMenu(); }
+        else if (ctrl && e.Key == Key.F) { e.Handled = true; _authorSearch.Focus(); _authorSearch.SelectAll(); }
+        else if (ctrl && e.Key == Key.C && !typing && Keyboard.FocusedElement is not DataGrid and not DataGridCell)
+        {
+            e.Handled = true;
+            Copy(SummaryExtras.SummaryText(_summary), "Resumo copiado.");
+        }
+        else if (!typing && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            var n = e.Key switch { Key.D1 or Key.NumPad1 => 1, Key.D2 or Key.NumPad2 => 2, Key.D3 or Key.NumPad3 => 3, Key.D4 or Key.NumPad4 => 4, _ => 0 };
+            if (n > 0) { e.Handled = true; SelectPeriod(n - 1); }
+        }
+    }
+
+    // ------------------------------------------------------------ dados
 
     /// <summary>Consulta os jobs do Jenkins (so leitura, ate 15 s) e refaz a secao Releases; sem Jenkins, ela usa so o que foi gerado.</summary>
     private async Task LoadJobsAsync()
     {
-        if (_listJobs is not null)
+        if (_listJobs is null) { _jobsLoaded = true; RefreshReleases(); return; }
+        _loadingJobs = true;
+        _jobsFailed = false;
+        RefreshReleases();
+        try
         {
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                _jobs = await _listJobs(timeout.Token);
-            }
-            catch (OperationCanceledException) when (_cts.IsCancellationRequested) { return; }
-            catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException or UriFormatException
-                                          or System.Text.Json.JsonException or ArgumentException)
-            {
-                AppLog.Warn("Resumo: nao foi possivel consultar a ultima release no Jenkins.", ex);
-            }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            _jobs = await _listJobs(timeout.Token);
         }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested) { return; }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException or UriFormatException
+                                      or System.Text.Json.JsonException or ArgumentException)
+        {
+            _jobsFailed = true;
+            AppLog.Warn("Resumo: nao foi possivel consultar a ultima release no Jenkins.", ex);
+        }
+        _loadingJobs = false;
         _jobsLoaded = true;
-        Refresh();
+        RefreshReleases();
     }
 
-    private void RefreshReleases(int days)
+    private async Task RefreshAllAsync()
     {
-        var from = DateTime.Now.Date.AddDays(-(days - 1));
-        var inPeriod = _entries.Where(e => e.Timestamp.Date >= from).ToList();
+        Refresh();
+        await LoadJobsAsync();
+    }
+
+    private void RefreshReleases()
+    {
+        var (from, to) = Range();
+        var inPeriod = _entries.Where(e => e.Timestamp.Date >= from && e.Timestamp.Date <= to).ToList();
         var r = ReleaseSummary.Calculate(inPeriod, _jobs);
+        _allReleases = r.Rows;
         _releaseSection.Parent?.SetValue(UIElement.VisibilityProperty, r.Versions == 0 && r.Unknown == 0 ? Visibility.Collapsed : Visibility.Visible);
-        _releases.ItemsSource = r.Rows;
-        _releases.Visibility = r.Rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        var source = !_jobsLoaded && _listJobs is not null ? "Consultando o Jenkins para saber a última release…"
+        _releaseProgress.Visibility = _loadingJobs ? Visibility.Visible : Visibility.Collapsed;
+        _releaseRetry.Visibility = _jobsFailed ? Visibility.Visible : Visibility.Collapsed;
+        var source = _loadingJobs ? "Consultando o Jenkins para saber a última release…"
+            : _jobsFailed ? "Não foi possível consultar o Jenkins (sem conexão ou tempo esgotado): a última release foi estimada só pelo que foi gerado no período."
             : r.FromJenkins ? "" : "Jenkins indisponível ou não configurado: a última release foi estimada só pelo que foi gerado no período.";
         _releaseNote.Text = $"{r.LatestCount} versão(ões) com a última release gerada, {r.OlderCount} release(s) anterior(es)" +
                             (r.Unknown > 0 ? $", {r.Unknown} sem número de build no nome (fora da regra)" : "") + "." +
                             (source.Length > 0 ? "\n" + source : "");
+        ApplyReleases();
+    }
+
+    /// <summary>Aplica o filtro e a busca da secao Releases e atualiza as contagens dos botoes.</summary>
+    private void ApplyReleases()
+    {
+        var labels = new[] { "Todas", "Última gerada", "Só anteriores" };
+        for (var i = 0; i < _releaseChips.Count; i++)
+        {
+            var f = (SummaryExtras.ReleaseFilter)i;
+            var count = SummaryExtras.FilterReleases(_allReleases, f, _releaseSearch.Text).Count;
+            _releaseChips[i].Content = $"{labels[i]} · {count}";
+            AutomationProperties.SetName(_releaseChips[i], $"Releases: {labels[i]}, {count}");
+            if (f == _releaseFilter) _releaseChips[i].SetResourceReference(StyleProperty, "PrimaryButton");
+            else _releaseChips[i].ClearValue(StyleProperty);
+        }
+        var rows = SummaryExtras.FilterReleases(_allReleases, _releaseFilter, _releaseSearch.Text);
+        _releases.ItemsSource = rows;
+        var any = rows.Count > 0;
+        _releases.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        _releaseEmpty.Visibility = !any && _allReleases.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _releaseEmpty.Text = string.IsNullOrWhiteSpace(_releaseSearch.Text) ? "Nenhuma versão neste filtro." : $"Nenhuma versão com “{_releaseSearch.Text.Trim()}”.";
+    }
+
+    private void ApplyAuthors()
+    {
+        var all = _summary.ByAuthor;
+        var rows = SummaryExtras.FilterAuthors(all, _authorSearch.Text);
+        _authorGrid.ItemsSource = rows;
+        _authorGrid.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _authorEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _authorEmpty.Text = all.Count == 0 ? "Nenhum autor neste período." : $"Nenhum autor com “{_authorSearch.Text.Trim()}”.";
+        var filtered = !string.IsNullOrWhiteSpace(_authorSearch.Text);
+        _authorTotal.Text = all.Count == 0 ? "" : filtered ? $"{rows.Count} de {all.Count} autor(es)" : $"{all.Count} autor(es)";
     }
 
     private void Refresh()
     {
-        var days = SelectedDays;
-        var s = SummaryCalculator.Calculate(_entries, DateTime.Now, days);
+        var (from, to) = Range();
+        var days = (to - from).Days + 1;
+        var s = SummaryCalculator.Calculate(_entries, from, to);
+        _summary = s;
 
+        _periodText.Text = s.From == s.To ? $"{s.From:dd/MM/yyyy}" : $"de {s.From:dd/MM/yyyy} a {s.To:dd/MM/yyyy} ({days} dias)";
         _empty.Visibility = s.Commits == 0 ? Visibility.Visible : Visibility.Collapsed;
         _content.Visibility = s.Commits == 0 ? Visibility.Collapsed : Visibility.Visible;
 
-        SetCard(0, s.Commits.ToString(), $"{s.ByDay.Count} dia(s) com commit");
-        SetCard(1, s.Generated.ToString(), s.Commits > 0 ? $"{(double)s.Generated / s.Commits:P0} dos commits" : "");
-        SetCard(2, s.Errors.ToString(), s.ErrorRate is { } r ? $"Taxa de erro {r:P0} ({s.Errors} de {s.Generated + s.Errors} gerações terminadas)" : "Nenhuma geração terminada");
-        SetCard(3, s.InProgress.ToString(), $"{s.Pending} pendente(s), {s.Ignored} ignorado(s)");
-        SetCard(4, SummaryCalculator.Format(s.AvgBuild), s.BuildsMeasured > 0 ? $"maior {SummaryCalculator.Format(s.MaxBuild)}, {s.BuildsMeasured} medida(s)" : "sem medidas no período");
-        SetCard(5, SummaryCalculator.Format(s.AvgCommitToReady), "tempo médio do commit à versão pronta");
+        // comparacao com o periodo anterior de mesmo tamanho (so quando o historico chega la)
+        Summary? prev = SummaryExtras.CoversPrevious(_entries, from, days)
+            ? SummaryCalculator.Calculate(_entries, from.AddDays(-days), from.AddDays(-1)) : null;
+        var against = SummaryExtras.PreviousLabel(days);
+        Variation? Cmp(double cur, double? old, bool? worse) => prev is null ? null : SummaryExtras.Compare(cur, old, worse);
 
-        DrawChart(s, days);
+        SetCard(0, s.Commits.ToString(), $"{s.ByDay.Count} dia(s) com commit", Cmp(s.Commits, prev?.Commits, null), against);
+        SetCard(1, s.Generated.ToString(), s.Commits > 0 ? $"{(double)s.Generated / s.Commits:P0} dos commits" : "", Cmp(s.Generated, prev?.Generated, false), against);
+        SetCard(2, s.Errors.ToString(), s.ErrorRate is { } r ? $"Taxa de erro {r:P0} ({s.Errors} de {s.Generated + s.Errors} gerações terminadas)" : "Nenhuma geração terminada",
+            Cmp(s.Errors, prev?.Errors, true), against);
+        SetCard(3, s.InProgress.ToString(), $"{s.Pending} pendente(s), {s.Ignored} ignorado(s)");
+        SetCard(4, SummaryCalculator.Format(s.AvgBuild), s.BuildsMeasured > 0 ? $"maior {SummaryCalculator.Format(s.MaxBuild)}, {s.BuildsMeasured} medida(s)" : "sem medidas no período",
+            Cmp(s.AvgBuild?.Ticks ?? 0, prev?.AvgBuild?.Ticks, true), against);
+        SetCard(5, SummaryCalculator.Format(s.AvgCommitToReady), "tempo médio do commit à versão pronta",
+            Cmp(s.AvgCommitToReady?.Ticks ?? 0, prev?.AvgCommitToReady?.Ticks, true), against);
+
+        DrawChart(s);
         _dayGrid.ItemsSource = s.ByDay;
-        _authorGrid.ItemsSource = s.ByAuthor;
-        RefreshReleases(days);
+        _dayGrid.Visibility = s.ByDay.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _dayEmpty.Visibility = s.ByDay.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _dayTotal.Text = s.ByDay.Count == 0 ? "" : $"Total: {s.Commits} commit(s), {s.Generated} gerado(s), {s.Errors} com erro, tempo médio {SummaryCalculator.Format(s.AvgBuild)}";
+        ApplyAuthors();
+        RefreshReleases();
+        RefreshDetail();
         _note.Text = "O histórico é guardado por " + MonitorService.HistoryDays + " dias. Tempos só existem para versões " +
-                     "disparadas depois de o app passar a gravar Início e Término; as antigas ficam de fora das médias.";
+                     "disparadas depois de o app passar a gravar Início e Término; as antigas ficam de fora das médias." +
+                     (prev is null ? " A comparação com o período anterior aparece quando o histórico cobre esse período." : "");
+        _stamp.Text = $"Atualizado às {DateTime.Now:HH:mm}";
     }
 }
