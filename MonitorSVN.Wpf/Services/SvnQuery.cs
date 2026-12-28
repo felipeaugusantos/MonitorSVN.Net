@@ -5,9 +5,23 @@ using MonitorSVN.Models;
 namespace MonitorSVN.Services;
 
 /// <summary>Uma linha da tela Consulta SVN: um commit.</summary>
-public sealed record SvnCommitRow(long Revision, DateTime Timestamp, string Author, string Versions, string Message)
+public sealed record SvnCommitRow(long Revision, DateTime Timestamp, string Author, string Versions, string Message, IReadOnlyList<string>? Paths = null)
 {
     public string TimestampText => Timestamp.ToString("dd/MM/yyyy HH:mm");
+
+    /// <summary>Data para a tabela: "hoje 14:32", "ontem 09:10" ou "23/12 14:32".</summary>
+    public string WhenText => When(Timestamp, DateTime.Today);
+
+    public static string When(DateTime time, DateTime today) =>
+        time.Date == today.Date ? "hoje " + time.ToString("HH:mm")
+        : time.Date == today.Date.AddDays(-1) ? "ontem " + time.ToString("HH:mm")
+        : time.ToString("dd/MM HH:mm");
+
+    /// <summary>Versoes reconhecidas do commit, uma a uma (a coluna Versao junta varias com virgula).</summary>
+    public IReadOnlyList<string> VersionList => Versions.Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Um arquivo por linha, com a acao do SVN na frente (A, M, D); vazio se a consulta nao trouxe os caminhos.</summary>
+    public string FilesText => Paths is { Count: > 0 } p ? string.Join(Environment.NewLine, p) : "";
 
     /// <summary>Primeira linha da mensagem (a celula e de uma linha so; a mensagem inteira vai no tooltip).</summary>
     public string MessageFirstLine
@@ -57,10 +71,13 @@ public static class SvnQuery
             if (!DateTimeOffset.TryParse((string?)entry.Element("date"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var utc))
                 continue;
 
+            var paths = entry.Descendants("path")
+                .Select(pe => (File: pe.Value.Trim(), Text: $"{(string?)pe.Attribute("action")} {pe.Value.Trim()}".Trim()))
+                .Where(t => t.File.Length > 0).OrderBy(t => t.File, StringComparer.OrdinalIgnoreCase).Select(t => t.Text).ToList();
             rows.Add(new SvnCommitRow(
                 revision, utc.LocalDateTime, (string?)entry.Element("author") ?? "",
                 versions.TryGetValue(revisionText, out var v) ? v : "",
-                ((string?)entry.Element("msg") ?? "").Trim()));
+                ((string?)entry.Element("msg") ?? "").Trim(), paths));
         }
         return rows;
     }
@@ -72,11 +89,17 @@ public static class SvnQuery
             .Select(g => g.Count() == 1 ? g.First() : g.First() with
             {
                 Versions = string.Join(", ", g.SelectMany(r => r.Versions.Split(", ", StringSplitOptions.RemoveEmptyEntries))
-                    .Distinct().OrderBy(v => v, StringComparer.Ordinal))
+                    .Distinct().OrderBy(v => v, StringComparer.Ordinal)),
+                Paths = g.SelectMany(r => r.Paths ?? []).Distinct().OrderBy(t => t.Split(' ', 2)[^1], StringComparer.OrdinalIgnoreCase).ToList()
             })
             .OrderByDescending(r => r.Revision)
             .Take(limit)
             .ToList();
+
+    /// <summary>Quantos commits cada versao tem no resultado, do mais frequente ao menos (para os chips de filtro).</summary>
+    public static List<(string Version, int Count)> VersionCounts(IEnumerable<SvnCommitRow> rows) =>
+        rows.SelectMany(r => r.VersionList).GroupBy(v => v)
+            .Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
 
     /// <param name="text">Numero da revisao ("507109", "r507109") ou texto a procurar; vazio = os commits mais novos.</param>
     /// <param name="days">Quantos dias para tras (so na busca por texto ou na lista dos mais novos).</param>

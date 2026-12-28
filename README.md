@@ -122,11 +122,19 @@ de novo no menu traz a já aberta para a frente. Ao fechar a principal com ela a
 
 - **Revisão ou texto.** Um número (`507109` ou `r507109`) mostra exatamente aquela revisão. Qualquer outro texto
   procura na **mensagem do commit, no autor e nos caminhos**. Vazio lista os commits mais novos.
-- **Período.** Até onde olhar para trás na busca por texto e na lista dos mais novos (7, 30, 90, 180 dias ou 1 ano).
-  Não vale para o número da revisão.
-- **Tabela.** Revisão, data, autor, versão (a mesma regra do monitoramento; vazia se o commit não tocou numa pasta
-  de versão) e a primeira linha da mensagem. Passe o mouse na mensagem para ler inteira.
-- **Copiar revisão** (ou duplo clique na linha) copia o número para a área de transferência.
+- **Período**, em botões: até onde olhar para trás na busca por texto e na lista dos mais novos (7, 30, 90, 180 dias
+  ou 1 ano). Não vale para o número da revisão. Há também **exemplos** clicáveis que preenchem a busca.
+- **Durante a consulta** aparecem uma barra de progresso e o tempo decorrido; **Cancelar** (ou **Esc**) interrompe.
+  **Ctrl+F** foca a busca.
+- **Resumo.** "N commits" com chips por versão (as 10 mais frequentes, com contagem): clicar num chip filtra a
+  tabela, clicar de novo mostra tudo.
+- **Tabela.** Revisão, data (hoje, ontem ou dd/MM), autor, versão em etiqueta (a mesma regra do monitoramento; vazia se
+  o commit não tocou numa pasta de versão) e a mensagem em até 2 linhas. As colunas ordenam.
+- **Detalhe do commit** embaixo da tabela: mensagem completa e **arquivos alterados** (com a ação A, M ou D), lidos da
+  própria consulta, sem chamada extra ao SVN.
+- **Copiar revisão** (ou duplo clique na linha, ou **Ctrl+C**) copia o número; **Copiar mensagem** copia o texto.
+  **Abrir no Jenkins** abre a página do job da versão do commit no navegador (se o commit tem mais de uma versão,
+  pergunta qual; sem versão reconhecida, fica desabilitado). Não dispara build.
 - Mostra no máximo os **200 commits mais novos**; se passar disso, o aviso embaixo pede para afinar a busca.
 - Se um diretório falhar (URL errada, sem acesso), aparece *Falhou em: …* e os demais continuam respondendo.
 - A busca por texto usa o `svn log --search`, que exige o cliente `svn` na versão 1.8 ou mais nova.
