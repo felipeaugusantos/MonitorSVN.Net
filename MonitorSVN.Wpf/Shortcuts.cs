@@ -60,6 +60,7 @@ public static class Shortcuts
         ("Ctrl+Shift+D", "Conferência de DDL"),
         ("Ctrl+Shift+A", "Central de avisos"),
         ("Ctrl++ / Ctrl+- / Ctrl+0", "Aumentar / diminuir / restaurar o tamanho da interface"),
+        ("Ctrl+S / Ctrl+F / Alt+1…6", "Na aba Configurações: salvar / buscar configuração / ir à seção"),
         ("F1", "Sobre"),
         ("Esc", "Fecha a janela aberta (consultas, DDL, avisos) ou limpa a busca"),
     ];

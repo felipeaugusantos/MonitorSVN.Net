@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         lstIgnored.ItemsSource = _ignored;
         lstExtraTargets.ItemsSource = _extraTargets;
         lstIgnoredCopies.ItemsSource = _ignoredCopies;
+        InitSettingsLists();
         ApplySettingsToControls();
         _auditBase = SettingsAudit.Snapshot(_settings);
         AppLog.Info(SettingsAudit.Summary(_settings));
@@ -152,6 +153,7 @@ public partial class MainWindow : Window
 
     private void ApplySettingsToControls()
     {
+        _loadingSettings = true;
         txtSvnUrl.Text = _settings.SvnUrl;
         txtJenkinsUrl.Text = _settings.JenkinsUrl;
         txtBuildUrl.Text = _settings.BuildUrlTemplate;
@@ -165,6 +167,8 @@ public partial class MainWindow : Window
         txtUser.Text = _settings.JenkinsUser;
         chkRemember.IsChecked = _settings.RememberCredentials;
         pwdPassword.Password = _settings.RememberCredentials ? _settings.Password : "";
+        _loadingSettings = false;
+        MarkSettingsSaved();
     }
 
     private void CollectSettings()
@@ -213,6 +217,7 @@ public partial class MainWindow : Window
             _store.Save(_settings);
             _store.SaveEntries(_entries);
             PublishShared();
+            MarkSettingsSaved();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -523,6 +528,7 @@ public partial class MainWindow : Window
     private void OnShortcut(object sender, System.Windows.Input.KeyEventArgs e)
     {
         var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (HandleSettingsKey(key, e)) return;
         if (Shortcuts.Resolve(key, System.Windows.Input.Keyboard.Modifiers) is not { } action) return;
         e.Handled = true;
         switch (action)
@@ -582,9 +588,17 @@ public partial class MainWindow : Window
 
     private void BtnAddDir_Click(object sender, RoutedEventArgs e)
     {
-        var text = InputDialog.Prompt(this, "Incluir diretório/versão", "Path:");
+        var text = InputDialog.Prompt(this, "Incluir diretório/versão", "Path (para vários, separe com ;):");
         if (text is null) return;
-        _dirs.Add(SvnLogParser.NormalizeDir(text, txtSvnUrl.Text));
+        var added = 0;
+        foreach (var item in SettingsView.SplitItems(text))
+        {
+            var dir = SvnLogParser.NormalizeDir(item, txtSvnUrl.Text);
+            if (SettingsView.IsDuplicate(_dirs, dir)) continue;
+            _dirs.Add(dir);
+            added++;
+        }
+        if (added == 0) MessageDialog.Info(this, "Monitor SVN", "Esse diretório já está na lista.");
         SaveAll();
     }
 
@@ -592,45 +606,61 @@ public partial class MainWindow : Window
 
     private void BtnAddUser_Click(object sender, RoutedEventArgs e)
     {
-        var text = InputDialog.Prompt(this, "Ignorar usuário", "Usuário:");
+        var text = InputDialog.Prompt(this, "Ignorar usuário", "Usuário (para vários, separe com ;):");
         if (text is null) return;
-        _ignored.Add(text);
+        var added = 0;
+        foreach (var item in SettingsView.SplitItems(text))
+        {
+            if (SettingsView.IsDuplicate(_ignored, item)) continue;
+            _ignored.Add(item);
+            added++;
+        }
+        if (added == 0) MessageDialog.Info(this, "Monitor SVN", "Esse usuário já está na lista.");
         SaveAll();
     }
 
     private void BtnAddTarget_Click(object sender, RoutedEventArgs e)
     {
-        var text = InputDialog.Prompt(this, "Incluir destino de cópia", "Pasta de rede:");
+        var text = InputDialog.Prompt(this, "Incluir destino de cópia", "Pasta de rede (para várias, separe com ;):");
         if (text is null) return;
 
-        var (value, error) = CopyRules.NormalizeExtraTarget(text, _extraTargets.Concat(CopyRules.DefaultTargetRoots));
-        if (value is null)
+        var valid = new List<string>();
+        var problems = new List<string>();
+        foreach (var item in SettingsView.SplitItems(text))
         {
-            MessageDialog.Info(this, "Destino de cópia", error!);
-            return;
+            var (value, error) = CopyRules.NormalizeExtraTarget(item, _extraTargets.Concat(valid).Concat(CopyRules.DefaultTargetRoots));
+            if (value is null) problems.Add(error!); else valid.Add(value);
         }
-        // rede fora do ar nao deve impedir de cadastrar: so confirma
-        if (!Directory.Exists(value) && !MessageDialog.Confirm(this, "Atenção",
-                $"Não foi possível acessar a pasta agora:{Environment.NewLine}{value}{Environment.NewLine}{Environment.NewLine}Incluir mesmo assim?"))
-            return;
+        if (problems.Count > 0) MessageDialog.Info(this, "Destino de cópia", string.Join(Environment.NewLine, problems.Distinct()));
+        if (valid.Count == 0) return;
 
-        _extraTargets.Add(value);
-        SaveAll();
+        // rede fora do ar nao deve impedir de cadastrar: so confirma
+        var unreachable = valid.Where(v => !Directory.Exists(v)).ToList();
+        if (unreachable.Count > 0 && !MessageDialog.Confirm(this, "Atenção",
+                $"Não foi possível acessar agora:{Environment.NewLine}{string.Join(Environment.NewLine, unreachable)}{Environment.NewLine}{Environment.NewLine}Incluir mesmo assim?"))
+            valid = valid.Except(unreachable).ToList();
+
+        foreach (var v in valid) _extraTargets.Add(v);
+        if (valid.Count > 0) SaveAll();
     }
 
     private void BtnAddIgnoredCopy_Click(object sender, RoutedEventArgs e)
     {
-        var text = InputDialog.Prompt(this, "Ignorar cópia", "Trecho do nome da versão = rótulo (ex.: 74.150.100 = Mazza  ou  40.05 = Cópia específica):");
+        var text = InputDialog.Prompt(this, "Ignorar cópia", "Trecho do nome da versão = rótulo (ex.: 74.150.100 = Mazza  ou  40.05 = Cópia específica). Para várias, separe com ;");
         if (text is null) return;
-        if (CopyIgnore.Parse(text) is not { } rule)
+        var added = 0;
+        var bad = new List<string>();
+        foreach (var item in SettingsView.SplitItems(text))
         {
-            MessageDialog.Info(this, "Ignorar cópia", "Use só números separados por ponto, como 74.150.100 ou 40.05, e se quiser um rótulo depois do =.");
-            return;
+            if (CopyIgnore.Parse(item) is not { } rule) { bad.Add(item); continue; }
+            var formatted = CopyIgnore.Format(rule);
+            if (SettingsView.IsDuplicate(_ignoredCopies, formatted)) continue;
+            _ignoredCopies.Add(formatted);
+            added++;
         }
-        var formatted = CopyIgnore.Format(rule);
-        if (_ignoredCopies.Any(x => string.Equals(x, formatted, StringComparison.OrdinalIgnoreCase))) return;
-        _ignoredCopies.Add(formatted);
-        SaveAll();
+        if (bad.Count > 0)
+            MessageDialog.Info(this, "Ignorar cópia", "Use só números separados por ponto, como 74.150.100 ou 40.05, e se quiser um rótulo depois do =. Não aceito: " + string.Join("; ", bad));
+        if (added > 0) SaveAll();
     }
 
     private void BtnDelIgnoredCopy_Click(object sender, RoutedEventArgs e) =>
@@ -1919,18 +1949,22 @@ public partial class MainWindow : Window
         button.IsEnabled = false;
         target.Text = "Testando…";
         target.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextMutedBrush");
+        var userCts = BeginTests();
+        _testWatch[target] = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(userCts.Token);
+            cts.CancelAfter(TimeSpan.FromSeconds(90));
             ShowTest(target, await test(cts.Token));
         }
+        catch (OperationCanceledException) when (userCts.IsCancellationRequested) { ShowTest(target, ConnectionTestResult.Fail("cancelado.")); }
         catch (OperationCanceledException) { ShowTest(target, ConnectionTestResult.Fail("sem resposta (tempo esgotado).")); }
         catch (Exception ex)
         {
             AppLog.Warn("Teste de conexao falhou.", ex);
             ShowTest(target, ConnectionTestResult.Fail(ex.Message));
         }
-        finally { button.IsEnabled = true; }
+        finally { button.IsEnabled = true; EndTests(); }
     }
 
     private async void BtnTestSvn_Click(object sender, RoutedEventArgs e) =>
@@ -1940,10 +1974,10 @@ public partial class MainWindow : Window
         await SafeAsync(() => RunTestAsync(btnTestJenkins, txtJenkinsTest, ct => ConnectionTester.TestJenkinsAsync(_settings, ct)), "Teste do Jenkins");
 
     private async void BtnTestMySql_Click(object sender, RoutedEventArgs e) =>
-        await SafeAsync(() => RunTestAsync(btnTestMySql, txtDbTest, ct => ConnectionTester.TestMySqlAsync(_settings, ct)), "Teste do MySQL");
+        await SafeAsync(() => RunTestAsync(btnTestMySql, txtMySqlTest, ct => ConnectionTester.TestMySqlAsync(_settings, ct)), "Teste do MySQL");
 
     private async void BtnTestDiario_Click(object sender, RoutedEventArgs e) =>
-        await SafeAsync(() => RunTestAsync(btnTestDiario, txtDbTest, ct => ConnectionTester.TestDiarioAsync(_settings, ct)), "Teste do Diário");
+        await SafeAsync(() => RunTestAsync(btnTestDiario, txtDiarioTest, ct => ConnectionTester.TestDiarioAsync(_settings, ct)), "Teste do Diário");
 
     private async void BtnTestFolders_Click(object sender, RoutedEventArgs e) =>
         await SafeAsync(() => RunTestAsync(btnTestFolders, txtFoldersTest, _ =>

@@ -475,12 +475,16 @@ fechamento em andamento, o app pergunta antes, porque sair cancela os fechamento
 
 ## Tela de Configurações
 
-- **Índice à esquerda** (Repositório SVN, Jenkins, Pastas, Tempos e automação, Cópia, Scripts DDL): clique para rolar até a seção.
-- **Selo de status** nos cartões SVN, Jenkins, Pastas e DDL: "Não testado" até você usar o botão **Testar**, que fica no cabeçalho do cartão (os testes só leem).
+- **Barra no topo:** mostra "Tudo salvo" ou "Alterações não salvas (N seções)" e tem **Salvar** (Ctrl+S), **Descartar** (volta os campos de texto e caixas ao último valor salvo; as listas já gravam na hora) e **Testar tudo**. O cartão alterado ganha borda de destaque. Os demais gatilhos de salvamento (incluir/remover item, fechar o app etc.) continuam como antes.
+- **Índice à esquerda** (Repositório SVN, Jenkins, Pastas, Tempos e automação, Cópia, Scripts DDL): clique para rolar até a seção; a seção em tela fica em destaque e cada item mostra ✓ (testado), ✗ (falhou), ● (alterado) ou ⚠ (campo inválido). **Alt+1 a Alt+6** vão direto à seção; **Ctrl+F** busca (acentos e maiúsculas não importam; filtra por seção). Em janela estreita o índice encolhe.
+- **Selos de status** nos cartões: SVN, Jenkins, Pastas, MySQL e Diário mostram hora e tempo do teste (ex.: "✓ Conectado · 14:32 · 230 ms") e viram "Alterado desde o teste" se o campo mudar depois. Tempos mostra se os valores são válidos; Cópia, quantos destinos e regras (e quantos destinos estão sem acesso).
+- **Testar tudo** roda SVN, Jenkins, Pastas, MySQL e Diário em sequência (somente leitura), com indicador de progresso e **Cancelar testes**. O resumo ("4 de 5 OK; Jenkins falhou") leva à primeira seção que falhou ao clicar.
 - **Procurar…** ao lado das pastas de geração, de controle e de atualização.
-- **Validação ao sair do campo:** URLs inválidas, minutos fora de 5 a 1440 e pastas que não existem (ou não respondem em 4 s) ficam com borda vermelha e a mensagem embaixo. É só um aviso: nada é bloqueado.
-- **Senha do Jenkins:** o botão de olho mostra ou oculta o que foi digitado. A senha continua guardada protegida pelo Windows.
-- O salvamento não mudou.
+- **Validação ao digitar:** URLs inválidas, minutos fora de 5 a 1440 e pastas que não existem (ou não respondem em 4 s) ficam com borda vermelha e "⚠ mensagem" embaixo, cerca de 0,7 s depois de parar de digitar. **Salvar** e **Testar tudo** não seguem com campo inválido: rolam até o primeiro erro e focam nele. Abaixo dos minutos aparecem as próximas verificações.
+- **Listas** (diretórios, usuários ignorados, destinos de cópia, regras de cópia ignorada): contagem e dica quando vazia, **Delete** remove, **duplo clique** edita, o botão de incluir aceita vários itens separados por `;` e recusa duplicados. Os destinos de cópia mostram quais pastas estão acessíveis.
+- **Scripts DDL:** selos separados de MySQL e Diário, resumo somente leitura do servidor/banco/versão (nunca a senha) e o botão **Abrir Scripts a rodar**, onde essas conexões são configuradas.
+- **Senha do Jenkins:** o botão de olho mostra ou oculta o que foi digitado. A senha continua guardada protegida pelo Windows (DPAPI), só com **Lembrar** marcado.
+- Nada disso muda o que o app lê ou grava: os testes só leem e nenhum script é executado em banco algum.
 
 ## Lista de monitoramentos
 

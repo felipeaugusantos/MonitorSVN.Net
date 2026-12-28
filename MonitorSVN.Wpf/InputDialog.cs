@@ -8,7 +8,7 @@ public sealed class InputDialog : Window
 {
     private readonly TextBox _box = new();
 
-    private InputDialog(string title, string caption)
+    private InputDialog(string title, string caption, string initial = "")
     {
         Title = title;
         Width = 520;
@@ -40,13 +40,14 @@ public sealed class InputDialog : Window
         panel.Children.Add(buttons);
         Content = panel;
 
-        Loaded += (_, _) => _box.Focus();
+        _box.Text = initial;
+        Loaded += (_, _) => { _box.Focus(); _box.SelectAll(); };
     }
 
     /// <returns>O texto digitado, ou null se cancelado ou vazio.</returns>
-    public static string? Prompt(Window owner, string title, string caption)
+    public static string? Prompt(Window owner, string title, string caption, string initial = "")
     {
-        var dialog = new InputDialog(title, caption) { Owner = owner };
+        var dialog = new InputDialog(title, caption, initial) { Owner = owner };
         if (dialog.ShowDialog() != true) return null;
         var text = dialog._box.Text.Trim();
         return text.Length == 0 ? null : text;
