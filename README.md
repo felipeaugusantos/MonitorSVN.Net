@@ -362,7 +362,12 @@ Ctrl+C, Ctrl+V e digitar letras continuam normais. Para leitor de tela, botões 
 
 ### Sobre e aviso de versão nova
 
-O botão **Sobre** mostra o ícone, a versão, a data de compilação, a máquina, o caminho e o **SHA-256** do executável, os botões **Abrir** das pastas de dados e de logs e **Copiar informações** (para mandar ao suporte). Os avisos por e-mail e Chat levam a versão do app no rodapé.
+O botão **Sobre** (ou **F1**) tem duas abas.
+
+- **Informações:** ícone, versão em etiqueta, data de compilação, desenvolvedor e máquina, e a seção *Arquivos* com o caminho do executável, o **SHA-256** (calculado na hora, com o botão Copiar liberado quando termina) e as pastas de dados e de logs. Cada caminho tem **Copiar** e **Abrir** (o texto longo é cortado; o inteiro aparece no tooltip).
+- **Atalhos:** lista com busca, com as teclas em etiquetas.
+- No alto fica uma **faixa de atualização**: amarela com **Abrir pasta** quando há versão nova, verde quando não há, cinza quando a pasta de atualização não está configurada.
+- **Copiar informações** (ou **Ctrl+C**, fora de campos de texto) copia versão, máquina, executável e SHA-256 para mandar ao suporte. **Esc** fecha.
 
 Para ser avisado de versão nova, preencha **Pasta de atualização** (aba *Configurações*, cartão *Pastas*) com a pasta de rede onde fica o `MonitorSVN.exe` novo. Ao abrir o app e depois de cada varredura ele lê a versão desse arquivo (só lê; nunca copia nem executa). Se for mais nova, aparece **Nova versão vX** no rodapé (clique abre o *Sobre*) e um aviso na *Central de avisos*. A atualização é manual: feche o app e copie o arquivo.
 
