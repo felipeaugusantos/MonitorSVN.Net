@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -31,7 +32,8 @@ public sealed class ResumoWindow : Window
     private bool _jobsLoaded;
     private bool _jobsFailed;
     private bool _loadingJobs;
-    private int _selected = 1;
+    private static int s_period = 1;   // periodo escolhido, lembrado so enquanto o app esta aberto
+    private int _selected = s_period;
     private DateTime _customFrom = DateTime.Today.AddDays(-6);
     private DateTime _customTo = DateTime.Today;
     private Summary _summary = null!;
@@ -40,8 +42,23 @@ public sealed class ResumoWindow : Window
     private IReadOnlyList<ReleaseRow> _allReleases = Array.Empty<ReleaseRow>();
     private SummaryExtras.ReleaseFilter _releaseFilter = SummaryExtras.ReleaseFilter.All;
 
+    private readonly TextBlock _headline = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel _attention = new() { Margin = new Thickness(0, 6, 0, 0) };
+    private readonly List<System.Windows.Shapes.Polyline> _sparks = new();
+    private readonly CheckBox _compare = new() { Content = "Comparar com o período anterior", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Mostra, tracejado, o mesmo número de dias logo antes deste período" };
+    private readonly CheckBox _onlyErrAuthors = new() { Content = "Só com erro", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Canvas _overlay = new() { Height = ChartHeight, IsHitTestVisible = false };
+    private (string Title, List<LogEntry> Rows)? _detailCustom;
+    private readonly List<string> _recentExports = new();
+    private ContextMenu _exportMenu = null!;
+    private Grid _twoGrid = null!;
+    private Border _dayCardRef = null!, _authorCardRef = null!;
+    private bool _stacked;
+    private bool _prevAvailable;
+    private string _jobsError = "";
+    private int[] _curSeries = [], _prevSeries = [];
     private readonly List<Button> _periodButtons = new();
-    private readonly Button _customButton = new() { Content = "Escolher…", MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Escolher um intervalo de datas (até 90 dias)" };
+    private readonly Button _customButton = new() { Content = "Escolher…", MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Escolher um intervalo de datas (até 90 dias) — tecla 5" };
     private readonly TextBlock _periodText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
     private readonly (string Label, string Accent, SummaryGroup? Group)[] _cardSpecs =
     {
@@ -170,7 +187,7 @@ public sealed class ResumoWindow : Window
         for (var i = 0; i < Periods.Length; i++)
         {
             var index = i;
-            var b = new Button { Content = Periods[i].Text, MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0), ToolTip = $"{Periods[i].Text} (tecla {i + 1})" };
+            var b = new Button { Content = Periods[i].Text, MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0), ToolTip = $"{Periods[i].Text} (tecla {i + 1}; setas ← → trocam)" };
             AutomationProperties.SetName(b, "Período: " + Periods[i].Text);
             b.Click += (_, _) => SelectPeriod(index);
             _periodButtons.Add(b);
@@ -239,10 +256,14 @@ public sealed class ResumoWindow : Window
         var chartHead = new Grid { Margin = new Thickness(0, 0, 0, 4) };
         chartHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         chartHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var chartTitle = UiKit.FieldLabel("Commits por dia (clique numa barra para ver o dia na tabela)");
+        var chartTitle = UiKit.FieldLabel("Commits por dia (clique ou Enter numa barra para ver o dia; setas ← → percorrem)");
         chartTitle.VerticalAlignment = VerticalAlignment.Center;
         chartTitle.Margin = new Thickness(0);
         var modes = new StackPanel { Orientation = Orientation.Horizontal };
+        AutomationProperties.SetName(_compare, "Comparar com o período anterior");
+        _compare.Checked += (_, _) => DrawChart(_summary);
+        _compare.Unchecked += (_, _) => DrawChart(_summary);
+        modes.Children.Add(_compare);
         foreach (var (text, mode) in new[] { ("Commits", 0), ("Só erros", 1) })
         {
             var m = mode;
@@ -277,6 +298,9 @@ public sealed class ResumoWindow : Window
         chartHost.Children.Add(labels);
         chartHost.Children.Add(lines);
         chartHost.Children.Add(_chart);
+        Grid.SetColumn(_overlay, 1);
+        chartHost.Children.Add(_overlay);
+        _chart.SizeChanged += (_, _) => DrawOverlay();
 
         _chartSection.Children.Add(chartHead);
         _chartSection.Children.Add(chartHost);
@@ -298,9 +322,15 @@ public sealed class ResumoWindow : Window
         var authorTitle = UiKit.FieldLabel("Por autor (clique no título da coluna para ordenar)");
         authorTitle.VerticalAlignment = VerticalAlignment.Center;
         authorTitle.Margin = new Thickness(0);
-        Grid.SetColumn(_authorSearch, 1);
+        var authorTools = new StackPanel { Orientation = Orientation.Horizontal };
+        authorTools.Children.Add(_onlyErrAuthors);
+        authorTools.Children.Add(_authorSearch);
+        AutomationProperties.SetName(_onlyErrAuthors, "Só autores com erro");
+        _onlyErrAuthors.Checked += (_, _) => ApplyAuthors();
+        _onlyErrAuthors.Unchecked += (_, _) => ApplyAuthors();
+        Grid.SetColumn(authorTools, 1);
         authorHead.Children.Add(authorTitle);
-        authorHead.Children.Add(_authorSearch);
+        authorHead.Children.Add(authorTools);
         AutomationProperties.SetName(_authorSearch, "Buscar autor");
         var authorPanel = new StackPanel();
         authorPanel.Children.Add(authorHead);
@@ -318,6 +348,9 @@ public sealed class ResumoWindow : Window
         var authorCard = UiKit.Card(authorPanel, new Thickness(0));
         UiKit.Place(two, dayCard, 0, 0);
         UiKit.Place(two, authorCard, 2, 0);
+        _twoGrid = two;
+        _dayCardRef = dayCard;
+        _authorCardRef = authorCard;
 
         // ---- releases
         _releaseSection.Children.Add(UiKit.FieldLabel("Releases: a última de cada versão vai para VERSOES; as anteriores, para _VERSOES_INDIVIDUAIS"));
@@ -350,6 +383,11 @@ public sealed class ResumoWindow : Window
         _releaseSection.Children.Add(_releaseEmpty);
         var releaseCard = UiKit.Card(_releaseSection, new Thickness(0, 0, 0, 0));
 
+        var headStack = new StackPanel();
+        headStack.Children.Add(_headline);
+        headStack.Children.Add(_attention);
+        AutomationProperties.SetLiveSetting(_headline, AutomationLiveSetting.Polite);
+        _content.Children.Add(UiKit.Card(headStack, new Thickness(0, 0, 0, 12)));
         _content.Children.Add(cards);
         _content.Children.Add(_detailCard);
         _content.Children.Add(chartCard);
@@ -369,8 +407,8 @@ public sealed class ResumoWindow : Window
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
         var refresh = new Button { Content = "Atualizar (F5)", Padding = new Thickness(14, 0, 14, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Relê o histórico e consulta o Jenkins de novo" };
         refresh.Click += async (_, _) => await RefreshAllAsync();
-        var copySummary = new Button { Content = "Copiar resumo", Padding = new Thickness(14, 0, 14, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Copia os indicadores do período em texto, para colar em e-mail ou chat (Ctrl+C)" };
-        copySummary.Click += (_, _) => Copy(SummaryExtras.SummaryText(_summary), "Resumo copiado.");
+        var copySummary = new Button { Content = "Copiar resumo", Padding = new Thickness(14, 0, 14, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Mostra o texto do período para você escolher o que incluir e copiar, em e-mail ou chat (Ctrl+C)" };
+        copySummary.Click += (_, _) => ShowCopyPreview();
         var export = new Button { Content = "Exportar ▾", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0),
                                   ToolTip = "Salva dados do período em CSV para abrir no Excel (Ctrl+E)" };
         var menu = new ContextMenu { PlacementTarget = export, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
@@ -382,8 +420,9 @@ public sealed class ResumoWindow : Window
             menu.Items.Add(mi);
         }
         export.ContextMenu = menu;
-        export.Click += (_, _) => menu.IsOpen = true;
-        _openExportMenu = () => menu.IsOpen = true;
+        _exportMenu = menu;
+        export.Click += (_, _) => { RebuildExportMenu(); menu.IsOpen = true; };
+        _openExportMenu = () => { RebuildExportMenu(); menu.IsOpen = true; };
         AutomationProperties.SetName(export, "Exportar CSV");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(refresh);
@@ -412,6 +451,9 @@ public sealed class ResumoWindow : Window
         Content = root;
 
         foreach (var g in new[] { _dayGrid, _authorGrid, _releases, _detailGrid }) ForwardWheel(g);
+        WireDrillDown();
+        SizeChanged += (_, _) => ApplyLayout();
+        AutomationProperties.SetLiveSetting(_stamp, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(_dayGrid, "Commits por dia");
         AutomationProperties.SetName(_authorGrid, "Commits por autor");
         AutomationProperties.SetName(_releases, "Releases por versão");
@@ -456,6 +498,13 @@ public sealed class ResumoWindow : Window
         text.Children.Add(value);
         text.Children.Add(delta);
         text.Children.Add(sub);
+        if (index <= 2)   // commits, gerados e erros ganham a linha do periodo (so enfeite: o numero e o texto dizem tudo)
+        {
+            var spark = new System.Windows.Shapes.Polyline { Height = 22, Stretch = Stretch.Fill, StrokeThickness = 1.5, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+            spark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, accent);
+            _sparks.Add(spark);
+            text.Children.Add(spark);
+        }
         var inner = new DockPanel();
         DockPanel.SetDock(accentBar, Dock.Left);
         inner.Children.Add(accentBar);
@@ -486,7 +535,7 @@ public sealed class ResumoWindow : Window
         if (variation is null) d.Visibility = Visibility.Collapsed;
         else
         {
-            d.Text = $"{variation.Text} vs. {against}";
+            d.Text = $"{variation.Text} vs. {against}" + (SummaryInsights.VariationWord(variation) is { Length: > 0 } word ? $" ({word})" : "");
             d.SetResourceReference(TextBlock.ForegroundProperty, variation.Trend switch
             {
                 Trend.Better => "SuccessBrush",
@@ -503,6 +552,7 @@ public sealed class ResumoWindow : Window
     {
         if (index == _selected) return;
         _selected = index;
+        if (index < CustomIndex) s_period = index;
         UpdatePeriodButtons();
         Refresh();
     }
@@ -701,7 +751,11 @@ public sealed class ResumoWindow : Window
 
         var onlyErrors = _chartMode == 1;
         var byDay = s.ByDay.ToDictionary(d => d.Day);
-        var max = Math.Max(1, s.ByDay.Select(d => onlyErrors ? d.Errors : d.Commits).DefaultIfEmpty(0).Max());
+        var seriesMode = onlyErrors ? 2 : 0;
+        _curSeries = SummaryInsights.DailySeries(_entries, s.From, days, seriesMode);
+        var comparing = _compare.IsChecked == true && _prevAvailable;
+        _prevSeries = comparing ? SummaryInsights.PreviousSeries(_entries, s.From, days, seriesMode) : [];
+        var max = Math.Max(1, Math.Max(_curSeries.DefaultIfEmpty(0).Max(), _prevSeries.DefaultIfEmpty(0).Max()));
         _maxLabel.Text = max.ToString();
         _midLabel.Text = max >= 2 ? (max / 2).ToString() : "";
         for (var i = 0; i < days; i++)
@@ -713,12 +767,13 @@ public sealed class ResumoWindow : Window
             var errors = stat?.Errors ?? 0;
             var others = commits - generated - errors;
             var isToday = day == DateTime.Today;
-            var tip = $"{day:dd/MM/yyyy (ddd)}{(isToday ? " - hoje" : "")}\n{commits} commit(s): {generated} gerado(s), {errors} com erro, {others} outro(s)";
+            var tip = $"{day:dd/MM/yyyy (ddd)}{(isToday ? " - hoje" : "")}\n{commits} commit(s): {generated} gerado(s), {errors} com erro, {others} outro(s)"
+                      + (comparing && i < _prevSeries.Length ? $"\nDia equivalente do período anterior: {_prevSeries[i]}" : "");
 
             var column = new Grid
             {
                 Margin = new Thickness(days > 30 ? 0.5 : 2, 0, days > 30 ? 0.5 : 2, 0), Background = Brushes.Transparent,
-                ToolTip = tip, Cursor = commits > 0 ? Cursors.Hand : Cursors.Arrow
+                ToolTip = tip, Cursor = commits > 0 ? Cursors.Hand : Cursors.Arrow, Focusable = true
             };
             ToolTipService.SetInitialShowDelay(column, 100);
             AutomationProperties.SetName(column, tip.Replace("\n", ": "));
@@ -729,9 +784,20 @@ public sealed class ResumoWindow : Window
             }
             Rest();
             column.MouseEnter += (_, _) => column.SetResourceReference(Panel.BackgroundProperty, "HoverBrush");
-            column.MouseLeave += (_, _) => Rest();
+            column.MouseLeave += (_, _) => { if (!column.IsKeyboardFocused) Rest(); };
+            column.GotKeyboardFocus += (_, _) => column.SetResourceReference(Panel.BackgroundProperty, "SelectionBrush");
+            column.LostKeyboardFocus += (_, _) => Rest();
             var captured = day;
             column.MouseLeftButtonUp += (_, _) => SelectDay(captured);
+            column.KeyDown += (_, e) =>
+            {
+                if (e.Key is Key.Enter or Key.Space) { e.Handled = true; SelectDay(captured); }
+                else if (e.Key is Key.Left or Key.Right)
+                {
+                    e.Handled = true;
+                    column.MoveFocus(new TraversalRequest(e.Key == Key.Right ? FocusNavigationDirection.Next : FocusNavigationDirection.Previous));
+                }
+            };
 
             var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
             // de cima para baixo: Outros, Erros, Gerados (os gerados ficam na base); no modo "so erros", so os erros
@@ -755,18 +821,63 @@ public sealed class ResumoWindow : Window
             _chart.Children.Add(column);
         }
 
-        // eixo: primeiro, do meio e ultimo dia
-        for (var i = 0; i < 3; i++) _chartAxis.ColumnDefinitions.Add(new ColumnDefinition());
-        void Axis(string text, int col, HorizontalAlignment align)
+        // eixo: varias datas (primeira e ultima sempre), espacadas por igual
+        var ticks = SummaryInsights.AxisTicks(s.From, days, SummaryInsights.AxisLabelCount(days));
+        for (var i = 0; i < ticks.Count; i++) _chartAxis.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var i = 0; i < ticks.Count; i++)
         {
-            var t = new TextBlock { Text = text, FontSize = 11, HorizontalAlignment = align };
+            var last = i == ticks.Count - 1;
+            var text = ticks[i].Text + (last && s.To == DateTime.Today ? " (hoje)" : "");
+            var t = new TextBlock
+            {
+                Text = text, FontSize = 11,
+                HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : last ? HorizontalAlignment.Right : HorizontalAlignment.Center
+            };
             t.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-            Grid.SetColumn(t, col);
+            Grid.SetColumn(t, i);
             _chartAxis.Children.Add(t);
         }
-        Axis(s.From.ToString("dd/MM"), 0, HorizontalAlignment.Left);
-        Axis(s.From.AddDays(days / 2).ToString("dd/MM"), 1, HorizontalAlignment.Center);
-        Axis($"{s.To:dd/MM}{(s.To == DateTime.Today ? " (hoje)" : "")}   (máx. {max}/dia)", 2, HorizontalAlignment.Right);
+
+        // legenda: media e periodo anterior
+        var avg = SummaryInsights.Average(_curSeries);
+        var extra = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Text = $"Média {avg:0.#}/dia (traço fino) · máx. {max}/dia" + (comparing ? " · tracejado grosso: período anterior" : "") };
+        extra.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        if (_legendHost.Child is StackPanel lp) lp.Children.Add(extra);
+        DrawOverlay();
+    }
+
+    /// <summary>Linha da media e (se ligado) linha tracejada do periodo anterior, por cima das barras.</summary>
+    private void DrawOverlay()
+    {
+        _overlay.Children.Clear();
+        var n = _curSeries.Length;
+        var w = _chart.ActualWidth;
+        if (n <= 1 || w <= 0) return;
+        var max = Math.Max(1, Math.Max(_curSeries.Max(), _prevSeries.DefaultIfEmpty(0).Max()));
+        double Y(double v) => ChartHeight - 1 - (ChartHeight - 2) * v / max;
+
+        var avgY = Y(SummaryInsights.Average(_curSeries));
+        var avg = new System.Windows.Shapes.Line { X1 = 0, X2 = w, Y1 = avgY, Y2 = avgY, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 3 } };
+        avg.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextMutedBrush");
+        _overlay.Children.Add(avg);
+
+        if (_prevSeries.Length == n)
+        {
+            var line = new System.Windows.Shapes.Polyline { StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 4, 3 }, StrokeLineJoin = PenLineJoin.Round };
+            line.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PrimaryBrush");
+            for (var i = 0; i < n; i++) line.Points.Add(new Point((i + 0.5) * w / n, Y(_prevSeries[i])));
+            _overlay.Children.Add(line);
+        }
+    }
+
+    /// <summary>Linha pequena da evolucao diaria dentro do cartao (enfeite; some quando nao ha o que mostrar).</summary>
+    private static void DrawSpark(System.Windows.Shapes.Polyline spark, int[] series)
+    {
+        spark.Points.Clear();
+        if (series.Length < 2 || series.Max() == 0) { spark.Visibility = Visibility.Collapsed; return; }
+        var max = series.Max();
+        for (var i = 0; i < series.Length; i++) spark.Points.Add(new Point(i * 100.0 / (series.Length - 1), 100 - series[i] * 100.0 / max));
+        spark.Visibility = Visibility.Visible;
     }
 
     /// <summary>Clicar numa barra seleciona o dia na tabela "Por dia".</summary>
@@ -785,6 +896,7 @@ public sealed class ResumoWindow : Window
     private void ToggleDetail(SummaryGroup? group)
     {
         _detailGroup = group is { } g && g == _detailGroup ? null : group;
+        _detailCustom = null;
         RefreshDetail();
         if (_detailGroup is not null) _detailCard.BringIntoView();
     }
@@ -797,10 +909,15 @@ public sealed class ResumoWindow : Window
             _cards[i].Card.SetResourceReference(Border.BorderBrushProperty, selected ? "PrimaryBrush" : "BorderBrush");
             _cards[i].Card.BorderThickness = new Thickness(selected ? 2 : 1);
         }
-        if (_detailGroup is not { } group) { _detailCard.Visibility = Visibility.Collapsed; return; }
+        if (_detailGroup is null && _detailCustom is null) { _detailCard.Visibility = Visibility.Collapsed; return; }
         var (from, to) = Range();
-        var rows = SummaryExtras.Select(_entries, from, to, group);
-        _detailTitle.Text = $"{SummaryExtras.GroupTitle(group)}: {rows.Count} commit(s)";
+        List<LogEntry> rows;
+        if (_detailCustom is { } custom) { rows = custom.Rows; _detailTitle.Text = $"{custom.Title}: {rows.Count} commit(s)"; }
+        else
+        {
+            rows = SummaryExtras.Select(_entries, from, to, _detailGroup!.Value);
+            _detailTitle.Text = $"{SummaryExtras.GroupTitle(_detailGroup.Value)}: {rows.Count} commit(s)";
+        }
         _detailGrid.ItemsSource = rows;
         _detailGrid.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _detailEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -896,7 +1013,7 @@ public sealed class ResumoWindow : Window
         {
             Title = "Exportar CSV",
             Filter = "CSV (*.csv)|*.csv",
-            FileName = $"MonitorSVN-{prefix}-{DateTime.Now:yyyyMMdd}-{(to - from).Days + 1}d.csv",
+            FileName = SummaryInsights.ExportFileName(prefix, from, to),
             DefaultExt = ".csv",
             OverwritePrompt = true
         };
@@ -906,6 +1023,9 @@ public sealed class ResumoWindow : Window
         {
             CsvExporter.Save(dialog.FileName, csv);
             AppLog.Info($"CSV exportado ({prefix}): {dialog.FileName} ({rows} linhas).");
+            _recentExports.Remove(dialog.FileName);
+            _recentExports.Insert(0, dialog.FileName);
+            if (_recentExports.Count > 5) _recentExports.RemoveAt(5);
             ShowBanner($"{rows} linha(s) salvas em {dialog.FileName}", "ok", dialog.FileName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -925,12 +1045,176 @@ public sealed class ResumoWindow : Window
         else if (ctrl && e.Key == Key.C && !typing && Keyboard.FocusedElement is not DataGrid and not DataGridCell)
         {
             e.Handled = true;
-            Copy(SummaryExtras.SummaryText(_summary), "Resumo copiado.");
+            ShowCopyPreview();
         }
         else if (!typing && Keyboard.Modifiers == ModifierKeys.None)
         {
-            var n = e.Key switch { Key.D1 or Key.NumPad1 => 1, Key.D2 or Key.NumPad2 => 2, Key.D3 or Key.NumPad3 => 3, Key.D4 or Key.NumPad4 => 4, _ => 0 };
-            if (n > 0) { e.Handled = true; SelectPeriod(n - 1); }
+            var n = e.Key switch { Key.D1 or Key.NumPad1 => 1, Key.D2 or Key.NumPad2 => 2, Key.D3 or Key.NumPad3 => 3, Key.D4 or Key.NumPad4 => 4, Key.D5 or Key.NumPad5 => 5, _ => 0 };
+            if (n is >= 1 and <= 4) { e.Handled = true; SelectPeriod(n - 1); }
+            else if (n == 5) { e.Handled = true; ChooseRange(); }
+            else if (e.Key is Key.Left or Key.Right && Keyboard.FocusedElement is Button fb && _periodButtons.IndexOf(fb) is var fi and >= 0 and < 4)
+            {
+                e.Handled = true;
+                var next = SummaryInsights.StepPeriod(fi, e.Key == Key.Right ? 1 : -1, 4);
+                SelectPeriod(next);
+                _periodButtons[next].Focus();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ tabelas: detalhe, menus e layout
+
+    private void WireDrillDown()
+    {
+        // duplo clique / Enter numa linha abre os commits dela no mesmo painel dos indicadores
+        void Open(DataGrid g, Action<object> action)
+        {
+            g.MouseDoubleClick += (_, e) => { if (RowOf(e.OriginalSource) && g.SelectedItem is { } it) action(it); };
+            g.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && g.SelectedItem is { } it) { e.Handled = true; action(it); } };
+        }
+        Open(_dayGrid, it => ShowDayDetail((DayStat)it));
+        Open(_authorGrid, it => ShowAuthorDetail((AuthorStat)it));
+
+        AttachMenu(_dayGrid, ("Ver os commits do dia", it => ShowDayDetail((DayStat)it)),
+            ("Copiar a linha", it => { var d = (DayStat)it; Copy($"{d.Day:dd/MM/yyyy}\t{d.Commits}\t{d.Generated}\t{d.Errors}\t{d.AvgText}", "Linha copiada."); }));
+        AttachMenu(_authorGrid, ("Ver os commits do autor", it => ShowAuthorDetail((AuthorStat)it)),
+            ("Copiar a linha", it => { var a = (AuthorStat)it; Copy($"{a.Author}\t{a.Commits}\t{a.Errors}\t{a.RateText}", "Linha copiada."); }));
+        AttachMenu(_releases, ("Copiar a versão (última)", it => Copy(((ReleaseRow)it).Latest, "Versão copiada.")),
+            ("Copiar a linha", it => { var r = (ReleaseRow)it; Copy($"{r.Group}\t{r.Latest}\t{r.Generated}\t{r.StateText}\t{r.Where}", "Linha copiada."); }));
+    }
+
+    private static bool RowOf(object source) =>
+        source is DependencyObject d && FindAncestor<DataGridRow>(d) is not null;
+
+    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d is not null && d is not T) d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        return d as T;
+    }
+
+    private static void AttachMenu(DataGrid grid, params (string Text, Action<object> Do)[] items)
+    {
+        var menu = new ContextMenu();
+        foreach (var (text, act) in items)
+        {
+            var mi = new MenuItem { Header = text };
+            mi.Click += (_, _) => { if (grid.SelectedItem is { } it) act(it); };
+            menu.Items.Add(mi);
+        }
+        grid.ContextMenu = menu;
+        grid.PreviewMouseRightButtonDown += (_, e) =>
+        {
+            if (FindAncestor<DataGridRow>(e.OriginalSource as DependencyObject) is { } row) row.IsSelected = true;
+            else e.Handled = true;   // fora das linhas: sem menu
+        };
+    }
+
+    private void ShowDayDetail(DayStat d)
+    {
+        _detailGroup = null;
+        _detailCustom = ($"Commits de {d.Day:dd/MM/yyyy}", SummaryInsights.ForDay(_entries, d.Day));
+        RefreshDetail();
+        _detailCard.BringIntoView();
+    }
+
+    private void ShowAuthorDetail(AuthorStat a)
+    {
+        var (from, to) = Range();
+        _detailGroup = null;
+        _detailCustom = ($"Commits de {a.Author}", SummaryInsights.ForAuthor(_entries, from, to, a.Author));
+        RefreshDetail();
+        _detailCard.BringIntoView();
+    }
+
+    /// <summary>Em janela estreita as tabelas "Por dia" e "Por autor" ficam uma sobre a outra.</summary>
+    private void ApplyLayout()
+    {
+        var narrow = ActualWidth > 0 && ActualWidth < 900;
+        if (narrow == _stacked) return;
+        _stacked = narrow;
+        _twoGrid.ColumnDefinitions.Clear();
+        _twoGrid.RowDefinitions.Clear();
+        if (narrow)
+        {
+            _twoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _twoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _twoGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
+            _twoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumn(_dayCardRef, 0); Grid.SetRow(_dayCardRef, 0);
+            Grid.SetColumn(_authorCardRef, 0); Grid.SetRow(_authorCardRef, 2);
+        }
+        else
+        {
+            _twoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 330 });
+            _twoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            _twoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 330 });
+            Grid.SetColumn(_dayCardRef, 0); Grid.SetRow(_dayCardRef, 0);
+            Grid.SetColumn(_authorCardRef, 2); Grid.SetRow(_authorCardRef, 0);
+        }
+    }
+
+    // ------------------------------------------------------------ copiar com previa e exportados recentes
+
+    /// <summary>Mostra o texto do resumo antes de copiar, com o que incluir; tambem copia como tabela para o Excel.</summary>
+    private void ShowCopyPreview()
+    {
+        var dlg = new Window { Title = "Copiar resumo", Width = 620, Height = 520, MinWidth = 460, MinHeight = 380, ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, FontFamily = new FontFamily("Segoe UI"), FontSize = 13 };
+        dlg.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        dlg.SetResourceReference(ForegroundProperty, "TextBrush");
+        ThemeManager.Attach(dlg);
+
+        var box = new TextBox { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.NoWrap };
+        AutomationProperties.SetName(box, "Texto do resumo");
+        var cDays = new CheckBox { Content = "Incluir por dia", Margin = new Thickness(0, 0, 14, 0) };
+        var cAuthors = new CheckBox { Content = "Incluir por autor", Margin = new Thickness(0, 0, 14, 0) };
+        var cRel = new CheckBox { Content = "Incluir releases" };
+        void Rebuild() => box.Text = SummaryInsights.ReportText(_summary, cDays.IsChecked == true, cAuthors.IsChecked == true, cRel.IsChecked == true ? _allReleases : null);
+        foreach (var c in new[] { cDays, cAuthors, cRel }) { c.Checked += (_, _) => Rebuild(); c.Unchecked += (_, _) => Rebuild(); }
+        cRel.IsEnabled = _allReleases.Count > 0;
+        Rebuild();
+
+        var copy = new Button { Content = "Copiar texto", Width = 120, Height = 34, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        copy.SetResourceReference(StyleProperty, "PrimaryButton");
+        var table = new Button { Content = "Tabela por dia", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Copia a tabela por dia separada por TAB: cola direto no Excel" };
+        var tableA = new Button { Content = "Tabela por autor", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Copia a tabela por autor separada por TAB: cola direto no Excel" };
+        var cancel = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
+        copy.Click += (_, _) => { dlg.Close(); Copy(box.Text, "Resumo copiado."); };
+        table.Click += (_, _) => { dlg.Close(); Copy(SummaryInsights.Tsv(_summary, "days"), "Tabela por dia copiada (cole no Excel)."); };
+        tableA.Click += (_, _) => { dlg.Close(); Copy(SummaryInsights.Tsv(_summary, "authors"), "Tabela por autor copiada (cole no Excel)."); };
+
+        var opts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        opts.Children.Add(cDays); opts.Children.Add(cAuthors); opts.Children.Add(cRel);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(table); buttons.Children.Add(tableA); buttons.Children.Add(copy); buttons.Children.Add(cancel);
+        var root = new DockPanel { Margin = new Thickness(20) };
+        DockPanel.SetDock(opts, Dock.Top);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(opts); root.Children.Add(buttons); root.Children.Add(box);
+        dlg.Content = root;
+        dlg.Loaded += (_, _) => copy.Focus();
+        dlg.ShowDialog();
+    }
+
+    /// <summary>Itens fixos do menu Exportar + os ultimos arquivos salvos (abrir a pasta).</summary>
+    private void RebuildExportMenu()
+    {
+        while (_exportMenu.Items.Count > 3) _exportMenu.Items.RemoveAt(3);
+        var existing = _recentExports.Where(File.Exists).ToList();
+        if (existing.Count == 0) return;
+        _exportMenu.Items.Add(new Separator());
+        _exportMenu.Items.Add(new MenuItem { Header = "Últimos arquivos (abrir a pasta)", IsEnabled = false });
+        foreach (var path in existing)
+        {
+            var p = path;
+            var mi = new MenuItem { Header = Path.GetFileName(p) };
+            mi.Click += (_, _) =>
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{p}\"") { UseShellExecute = true }); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { ShowBanner("Não foi possível abrir a pasta: " + ex.Message, "error"); }
+            };
+            _exportMenu.Items.Add(mi);
         }
     }
 
@@ -954,6 +1238,7 @@ public sealed class ResumoWindow : Window
                                       or System.Text.Json.JsonException or ArgumentException)
         {
             _jobsFailed = true;
+            _jobsError = ex is OperationCanceledException ? "tempo esgotado (15 s)" : ex.Message;
             AppLog.Warn("Resumo: nao foi possivel consultar a ultima release no Jenkins.", ex);
         }
         _loadingJobs = false;
@@ -977,7 +1262,7 @@ public sealed class ResumoWindow : Window
         _releaseProgress.Visibility = _loadingJobs ? Visibility.Visible : Visibility.Collapsed;
         _releaseRetry.Visibility = _jobsFailed ? Visibility.Visible : Visibility.Collapsed;
         var source = _loadingJobs ? "Consultando o Jenkins para saber a última release…"
-            : _jobsFailed ? "Não foi possível consultar o Jenkins (sem conexão ou tempo esgotado): a última release foi estimada só pelo que foi gerado no período."
+            : _jobsFailed ? $"Não foi possível consultar o Jenkins ({_jobsError}): a última release foi estimada só pelo que foi gerado no período."
             : r.FromJenkins ? "" : "Jenkins indisponível ou não configurado: a última release foi estimada só pelo que foi gerado no período.";
         _releaseNote.Text = $"{r.LatestCount} versão(ões) com a última release gerada, {r.OlderCount} release(s) anterior(es)" +
                             (r.Unknown > 0 ? $", {r.Unknown} sem número de build no nome (fora da regra)" : "") + "." +
@@ -1009,12 +1294,12 @@ public sealed class ResumoWindow : Window
     private void ApplyAuthors()
     {
         var all = _summary.ByAuthor;
-        var rows = SummaryExtras.FilterAuthors(all, _authorSearch.Text);
+        var rows = SummaryInsights.FilterAuthors(all, _authorSearch.Text, _onlyErrAuthors.IsChecked == true);
         _authorGrid.ItemsSource = rows;
         _authorGrid.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _authorEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _authorEmpty.Text = all.Count == 0 ? "Nenhum autor neste período." : $"Nenhum autor com “{_authorSearch.Text.Trim()}”.";
-        var filtered = !string.IsNullOrWhiteSpace(_authorSearch.Text);
+        _authorEmpty.Text = all.Count == 0 ? "Nenhum autor neste período." : _onlyErrAuthors.IsChecked == true && string.IsNullOrWhiteSpace(_authorSearch.Text) ? "Nenhum autor teve erro neste período." : $"Nenhum autor com “{_authorSearch.Text.Trim()}”.";
+        var filtered = !string.IsNullOrWhiteSpace(_authorSearch.Text) || _onlyErrAuthors.IsChecked == true;
         _authorTotal.Text = all.Count == 0 ? "" : filtered ? $"{rows.Count} de {all.Count} autor(es)" : $"{all.Count} autor(es)";
     }
 
@@ -1024,6 +1309,7 @@ public sealed class ResumoWindow : Window
         var days = (to - from).Days + 1;
         var s = SummaryCalculator.Calculate(_entries, from, to);
         _summary = s;
+        _detailCustom = null;
 
         _periodText.Text = s.From == s.To ? $"{s.From:dd/MM/yyyy}" : $"de {s.From:dd/MM/yyyy} a {s.To:dd/MM/yyyy} ({days} dias)";
         _empty.Visibility = s.Commits == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1045,6 +1331,19 @@ public sealed class ResumoWindow : Window
         SetCard(5, SummaryCalculator.Format(s.AvgCommitToReady), "tempo médio do commit à versão pronta",
             Cmp(s.AvgCommitToReady?.Ticks ?? 0, prev?.AvgCommitToReady?.Ticks, true), against);
 
+        var insight = SummaryInsights.Headline(s, prev, against);
+        _headline.Text = insight.Text;
+        _attention.Children.Clear();
+        foreach (var a in insight.Attention)
+        {
+            var t = new TextBlock { Text = "• " + a, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            t.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            _attention.Children.Add(t);
+        }
+        for (var i = 0; i < _sparks.Count; i++) DrawSpark(_sparks[i], SummaryInsights.DailySeries(_entries, from, days, i));
+        _prevAvailable = prev is not null;
+        _compare.IsEnabled = prev is not null;
+        _compare.ToolTip = prev is null ? "O histórico ainda não cobre o período anterior." : "Mostra, tracejado, o mesmo número de dias logo antes deste período";
         DrawChart(s);
         _dayGrid.ItemsSource = s.ByDay;
         _dayGrid.Visibility = s.ByDay.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

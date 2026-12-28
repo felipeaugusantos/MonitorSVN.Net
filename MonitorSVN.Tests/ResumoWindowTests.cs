@@ -44,4 +44,27 @@ public class ResumoWindowTests
             }
         });
     }
+
+    [Fact]
+    public void Window_draws_chart_extras_with_history_and_stacks_when_narrow()
+    {
+        Sta(() =>
+        {
+            var entries = new List<LogEntry>();
+            for (var d = 0; d < 20; d++)
+            {
+                var e = E("379.48.2.30.74.150.100." + d, d % 3 == 0 ? BuildStatus.Error : BuildStatus.Generated, d % 2 == 0 ? "ana" : "bia");
+                e.Timestamp = DateTime.Today.AddDays(-d);
+                entries.Add(e);
+            }
+            var w = new ResumoWindow(null!, entries, null, null) { Width = 800, Height = 700 };
+            w.ShowActivated = false;
+            w.Show();
+            w.UpdateLayout();
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            w.Width = 1100;   // volta ao layout lado a lado
+            w.UpdateLayout();
+            w.Close();
+        });
+    }
 }

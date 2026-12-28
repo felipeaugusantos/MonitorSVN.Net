@@ -804,6 +804,13 @@ reabrir o app, e cada operador tem a sua lista.
   - **Gráfico** com linhas de grade, eixo com início/meio/fim e alternância **Commits / Só erros**; clicar numa barra seleciona o dia na tabela. **Por dia** destaca o dia com mais erros; **Por autor** tem busca (**Ctrl+F**); ambas mostram o total e uma mensagem quando vazias.
   - **Releases** com filtro *Todas / Última gerada / Só anteriores* (com contagem), busca por versão e **Tentar de novo** se a consulta ao Jenkins falhar.
   - **Exportar ▾** (**Ctrl+E**): commits do período, resumo por dia ou resumo por autor, em CSV. **Copiar resumo** (**Ctrl+C**) copia os indicadores em texto. O resultado aparece num aviso na janela, com **Abrir pasta** e **Copiar caminho**. **Atualizar** (**F5**) relê o histórico e consulta o Jenkins; o rodapé mostra a hora da atualização.
+  - **Frase do período** no topo ("30 commits, 2 erros (taxa 6,7%), tempo médio 14 min. 3 commits a mais que 7 dias antes.") e pontos de atenção: pior dia, autor com mais erros, quantos em andamento.
+  - **Cartões** com mini linha da evolução diária (Commits, Gerados, Erros) e a variação com a palavra "(melhor)" ou "(pior)".
+  - **Gráfico:** caixa **Comparar com o período anterior** (linha tracejada, só quando o histórico cobre esse período), linha da média, várias datas no eixo, barras navegáveis por teclado (**← →**, **Enter** abre o dia).
+  - **Tabelas:** **Só com erro** nos autores; **duplo clique** ou **Enter** numa linha de dia ou de autor abre os commits dela no painel de detalhe; botão direito copia a linha (e nas releases, a versão).
+  - **Copiar resumo** (**Ctrl+C**) abre uma prévia com opções (por dia, por autor, releases) e os botões **Tabela por dia / por autor** (separadas por TAB, para colar no Excel). O CSV leva o período no nome e o menu **Exportar** lista os últimos 5 arquivos salvos.
+  - **Teclado:** com foco nos períodos, **← →** trocam; **5** abre *Escolher…*. O período escolhido é lembrado até fechar o app. Em janela estreita (menos de 900 px) as tabelas ficam uma sobre a outra.
+  - Tudo só lê o histórico local (e a lista de jobs do Jenkins); o único arquivo gravado é o CSV que você escolhe exportar.
   - A janela é redimensionável e rola; tem nomes para leitor de tela.
 - **Consultas** (menu no topo): [Consulta SVN](#consulta-svn) e [Scripts a rodar](#scripts-a-rodar).
 - **Sobre**: versão do programa (muda a cada publicação).
