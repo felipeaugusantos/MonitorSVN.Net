@@ -50,6 +50,9 @@ public class ParserTests
     [InlineData("padra_atualizado", false)]
     [InlineData("trunk", false)]
     [InlineData("379.48.02.REV.FECHADAs", false)]
+    [InlineData("379.48.2.30.74.150.100.C", true)]
+    [InlineData("379.48.2.30.74.150.45.C", true)]
+    [InlineData("379.48.02.30.FECHADAS", false)]
     [InlineData("379", false)]
     [InlineData("", false)]
     public void Version_names_are_numbers_with_dots_and_an_optional_suffix(string name, bool expected) =>
@@ -87,6 +90,18 @@ public class ParserTests
         var change = Assert.Single(changes);   // varios arquivos do mesmo commit = uma versao so
         Assert.Equal("379.48.2.30.74.111_VALPEMEC", change.Version);
         Assert.Equal("510734", change.Revision);
+    }
+
+    [Fact]
+    public void Copies_with_a_letter_suffix_are_separate_versions_inside_the_closed_folder()
+    {
+        var (utc, day) = Now();
+        const string dir = "/Padrao/027.18/27.18.379/379.48.02.REV.FECHADAs/379.48.02.30.FECHADAS/";
+        var xml = XmlWith(utc, dir + "379.48.2.30.74.150.45.C/a.dpk", dir + "379.48.2.30.74.150.100.C/b.dpk");
+
+        var versions = SvnLogParser.Parse(xml, dir, day, Array.Empty<string>()).Select(c => c.Version).ToList();
+
+        Assert.Equal(new[] { "379.48.2.30.74.150.100.C", "379.48.2.30.74.150.45.C" }, versions);
     }
 
     [Fact]

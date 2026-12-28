@@ -69,6 +69,8 @@ commit no SVN  →  Pendente  →  Em andamento (build no Jenkins)  →  Gerado 
      exemplo, no fim de semana) aparece na próxima varredura. Sem revisão guardada (primeira vez), parte do dia da
      última varredura. Só commits dos **últimos 7 dias** geram build.
    - Commit que apenas **apaga a pasta de uma versão** não gera build. Apagar arquivos dentro dela gera.
+   - Pasta de versão são números separados por ponto, com sufixo opcional de 1 a 3 letras (`379.48.2.30.74.150.100.C`)
+     ou `_NOME` (`..._VALPEMEC`). Cada cópia `.C` é uma versão própria, com o mesmo nome do job no Jenkins.
    - Se o diretório monitorado é um projeto único, sem pastas de versão (por exemplo `/Plugin-Reforma/`), o próprio
      diretório vira a versão.
 2. **Geração.** O app cria o job no Jenkins a partir do modelo (se ainda não existir) e dispara o build. Se a mesma

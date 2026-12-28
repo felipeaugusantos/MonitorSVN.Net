@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Xml.Linq;
 
 namespace MonitorSVN.Services;
@@ -37,7 +37,7 @@ public static class SvnLogParser
 
     /// <summary>
     /// Nome de pasta de versao: numeros separados por ponto, com sufixo opcional
-    /// (ex.: 379.48.2.30.74.150 ou 379.48.2.30.74.111_VALPEMEC). "src", "trunk" e "379.48.02.REV.FECHADAS" nao sao.
+    /// (ex.: 379.48.2.30.74.150, 379.48.2.30.74.150.100.C ou 379.48.2.30.74.111_VALPEMEC). O sufixo ".C" tem de 1 a 3 letras, para "FECHADAS" nao entrar. "src", "trunk" e "379.48.02.REV.FECHADAS" nao sao.
     /// </summary>
     public static bool IsVersionName(string name) => VersionName.IsMatch(name);
 
@@ -48,10 +48,10 @@ public static class SvnLogParser
     public static bool IsVersionDirName(string name) => VersionDirName.IsMatch(name);
 
     private static readonly System.Text.RegularExpressions.Regex VersionName =
-        new(@"^\d+(\.\d+)+([_-][A-Za-z0-9_-]+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"^\d+(\.\d+)+(\.[A-Za-z]{1,3})?([_-][A-Za-z0-9_-]+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static readonly System.Text.RegularExpressions.Regex VersionDirName =
-        new(@"^\d+(\.\d+){3,}([_-][A-Za-z0-9_-]+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"^\d+(\.\d+){3,}(\.[A-Za-z]{1,3})?([_-][A-Za-z0-9_-]+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Maior revisao do log (de qualquer autor ou dia), ou null se o log esta vazio.</summary>
     public static long? MaxRevision(string xml)
