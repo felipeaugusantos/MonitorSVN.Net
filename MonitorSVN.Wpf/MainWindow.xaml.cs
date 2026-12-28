@@ -98,14 +98,13 @@ public partial class MainWindow : Window
         _view.Filter = o =>
         {
             if (o is not LogEntry { Dismissed: false } e) return false;
-            if (_chip != ListChip.All && !ListFilter.Matches(e, _chip)) return false;
-            // pesquisando (revisao, autor ou versao): procura em todos os dias e mostra tambem as linhas recolhidas
-            if (_search.IsActive) return _search.Matches(e);
-            if (_chip != ListChip.All) return true;   // todos os dias, sem recolher grupos
-            return _grouping.IsVisible(e) &&
-                   (dtpFilter.SelectedDate is not { } day || e.Timestamp.Date == day.Date);
+            // pesquisando (revisao, autor ou versao): procura em todos os dias e mostra tambem as linhas recolhidas;
+            // com cartao ativo: todos os dias, e a seta de expandir revela tambem os commits que o cartao esconderia
+            return ListFilter.ShowRow(e, _chip, _search.IsActive, _search.IsActive && _search.Matches(e),
+                _grouping.IsVisible(e), _chip != ListChip.All && !_dayPicked ? null : dtpFilter.SelectedDate);
         };
         dtpFilter.SelectedDate = DateTime.Today;
+        _dayPicked = false;
         grid.ItemsSource = _view;
 
         InitTray();
@@ -1617,7 +1616,7 @@ public partial class MainWindow : Window
         btnClearFilters.Visibility = AnyListFilter ? Visibility.Visible : Visibility.Collapsed;
         btnEmptyClear.Visibility = AnyListFilter && grid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var hint = _search.IsActive ? "Buscando em todos os dias: o filtro de data não vale enquanto houver busca. Esc limpa o campo."
-            : _chip != ListChip.All ? $"Filtro \"{ListFilter.Label(_chip)}\": mostra todos os dias. Clique no cartão de novo para voltar."
+            : _chip != ListChip.All ? $"Filtro \"{ListFilter.Label(_chip)}\": " + (_dayPicked ? "só o dia escolhido (use Todos os dias para ver todos)." : "mostra todos os dias; escolha Hoje ou Ontem para restringir.") + " Clique no cartão de novo para voltar."
             : null;
         lblSearchHint.Text = hint ?? "";
         lblSearchHint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
@@ -1628,6 +1627,7 @@ public partial class MainWindow : Window
         _chip = ListChip.All;
         txtSearch.Clear();
         dtpFilter.SelectedDate = DateTime.Today;
+        _dayPicked = false;
         RefreshGrid();
     }
 
@@ -1637,7 +1637,12 @@ public partial class MainWindow : Window
     {
         if (sender is not FrameworkElement { Tag: string kind }) return;
         dtpFilter.SelectedDate = kind switch { "today" => DateTime.Today, "yesterday" => DateTime.Today.AddDays(-1), _ => null };
+        _dayPicked = true;   // com um cartao ativo, o dia escolhido passa a valer (antes o cartao olhava sempre todos os dias)
+        RefreshGrid();
     }
+
+    /// <summary>O usuario escolheu um dia (botoes Hoje/Ontem/Todos ou o calendario) desde a ultima limpeza dos filtros.</summary>
+    private bool _dayPicked;
 
     private bool _compactRows;
 
@@ -2102,7 +2107,11 @@ public partial class MainWindow : Window
         if (e.Key == System.Windows.Input.Key.Escape) txtSearch.Clear();
     }
 
-    private void DtpFilter_Changed(object? sender, System.Windows.Controls.SelectionChangedEventArgs e) => RefreshGrid();
+    private void DtpFilter_Changed(object? sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        _dayPicked = true;
+        RefreshGrid();
+    }
 
     private void ShowWarning(string text)
     {

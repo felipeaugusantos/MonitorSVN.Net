@@ -54,4 +54,45 @@ public class ListFilterTests
         e.CanCloseCloud = true;
         Assert.True(e.CanClose);
     }
+
+    [Fact]
+    public void Expanding_a_group_reveals_commits_the_active_card_would_hide()
+    {
+        var parent = E(BuildStatus.InProgress);
+        var child = E(BuildStatus.Generated);
+        child.IsChild = true;
+        var day = DateTime.Today;
+        parent.Timestamp = child.Timestamp = day;
+
+        // cartao "Em andamento": o commit gerado do mesmo grupo fica escondido enquanto o grupo esta recolhido...
+        Assert.True(ListFilter.ShowRow(parent, ListChip.Running, false, false, true, day));
+        Assert.False(ListFilter.ShowRow(child, ListChip.Running, false, false, false, day));
+        // ...e aparece quando o grupo e expandido (era o bug: a seta nao fazia nada)
+        Assert.True(ListFilter.ShowRow(child, ListChip.Running, false, false, true, day));
+
+        // sem cartao: recolhido esconde, expandido mostra, e o dia escolhido vale
+        Assert.False(ListFilter.ShowRow(child, ListChip.All, false, false, false, day));
+        Assert.True(ListFilter.ShowRow(child, ListChip.All, false, false, true, day));
+        Assert.False(ListFilter.ShowRow(child, ListChip.All, false, false, true, day.AddDays(-1)));
+
+        // busca: so o que casa com a busca (e com o cartao), em qualquer dia
+        Assert.True(ListFilter.ShowRow(child, ListChip.All, true, true, false, day.AddDays(-1)));
+        Assert.False(ListFilter.ShowRow(child, ListChip.All, true, false, true, day));
+        Assert.False(ListFilter.ShowRow(child, ListChip.Running, true, true, true, day));
+    }
+
+    [Fact]
+    public void Active_card_respects_the_chosen_day_and_shows_every_day_when_none_chosen()
+    {
+        var today = DateTime.Today;
+        var e = E(BuildStatus.InProgress);
+        e.Timestamp = today.AddHours(10);
+        // Ontem escolhido com o cartao "Em andamento": o registro de hoje nao aparece
+        Assert.False(ListFilter.ShowRow(e, ListChip.Running, false, false, true, today.AddDays(-1)));
+        Assert.True(ListFilter.ShowRow(e, ListChip.Running, false, false, true, today));
+        // dia nao escolhido (nulo): o cartao olha todos os dias
+        Assert.True(ListFilter.ShowRow(e, ListChip.Running, false, false, true, null));
+        // cartao que nao casa continua escondido, em qualquer dia
+        Assert.False(ListFilter.ShowRow(e, ListChip.Errors, false, false, true, null));
+    }
 }

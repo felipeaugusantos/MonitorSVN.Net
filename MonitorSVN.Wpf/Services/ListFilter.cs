@@ -17,6 +17,21 @@ public static class ListFilter
         _ => true,
     };
 
+    /// <summary>
+    /// A linha aparece na lista? Com busca: so o que casa (e o cartao ativo). Com cartao ativo: o que casa com ele, mais os
+    /// commits de um grupo que o usuario expandiu (senao a seta de expandir nao faria nada quando o cartao esconde o commit).
+    /// Sem nenhum dos dois: grupos recolhidos e o dia escolhido. <paramref name="day"/> nulo = todos os dias (quem chama passa nulo
+    /// quando o cartao esta ativo e o usuario ainda nao escolheu um dia).
+    /// </summary>
+    public static bool ShowRow(LogEntry e, ListChip chip, bool searching, bool searchMatches, bool groupVisible, DateTime? day)
+    {
+        var chipOk = chip == ListChip.All || Matches(e, chip);
+        if (searching) return chipOk && searchMatches;
+        var dayOk = day is not { } d || e.Timestamp.Date == d.Date;
+        if (chip != ListChip.All) return (chipOk || (e.IsChild && groupVisible)) && dayOk;
+        return groupVisible && dayOk;
+    }
+
     public static int Count(IEnumerable<LogEntry> entries, ListChip chip) =>
         entries.Count(e => !e.Dismissed && Matches(e, chip));
 

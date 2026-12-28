@@ -500,7 +500,7 @@ fechamento em andamento, o app pergunta antes, porque sair cancela os fechamento
 ## Lista de monitoramentos
 
 - **Cabeçalho:** **Forçar monitoramento** fica em destaque, com o estado da varredura ao lado ("Verificado às 14:32 · próxima às 15:00 (em 20 min)"). Modelos, Avisos, Resumo e Sobre ficam no menu **Ferramentas ▾**.
-- **Cartões** acima da lista, com a contagem em destaque: Erros, DDL pendente, Em andamento, Pendentes, Prontos para copiar e Todos. Clique de novo no cartão ativo para voltar a Todos. Os cartões olham todos os dias.
+- **Cartões** acima da lista, com a contagem em destaque: Erros, DDL pendente, Em andamento, Pendentes, Prontos para copiar e Todos. Clique de novo no cartão ativo para voltar a Todos. Os cartões olham todos os dias, até você escolher **Hoje**, **Ontem** ou uma data: aí o cartão vale só para esse dia (**Todos os dias** volta a mostrar tudo). A seta de expandir de um grupo revela também os commits que o cartão esconderia.
 - **Filtros:** **Hoje**, **Ontem** e **Todos os dias** ao lado do calendário, **Limpar filtros** (**Ctrl+L**) e o contador "N de M" sob o título. Um aviso diz quando a busca ou um cartão faz o filtro de data deixar de valer; com a lista vazia por causa de filtro, o estado vazio traz o botão Limpar filtros.
 - **Colunas ▾** mostra ou oculta Autor, Commit, Geração, DDL, Pastas, Destino e Fechamento e liga **Linhas compactas** (só aparência, vale enquanto o app está aberto). A coluna Revisão fica fixa ao rolar para o lado. A lista é agrupada por versão e por isso não ordena por coluna.
 - **Novos:** revisões detectadas depois de a janela abrir aparecem em negrito e na cor de destaque por 5 minutos.
