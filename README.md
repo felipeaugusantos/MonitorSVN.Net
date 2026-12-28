@@ -330,6 +330,15 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     aparecem em vermelho. O tooltip de cada combo de banco mostra o nome completo.
 
 
+#### Layout da janela
+
+- **Configuração em abas:** Versões, MySQL (banco modelo) e Diário, com os campos em grade e rótulo em cima. Recolhida, a barra de resumo mostra pasta, versões marcadas, banco e os servidores (✓ ou ✗).
+- **Selo de estado** do MySQL e do Diário: Não conectado, ✓ Conectado ou ✗ Falhou. Os botões de senha têm um olho para mostrar ou ocultar o que foi digitado; o armazenamento da senha não muda.
+- **Situação** é uma etiqueta colorida; os cartões de contagem filtram a tabela (inclui Já rodados e Destrutivos).
+- **Botões:** Varrer à esquerda; à direita Marcar como rodados, Exportar, Opções do .sql e Gerar .sql único, depois Fechar. Botão desabilitado explica o motivo no tooltip.
+- **Faixa de status** embaixo com progresso, mensagem e Cancelar. **Enter** na tabela abre o script e **Ctrl+F** foca a busca.
+- A janela só lê: nada é executado no banco.
+
 ### Tela e barra de status
 
 As janelas do app seguem o mesmo padrão visual (cabeçalho, cartões, rodapé com status e Fechar) e as independentes fecham com **Esc**. A janela principal cabe em telas menores (largura mínima de 1100 px). Com a janela estreita, as colunas *Início*, *Término* e *Hora* da lista somem sozinhas e voltam quando há espaço.

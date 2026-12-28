@@ -84,6 +84,11 @@ public sealed class ScriptsWindow : Window
     private readonly Button _cfgToggle = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Height = 30, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 0, 6) };
     private readonly TextBlock _cfgText = new() { TextTrimming = TextTrimming.CharacterEllipsis };
     private ScrollViewer _topScroll = new();
+    private TabControl _cfgTabs = new();
+    private readonly Border _mysqlBadge = NewBadge();
+    private readonly Border _diarioBadge = NewBadge();
+    private string _mysqlState = "";
+    private string _diarioState = "";
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _scan = new() { Content = "Varrer", Width = 110, Height = 34, IsDefault = true };
@@ -205,23 +210,34 @@ public sealed class ScriptsWindow : Window
         marks.Children.Add(subLabel);
         marks.Children.Add(_sub);
 
-        var statusStyle = new Style(typeof(TextBlock));
-        statusStyle.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
-        void Tint(string status, string brush)
+        // Situacao como etiqueta colorida (cor + texto), igual ao Status da lista principal
+        var pillBorder = new FrameworkElementFactory(typeof(Border), "Pill");
+        pillBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+        pillBorder.SetValue(Border.PaddingProperty, new Thickness(10, 1, 10, 1));
+        pillBorder.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        pillBorder.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        pillBorder.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
+        var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
+        pillText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ScriptRow.Status)));
+        pillText.SetValue(TextBlock.FontSizeProperty, 11.5);
+        pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+        pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        pillBorder.AppendChild(pillText);
+        var pillTemplate = new DataTemplate { VisualTree = pillBorder };
+        void Tint(string status, string fg, string bg)
         {
             var t = new DataTrigger { Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Status)), Value = status };
-            t.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension(brush)));
-            statusStyle.Triggers.Add(t);
+            t.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension(bg), "Pill"));
+            t.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension(fg), "Label"));
+            pillTemplate.Triggers.Add(t);
         }
-        Tint("Rodar", "WarningBrush");
-        Tint("Não verificável", "WarningBrush");
-        Tint("Divergente", "DangerBrush");
-        Tint("Tabela ausente", "DangerBrush");
-        Tint("Já aplicado", "SuccessBrush");
-        Tint("Já rodado", "SuccessBrush");
-        Tint("Repetido", "TextMutedBrush");
-        Tint("Duplicado", "TextMutedBrush");
-        _grid.Columns.Add(new DataGridTextColumn { Header = "Situação", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Status)), Width = 130, ElementStyle = statusStyle });
+        Tint("Rodar", "WarningBrush", "WarningSoftBrush");
+        Tint("Não verificável", "WarningBrush", "WarningSoftBrush");
+        Tint("Divergente", "DangerBrush", "DangerSoftBrush");
+        Tint("Tabela ausente", "DangerBrush", "DangerSoftBrush");
+        Tint("Já aplicado", "SuccessBrush", "SuccessSoftBrush");
+        Tint("Já rodado", "SuccessBrush", "SuccessSoftBrush");
+        _grid.Columns.Add(new DataGridTemplateColumn { Header = "Situação", CellTemplate = pillTemplate, Width = 150, SortMemberPath = nameof(ScriptRow.Status) });
         ResumoWindow.AddColumn(_grid, "Versão", nameof(ScriptRow.Version), 160);
         ResumoWindow.AddColumn(_grid, "Script", nameof(ScriptRow.Name), 170);
         ResumoWindow.AddColumn(_grid, "Tamanho", nameof(ScriptRow.SizeText), 80);
@@ -273,12 +289,15 @@ public sealed class ScriptsWindow : Window
 
         var left = new StackPanel { Orientation = Orientation.Horizontal };
         left.Children.Add(_scan);
-        left.Children.Add(_cancel);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        right.Children.Add(_sqlOpts);
-        right.Children.Add(_sql);
+        // lote: o que fazer com o resultado da varredura; o principal (Gerar .sql) por ultimo, antes de Fechar
         right.Children.Add(_markRun);
         right.Children.Add(_export);
+        right.Children.Add(_sqlOpts);
+        right.Children.Add(_sql);
+        var sep = new Border { Width = 1, Margin = new Thickness(4, 4, 12, 4) };
+        sep.SetResourceReference(Border.BackgroundProperty, "BorderBrush");
+        right.Children.Add(sep);
         right.Children.Add(close);
         var buttons = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -286,6 +305,11 @@ public sealed class ScriptsWindow : Window
         Grid.SetColumn(right, 1);
         buttons.Children.Add(left);
         buttons.Children.Add(right);
+        ExplainDisabled(_sql, "faça uma varredura primeiro");
+        ExplainDisabled(_markRun, "faça uma varredura com scripts a rodar");
+        ExplainDisabled(_open, "selecione um script na tabela");
+        ExplainDisabled(_copy, "selecione um script que ainda tenha comando a rodar");
+        ExplainDisabled(_unmark, "selecione um script já marcado como rodado");
 
         // acoes do script selecionado ficam junto do detalhe
         foreach (var b in new[] { _open, _copy, _unmark }) { b.Height = 28; b.Padding = new Thickness(12, 0, 12, 0); b.Margin = new Thickness(0, 0, 8, 0); }
@@ -310,35 +334,40 @@ public sealed class ScriptsWindow : Window
             return l;
         }
 
+        // ---- Versoes
+        var pageVersions = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        pageVersions.Children.Add(Lbl("Pasta das versões (cada subpasta é uma versão)"));
+        pageVersions.Children.Add(rootRow);
+        pageVersions.Children.Add(Lbl("Versões a varrer (o combo de cada uma escolhe o banco; automático = sugerido pelo nome)", 10));
+        pageVersions.Children.Add(_folders);
+        pageVersions.Children.Add(marks);
 
-        TextBlock Small(string t, Thickness m)
-        {
-            var l = new TextBlock { Text = t, VerticalAlignment = VerticalAlignment.Center, Margin = m };
-            l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-            return l;
-        }
-        var dbRow = new StackPanel { Orientation = Orientation.Horizontal };
-        dbRow.Children.Add(_host);
-        dbRow.Children.Add(Small("porta", new Thickness(10, 0, 4, 0)));
-        dbRow.Children.Add(_port);
-        dbRow.Children.Add(Small("usuário", new Thickness(10, 0, 4, 0)));
-        dbRow.Children.Add(_user);
-        dbRow.Children.Add(Small("senha", new Thickness(10, 0, 4, 0)));
-        dbRow.Children.Add(_pass);
-        dbRow.Children.Add(_connect);
-        var dbPick = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        dbPick.Children.Add(Small("banco padrão", new Thickness(0, 0, 8, 0)));
-        dbPick.Children.Add(_db);
+        // ---- MySQL (banco modelo)
+        _db.Width = double.NaN;
+        var pageMySql = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        pageMySql.Children.Add(PageHeader("Compara os ADD de coluna com o banco modelo. Opcional; só lê a estrutura.", _mysqlBadge));
+        pageMySql.Children.Add(Row((Field("Servidor", _host), 3), (Field("Porta", _port), 1)));
+        pageMySql.Children.Add(Row((Field("Usuário", _user), 1), (Field("Senha", PasswordField(_pass, "MySQL")), 1)));
+        pageMySql.Children.Add(Row((Field("Banco padrão", _db, "Usado nas versões sem banco próprio e sem sugestão."), 3), (Field(" ", _connect), 0)));
 
+        // ---- Diario
+        _dVersion.Width = double.NaN;
+        var pageDiario = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        pageDiario.Children.Add(PageHeader("Campos novos dos requisitos que faltam no banco modelo. Opcional; só leitura.", _diarioBadge));
+        pageDiario.Children.Add(Row((Field("Servidor", _dHost), 3), (Field("Porta", _dPort), 1)));
+        pageDiario.Children.Add(Row((Field("Banco", _dDb), 1), (Field("Usuário", _dUser), 1)));
+        pageDiario.Children.Add(Row((Field("Senha", PasswordField(_dPass, "Diário")), 1), (Field("Versão do DDL", _dVersion), 1), (Field(" ", _dLoad), 0)));
+        pageDiario.Children.Add(Row((Field("Requisito (opcional)", _dReq), 1), (Field(" ", _dCheck), 0)));
+
+        var cfgTabs = new TabControl();
+        cfgTabs.SetResourceReference(StyleProperty, "PageTabs");
+        cfgTabs.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "PageTab");
+        cfgTabs.Items.Add(new TabItem { Header = "Versões", Content = pageVersions });
+        cfgTabs.Items.Add(new TabItem { Header = "MySQL (banco modelo)", Content = pageMySql });
+        cfgTabs.Items.Add(new TabItem { Header = "Diário", Content = pageDiario });
+        _cfgTabs = cfgTabs;
         var top = new StackPanel();
-        top.Children.Add(Lbl("Pasta das versões (cada subpasta é uma versão)"));
-        top.Children.Add(rootRow);
-        top.Children.Add(Lbl("Versões a varrer (o combo de cada uma escolhe o banco; automático = sugerido pelo nome)", 10));
-        top.Children.Add(_folders);
-        top.Children.Add(marks);
-        top.Children.Add(Lbl("Servidor MySQL (opcional: compara os ADD de coluna com o banco modelo)", 10));
-        top.Children.Add(dbRow);
-        top.Children.Add(dbPick);
+        top.Children.Add(cfgTabs);
         _optPanel.Children.Add(_suggest);
         _optPanel.Children.Add(_strict);
         _optPanel.Children.Add(_checkData);
@@ -349,26 +378,6 @@ public sealed class ScriptsWindow : Window
             _optPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             _optToggle.Content = open ? "▾ Opções de conferência" : "▸ Opções de conferência";
         };
-        var diRow = new StackPanel { Orientation = Orientation.Horizontal };
-        diRow.Children.Add(_dHost);
-        diRow.Children.Add(Small("porta", new Thickness(10, 0, 4, 0)));
-        diRow.Children.Add(_dPort);
-        diRow.Children.Add(Small("banco", new Thickness(10, 0, 4, 0)));
-        diRow.Children.Add(_dDb);
-        diRow.Children.Add(Small("usuário", new Thickness(10, 0, 4, 0)));
-        diRow.Children.Add(_dUser);
-        diRow.Children.Add(Small("senha", new Thickness(10, 0, 4, 0)));
-        diRow.Children.Add(_dPass);
-        var diRow2 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        diRow2.Children.Add(Small("versão do DDL", new Thickness(0, 0, 8, 0)));
-        diRow2.Children.Add(_dVersion);
-        diRow2.Children.Add(_dLoad);
-        diRow2.Children.Add(Small("requisito", new Thickness(14, 0, 4, 0)));
-        diRow2.Children.Add(_dReq);
-        diRow2.Children.Add(_dCheck);
-        top.Children.Add(Lbl("Diário (opcional: campos novos dos requisitos que faltam no banco modelo; só leitura)", 10));
-        top.Children.Add(diRow);
-        top.Children.Add(diRow2);
         top.Children.Add(_optToggle);
         top.Children.Add(_optPanel);
 
@@ -437,9 +446,22 @@ public sealed class ScriptsWindow : Window
         };
         splitter.SetResourceReference(BackgroundProperty, "BorderBrush");
 
-        var statusPanel = new StackPanel();
-        statusPanel.Children.Add(_progress);
-        statusPanel.Children.Add(_status);
+        _status.Margin = new Thickness(0);
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        _cancel.Margin = new Thickness(12, 0, 0, 0);
+        _cancel.Height = 28;
+        DockPanel.SetDock(_cancel, Dock.Right);
+        var statusRow = new DockPanel { LastChildFill = true };
+        statusRow.Children.Add(_cancel);
+        statusRow.Children.Add(_status);
+        _progress.Margin = new Thickness(0, 0, 0, 6);
+        var statusInner = new StackPanel();
+        statusInner.Children.Add(_progress);
+        statusInner.Children.Add(statusRow);
+        var statusPanel = new Border { Child = statusInner, Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 10, 0, 0), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
+        statusPanel.SetResourceReference(Border.BackgroundProperty, "SurfaceAltBrush");
+        statusPanel.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
 
         Grid.SetRow(config, 0);
         Grid.SetRow(filterArea, 1);
@@ -461,6 +483,30 @@ public sealed class ScriptsWindow : Window
         Content = root;
 
         SetConfigVisible(true);
+        UpdateMySqlBadge();
+        SetDiarioState(string.IsNullOrWhiteSpace(_dHost.Text) ? "Sem servidor" : "Não conectado", "none");
+        _grid.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || _grid.SelectedItem is not ScriptRow) return;
+            e.Handled = true;   // Enter abre o script (antes disparava o Varrer, que e o botao padrao)
+            OpenScript();
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { _find.Focus(); _find.SelectAll(); e.Handled = true; }
+        };
+        foreach (var (el, name) in new (DependencyObject, string)[]
+        {
+            (_root, "Pasta das versões"), (_sub, "Subpasta dos scripts em cada versão"), (_folders, "Versões a varrer"),
+            (_host, "Servidor MySQL"), (_port, "Porta do MySQL"), (_user, "Usuário do MySQL"), (_db, "Banco padrão"), (_connect, "Conectar ao MySQL"),
+            (_dHost, "Servidor do Diário"), (_dPort, "Porta do Diário"), (_dDb, "Banco do Diário"), (_dUser, "Usuário do Diário"),
+            (_dVersion, "Versão do DDL"), (_dReq, "Requisito"), (_dLoad, "Carregar versões do Diário"), (_dCheck, "Conferir requisitos do Diário"),
+            (_find, "Buscar scripts"), (_filter, "Filtrar por situação"), (_divFilter, "Filtrar por tipo de divergência"), (_grid, "Scripts encontrados"),
+            (_detail, "Detalhe do script selecionado"), (_scan, "Varrer"), (_cancel, "Cancelar a varredura"), (_sql, "Gerar .sql único"),
+            (_markRun, "Marcar como rodados"), (_export, "Exportar"), (_sqlOpts, "Opções do .sql"), (_open, "Abrir script"), (_copy, "Copiar comandos"),
+            (_unmark, "Desmarcar como rodado"), (_absentBtn, "Tabelas ausentes"), (_filtersBtn, "Filtros"), (_clearFilters, "Limpar filtros"),
+        })
+            System.Windows.Automation.AutomationProperties.SetName(el, name);
         Loaded += (_, _) =>
         {
             if (!string.IsNullOrWhiteSpace(_root.Text)) LoadFolders();
@@ -470,6 +516,124 @@ public sealed class ScriptsWindow : Window
         };
         Closed += (_, _) => { _cts?.Cancel(); Persist(); };
     }
+
+
+    // ---------------------------------------------------------------- blocos de tela (campos com rotulo, selos, senha)
+
+    private static Border NewBadge()
+    {
+        var t = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+        return new Border { Child = t, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+    }
+
+    /// <summary>Selo de estado do servidor: "Não conectado", "✓ Conectado…" ou "✗ Falhou".</summary>
+    private static void SetBadge(Border badge, string text, string kind)
+    {
+        var (fg, bg) = kind switch { "ok" => ("SuccessBrush", "SuccessSoftBrush"), "bad" => ("DangerBrush", "DangerSoftBrush"), _ => ("TextMutedBrush", "NeutralSoftBrush") };
+        var t = (TextBlock)badge.Child;
+        t.Text = text;
+        t.SetResourceReference(TextBlock.ForegroundProperty, fg);
+        badge.SetResourceReference(Border.BackgroundProperty, bg);
+        System.Windows.Automation.AutomationProperties.SetName(badge, "Estado: " + text);
+    }
+
+    private static UIElement PageHeader(string text, Border badge)
+    {
+        var g = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var hint = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        Grid.SetColumn(badge, 1);
+        g.Children.Add(hint);
+        g.Children.Add(badge);
+        return g;
+    }
+
+    /// <summary>Campo com o rotulo em cima (e ajuda opcional embaixo); o controle ocupa a largura da coluna.</summary>
+    private static StackPanel Field(string label, FrameworkElement control, string? hint = null)
+    {
+        control.Width = double.NaN;
+        control.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var l = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 8, 0, 4) };
+        l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var sp = new StackPanel();
+        sp.Children.Add(l);
+        sp.Children.Add(control);
+        if (hint is not null)
+        {
+            var h = new TextBlock { Text = hint, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            sp.Children.Add(h);
+        }
+        return sp;
+    }
+
+    /// <summary>Linha de colunas: peso &gt; 0 = proporcional; 0 = largura do conteudo.</summary>
+    private static Grid Row(params (UIElement El, double Weight)[] cols)
+    {
+        var g = new Grid();
+        for (var i = 0; i < cols.Length; i++)
+        {
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = cols[i].Weight > 0 ? new GridLength(cols[i].Weight, GridUnitType.Star) : GridLength.Auto });
+            if (cols[i].El is FrameworkElement fe) fe.Margin = new Thickness(0, fe.Margin.Top, i < cols.Length - 1 ? 10 : 0, fe.Margin.Bottom);
+            Grid.SetColumn(cols[i].El, i);
+            g.Children.Add(cols[i].El);
+        }
+        return g;
+    }
+
+    /// <summary>Campo de senha com botao de olho para mostrar/ocultar. A senha segue guardada como antes: so muda o que se ve na tela.</summary>
+    private static Grid PasswordField(PasswordBox pb, string what)
+    {
+        pb.Width = double.NaN;
+        var plain = new TextBox { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        var eye = new System.Windows.Controls.Primitives.ToggleButton
+        {
+            Content = "\uE7B3", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), Width = 32, Height = 32, MinHeight = 0,
+            Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Mostrar a senha",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(eye, "Mostrar a senha do " + what);
+        System.Windows.Automation.AutomationProperties.SetName(pb, "Senha do " + what);
+        System.Windows.Automation.AutomationProperties.SetName(plain, "Senha do " + what + " (visível)");
+        void Sync()
+        {
+            var show = eye.IsChecked == true;
+            if (show) plain.Text = pb.Password; else pb.Password = plain.Text;
+            plain.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            pb.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            eye.ToolTip = show ? "Ocultar a senha" : "Mostrar a senha";
+        }
+        eye.Checked += (_, _) => Sync();
+        eye.Unchecked += (_, _) => Sync();
+        plain.TextChanged += (_, _) => { if (plain.Visibility == Visibility.Visible) pb.Password = plain.Text; };
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(eye, 1);
+        g.Children.Add(pb);
+        g.Children.Add(plain);
+        g.Children.Add(eye);
+        return g;
+    }
+
+    /// <summary>Quando o botao esta desabilitado, o tooltip diz o motivo (e o que fazer).</summary>
+    private static void ExplainDisabled(Button b, string why)
+    {
+        var normal = b.ToolTip as string ?? "";
+        void Apply() => b.ToolTip = b.IsEnabled || why.Length == 0 ? (normal.Length == 0 ? null : normal) : (normal.Length == 0 ? why : normal + "\n(Indisponível agora: " + why + ")");
+        b.IsEnabledChanged += (_, _) => Apply();
+        Apply();
+    }
+
+    private void UpdateMySqlBadge()
+    {
+        if (string.IsNullOrWhiteSpace(_host.Text)) { _mysqlState = "sem servidor"; SetBadge(_mysqlBadge, "Sem servidor", "none"); return; }
+        if (_mysqlState.Length == 0) { _mysqlState = "não conectado"; SetBadge(_mysqlBadge, "Não conectado", "none"); }
+    }
+
+    private void SetMySqlState(string text, string kind) { _mysqlState = text; SetBadge(_mysqlBadge, text, kind); }
+    private void SetDiarioState(string text, string kind) { _diarioState = text; SetBadge(_diarioBadge, text, kind); }
 
     /// <summary>Cards de resumo no topo: um por situacao; clicar filtra a tabela, clicar de novo mostra todos.</summary>
     private void BuildCards()
@@ -497,11 +661,21 @@ public sealed class ScriptsWindow : Window
         Add("Divergente", "Divergentes", "DangerBrush");
         Add("Não verificável", "Não verificáveis", "WarningBrush");
         Add("Já aplicado", "Já aplicados", "SuccessBrush");
+        Add("Já rodado", "Já rodados", "SuccessBrush");
+        Add(DangerKey, "Destrutivos", "DangerBrush");
     }
+
+    private const string DangerKey = "!destrutivo";
 
     private void PickStatus(string? status)
     {
         if (_rows.Count == 0) return;
+        if (status == DangerKey)
+        {
+            _dangerOnly.IsChecked = _dangerOnly.IsChecked != true;
+            ApplyFilter();
+            return;
+        }
         var at = status is null || SelectedStatus == status ? 0 : _filterKeys.IndexOf(status);
         if (at < 0) return;
         _filter.SelectedIndex = at;
@@ -512,9 +686,10 @@ public sealed class ScriptsWindow : Window
         _cards.Visibility = _rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (key, (box, count)) in _cardMap)
         {
-            var n = key.Length == 0 ? _rows.Count : _rows.Count(r => r.Status == key);
+            var n = key.Length == 0 ? _rows.Count : key == DangerKey ? _rows.Count(r => r.HasDanger) : _rows.Count(r => r.Status == key);
             count.Text = n.ToString("N0");
-            var on = key.Length == 0 ? SelectedStatus is null : SelectedStatus == key;
+            var on = key.Length == 0 ? SelectedStatus is null : key == DangerKey ? _dangerOnly.IsChecked == true : SelectedStatus == key;
+            System.Windows.Automation.AutomationProperties.SetName(box, $"Filtro {(key.Length == 0 ? "Todos" : ((TextBlock)((StackPanel)box.Child).Children[1]).Text)}: {n}{(on ? " (ativo)" : "")}");
             box.SetResourceReference(Border.BorderBrushProperty, on ? "PrimaryBrush" : "BorderBrush");
             box.BorderThickness = new Thickness(on ? 2 : 1);
             box.Opacity = n == 0 && key.Length > 0 ? 0.5 : 1;
@@ -614,11 +789,13 @@ public sealed class ScriptsWindow : Window
             // mantem o que estava; senao a versao marcada na lista de pastas (se existir no Diario); senao a mais recente
             var marked = Items.Where(i => i.Checked).Select(i => i.Name).FirstOrDefault(n => list.Contains(n, StringComparer.OrdinalIgnoreCase));
             _dVersion.Text = keep.Length > 0 ? keep : marked ?? list.FirstOrDefault() ?? "";
+            SetDiarioState($"✓ Conectado · {list.Count} versão(ões)", "ok");
             SetStatus($"{list.Count} versão(ões) de DDL no Diário.");
         }
         catch (Exception ex) when (ex is InvalidOperationException or MySqlConnector.MySqlException or IOException)
         {
             AppLog.Warn("Diário: não foi possível ler as versões.", ex);
+            SetDiarioState("✗ Falhou", "bad");
             SetStatus("Não foi possível ler o Diário: " + ex.Message);
         }
         finally { _dLoad.IsEnabled = true; }
@@ -663,6 +840,7 @@ public sealed class ScriptsWindow : Window
             SetStatus($"Lendo a estrutura do banco {db}…");
             var schema = await MySqlSchema.LoadAsync(_host.Text, PortValue, _user.Text, _pass.Password, db, CancellationToken.None);
             var checks = DiarioChecker.Check(fields, schema);
+            SetDiarioState("✓ Conferido", "ok");
             SetStatus($"Diário: {scope} conferido com o banco {db}.");
             var missing = checks.Count(c => c.State is DiarioState.Missing or DiarioState.TableAbsent);
             var summary = DiarioChecker.Summary(checks, scope, db);
@@ -755,7 +933,8 @@ public sealed class ScriptsWindow : Window
         _status.Text = text;
         // erro em vermelho: antes era o mesmo cinza do resto e passava despercebido
         var error = text.StartsWith("Não foi possível", StringComparison.Ordinal) || text.StartsWith("A pasta não existe", StringComparison.Ordinal);
-        _status.SetResourceReference(TextBlock.ForegroundProperty, error ? "DangerBrush" : "TextMutedBrush");
+        var warn = !error && text.Contains("destrutiv", StringComparison.OrdinalIgnoreCase);
+        _status.SetResourceReference(TextBlock.ForegroundProperty, error ? "DangerBrush" : warn ? "WarningBrush" : "TextMutedBrush");
     }
 
     /// <summary>Mostra ou recolhe a configuracao; recolhida, o botao resume pasta, versoes marcadas e banco.</summary>
@@ -766,7 +945,9 @@ public sealed class ScriptsWindow : Window
         if (visible) { _cfgText.Text = "▾ Configuração (recolher)"; return; }
         var root = string.IsNullOrWhiteSpace(_root.Text) ? "sem pasta" : _root.Text.Trim();
         var db = SelectedDatabase is { } d ? "banco " + d : "sem comparar com o banco";
-        _cfgText.Text = $"▸ Configuração (clique para abrir): {root} · {Items.Count(i => i.Checked)} versão(ões) · {db}";
+        var my = string.IsNullOrWhiteSpace(_host.Text) ? "MySQL: sem servidor" : $"MySQL {_host.Text.Trim()}" + (_mysqlState.StartsWith('✓') ? " ✓" : _mysqlState.StartsWith('✗') ? " ✗" : "");
+        var di = string.IsNullOrWhiteSpace(_dHost.Text) ? "Diário: sem servidor" : $"Diário {_dHost.Text.Trim()}" + (_diarioState.StartsWith('✓') ? " ✓" : _diarioState.StartsWith('✗') ? " ✗" : "");
+        _cfgText.Text = $"▸ Configuração (clique para abrir): {root} · {Items.Count(i => i.Checked)} versão(ões) · {db} · {my} · {di}";
     }
 
     private string? SelectedDatabase => _db.SelectedItem is string d && d != NoCompare ? d : null;
@@ -789,11 +970,13 @@ public sealed class ScriptsWindow : Window
             _db.Items.Add(NoCompare);
             foreach (var d in dbs) _db.Items.Add(d);
             _db.SelectedItem = dbs.Contains(keep, StringComparer.OrdinalIgnoreCase) ? dbs.First(d => string.Equals(d, keep, StringComparison.OrdinalIgnoreCase)) : NoCompare;
+            SetMySqlState($"✓ Conectado · {dbs.Count} banco(s)", "ok");
             SetStatus($"Conectado. {dbs.Count} banco(s): escolha o banco modelo da versão e clique em Varrer.");
         }
         catch (Exception ex)
         {
             AppLog.Warn("Conexão com o MySQL falhou.", ex);
+            SetMySqlState("✗ Falhou", "bad");
             SetStatus("Não foi possível conectar ao MySQL: " + ex.Message);
         }
         finally
