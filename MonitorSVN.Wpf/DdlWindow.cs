@@ -8,6 +8,7 @@ using DdlCore = global::DdlMonitor;
 using MonitorSVN.Models;
 using MonitorSVN.Services;
 using static MonitorSVN.UiKit;
+using static MonitorSVN.LibDialogKit;
 
 namespace MonitorSVN;
 
@@ -22,7 +23,7 @@ public sealed class DdlWindow : Window
 
     private enum Kind { Info, Success, Warning, Error }
 
-    private sealed record TrackRow(int Req, string Version, string Database, IReadOnlyList<string> ObjectList, string Author, string DateText, string Folder)
+    private sealed record TrackRow(int Req, string Version, string Database, IReadOnlyList<string> ObjectList, string Author, string DateText, string Folder, DateTime When)
     {
         public string Objects => string.Join(", ", ObjectList);
         /// <summary>Os dois primeiros objetos e "+N" com o resto; o texto inteiro vai no tooltip e no detalhe.</summary>
@@ -90,7 +91,7 @@ public sealed class DdlWindow : Window
     {
         IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"),
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-        Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
+        Height = 280, VerticalContentAlignment = VerticalAlignment.Top
     };
     private readonly Button _copy = new() { Content = "Copiar resultado", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12,
                                             ToolTip = "Copia a análise para mandar ao suporte" };
@@ -103,9 +104,50 @@ public sealed class DdlWindow : Window
     private readonly Button _rowGenerate = new() { Content = "Gerar script deste req", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
     private readonly Button _rowIgnore = new() { Content = "Ignorar…", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
 
-    private readonly ListBox _ignored = new();
-    private readonly Button _remove = new() { Content = "Voltar a conferir", Height = 32, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    private sealed record IgnRow(DdlCore.State.IgnoreRule Rule)
+    {
+        public int Req => Rule.Req;
+        public string FolderText => Rule.Folder ?? AllFolders;
+        public string Note => Rule.Note;
+        public string DateText => Rule.Date.LocalDateTime.ToString("dd/MM/yyyy");
+        public bool Matches(string q) => q.Length == 0 || Req.ToString().Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            FolderText.Contains(q, StringComparison.OrdinalIgnoreCase) || Note.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class RowFilter { public string? Database; }
+
+    private const string PendingEmptyText = "Nenhum script pendente.\nTudo que o monitor viu já foi aplicado.";
+    private const string AppliedEmptyText = "Nenhum script aplicado registrado ainda.\nOs requisitos aparecem aqui depois que o monitor os vê aplicados.";
+
+    // lembrado enquanto o app esta aberto: aba e tamanho da ultima vez
+    private static int s_lastTab;
+    private static Size? s_lastSize;
+
+    private readonly DataGrid _ignGrid = ResumoWindow.NewGrid(double.PositiveInfinity);
+    private readonly TextBox _ignSearch = NewSearch("Buscar por requisito, pasta ou motivo (Ctrl+F)");
+    private readonly TextBlock _ignCount = new();
+    private readonly Button _remove = new() { Content = "Voltar a conferir", Height = 32, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0),
+        ToolTip = "Volta a conferir e avisar os requisitos selecionados (Delete). Dá para desfazer." };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+
+    private readonly TextBlock _reqHint = new() { Text = "Enter ou Ctrl+Enter explica", FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _reqError = new() { FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 190 };
+    private readonly Button _reqClear = new() { Content = "✕", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Limpar o campo" };
+    private readonly WrapPanel _recent = new() { MaxWidth = 300 };
+    private readonly StackPanel _recentBox = new() { Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly StackPanel _genCard = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 10) };
+    private readonly TextBlock _resultHint = new() { Text = "Digite o número do requisito e clique em Explicar.\nO resultado aparece aqui, por pasta de versão, com o próximo passo.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 24, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
+    private readonly Expander _fullText = new() { Header = "Texto completo (para copiar ou mandar ao suporte)", Margin = new Thickness(0, 6, 0, 0) };
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private DateTime _runStart;
+    private string _runText = "";
+    private readonly WrapPanel _pendingChips = new() { Margin = new Thickness(0, 0, 0, 6) }, _appliedChips = new() { Margin = new Thickness(0, 0, 0, 6) };
+    private readonly RowFilter _pendingFilter = new(), _appliedFilter = new();
+    private readonly Button _pendingCopy = new() { Content = "Copiar linha", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia as linhas selecionadas" };
+    private readonly Button _pendingExport = new() { Content = "Exportar CSV…", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
+    private readonly Button _appliedCopy = new() { Content = "Copiar linha", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia as linhas selecionadas" };
+    private readonly Button _appliedExport = new() { Content = "Exportar CSV…", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
+    private readonly Button _help = new() { Content = "?", Width = 34, Height = 34, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "O que é cada aba e quais são os atalhos" };
 
     private List<DdlCore.State.IgnoreRule> _rules = [];
     private string? _lastFolder;
@@ -117,6 +159,12 @@ public sealed class DdlWindow : Window
         _settings = settings;
         _dataFolder = dataFolder;
         UiKit.StyleTool(this, "Conferência de DDL", 1020, 800, 760, 520);
+        if (s_lastSize is { } saved)
+        {
+            var work = SystemParameters.WorkArea;
+            Width = Math.Max(MinWidth, Math.Min(saved.Width, work.Width - 40));
+            Height = Math.Max(MinHeight, Math.Min(saved.Height, work.Height - 40));
+        }
 
         _explain.SetResourceReference(StyleProperty, "PrimaryButton");
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -126,13 +174,15 @@ public sealed class DdlWindow : Window
         var reqLabel = FieldLabel("Requisito");
         var reqRow = new StackPanel { Orientation = Orientation.Horizontal };
         reqRow.Children.Add(_req);
+        reqRow.Children.Add(_reqClear);
         reqRow.Children.Add(_histBtn);
-        var reqHint = new TextBlock { Text = "Enter ou Ctrl+Enter explica", FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) };
-        reqHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _reqHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _reqError.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         var reqBox = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         reqBox.Children.Add(reqLabel);
         reqBox.Children.Add(reqRow);
-        reqBox.Children.Add(reqHint);
+        reqBox.Children.Add(_reqHint);
+        reqBox.Children.Add(_reqError);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 20, 0, 0) };
         actions.Children.Add(_explain);
         actions.Children.Add(_genBtn);
@@ -144,6 +194,10 @@ public sealed class DdlWindow : Window
         _histBtn.Click += (_, _) => ShowHistory();
         form.Children.Add(reqBox);
         form.Children.Add(actions);
+        var recentLabel = FieldLabel("Recentes");
+        _recentBox.Children.Add(recentLabel);
+        _recentBox.Children.Add(_recent);
+        form.Children.Add(_recentBox);
         var header = Header("Conferência de DDL", "Veja por que um requisito foi (ou não foi) avisado, gere o script e acompanhe o que falta aplicar. Somente leitura: nenhum banco é alterado.");
 
         // ---- aviso (banner)
@@ -155,17 +209,25 @@ public sealed class DdlWindow : Window
         AutomationProperties.SetLiveSetting(_banner, AutomationLiveSetting.Polite);
 
         // ---- aba Resultado
+        _fullText.Content = _output;
+        AutomationProperties.SetName(_fullText, "Texto completo do resultado");
+        _resultHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var resultStack = new StackPanel();
+        resultStack.Children.Add(_resultHint);
+        resultStack.Children.Add(_summary);
+        resultStack.Children.Add(_genCard);
+        _fullText.Visibility = Visibility.Collapsed;
+        resultStack.Children.Add(_fullText);
+        var resultScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = resultStack };
         var resultGrid = new Grid();
-        resultGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         resultGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         resultGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Place(resultGrid, _summary, 0, 0);
-        Place(resultGrid, _output, 0, 1);
+        Place(resultGrid, resultScroll, 0, 0);
         var resultButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
         resultButtons.Children.Add(_copy);
         resultButtons.Children.Add(_openFolder);
         resultButtons.Children.Add(_ignore);
-        Place(resultGrid, resultButtons, 0, 2);
+        Place(resultGrid, resultButtons, 0, 1);
         _resultTab.Content = Pad(resultGrid);
 
         // ---- abas Nao aplicados / Aplicados: busca, tabela com etiquetas, detalhe e estado vazio
@@ -182,8 +244,8 @@ public sealed class DdlWindow : Window
         AutomationProperties.SetName(_appliedGrid, "Requisitos com script já aplicado");
         AutomationProperties.SetName(_pendingSearch, "Buscar nos requisitos não aplicados");
         AutomationProperties.SetName(_appliedSearch, "Buscar nos requisitos aplicados");
-        _pendingSearch.TextChanged += (_, _) => ApplyRows(_pendingGrid, _pendingRows, _pendingSearch, _pendingCount, _pendingEmpty, "Nenhum script pendente.\nTudo que o monitor viu já foi aplicado.");
-        _appliedSearch.TextChanged += (_, _) => ApplyRows(_appliedGrid, _appliedRows, _appliedSearch, _appliedCount, _appliedEmpty, "Nenhum script aplicado registrado ainda.\nOs requisitos aparecem aqui depois que o monitor os vê aplicados.");
+        _pendingSearch.TextChanged += (_, _) => ApplyRows(_pendingGrid, _pendingRows, _pendingSearch, _pendingCount, _pendingEmpty, PendingEmptyText, _pendingChips, _pendingFilter);
+        _appliedSearch.TextChanged += (_, _) => ApplyRows(_appliedGrid, _appliedRows, _appliedSearch, _appliedCount, _appliedEmpty, AppliedEmptyText, _appliedChips, _appliedFilter);
         _pendingGrid.SelectionChanged += (_, _) => ShowRowDetail(_pendingGrid, _pendingDetailTitle, _pendingDetail, "Pendente");
         _appliedGrid.SelectionChanged += (_, _) => ShowRowDetail(_appliedGrid, _appliedDetailTitle, _appliedDetail, "Aplicado");
 
@@ -193,20 +255,38 @@ public sealed class DdlWindow : Window
         pendingButtons.Children.Add(_rowIgnore);
         var appliedButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         appliedButtons.Children.Add(_appExplain);
-        _pendingTab.Content = Pad(TrackingPage(_pendingSearch, _pendingCount, _pendingGrid, _pendingEmpty, _pendingDetailTitle, pendingButtons, _pendingDetail));
-        _appliedTab.Content = Pad(TrackingPage(_appliedSearch, _appliedCount, _appliedGrid, _appliedEmpty, _appliedDetailTitle, appliedButtons, _appliedDetail));
+        _pendingGrid.SelectionMode = DataGridSelectionMode.Extended;   // varias linhas: ignorar em lote
+        _pendingTab.Content = Pad(TrackingPage(_pendingSearch, _pendingCount, _pendingGrid, _pendingEmpty, _pendingDetailTitle, pendingButtons, _pendingDetail, _pendingChips, [_pendingCopy, _pendingExport]));
+        _appliedTab.Content = Pad(TrackingPage(_appliedSearch, _appliedCount, _appliedGrid, _appliedEmpty, _appliedDetailTitle, appliedButtons, _appliedDetail, _appliedChips, [_appliedCopy, _appliedExport]));
 
         // ---- aba Ignorados
+        _ignGrid.SelectionMode = DataGridSelectionMode.Extended;
+        ResumoWindow.AddColumn(_ignGrid, "Req", nameof(IgnRow.Req), 90);
+        ResumoWindow.AddColumn(_ignGrid, "Pasta de versão", nameof(IgnRow.FolderText), 200);
+        _ignGrid.Columns.Add(new DataGridTextColumn { Header = "Motivo", Binding = new Binding(nameof(IgnRow.Note)), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 160,
+            ElementStyle = ObjectsStyleFor(nameof(IgnRow.Note)) });
+        ResumoWindow.AddColumn(_ignGrid, "Desde", nameof(IgnRow.DateText), 110);
+        AutomationProperties.SetName(_ignGrid, "Requisitos ignorados");
+        AutomationProperties.SetName(_ignSearch, "Buscar nos requisitos ignorados");
+        _ignSearch.Width = 320;
+        _ignCount.VerticalAlignment = VerticalAlignment.Center;
+        _ignCount.Margin = new Thickness(12, 0, 0, 0);
+        _ignCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var ignBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = false };
+        ignBar.Children.Add(_ignSearch);
+        ignBar.Children.Add(_ignCount);
         var ignGrid = new Grid();
+        ignGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         ignGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         ignGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var ignArea = new Grid();
-        ignArea.Children.Add(_ignored);
+        ignArea.Children.Add(_ignGrid);
         _ignoredEmpty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _ignoredEmpty.Text = "Nenhum requisito ignorado.\nQuando você ignorar um requisito, ele aparece aqui e dá para voltar a conferir.";
         ignArea.Children.Add(_ignoredEmpty);
-        Place(ignGrid, ignArea, 0, 0);
-        Place(ignGrid, _remove, 0, 1);
+        Place(ignGrid, ignBar, 0, 0);
+        Place(ignGrid, ignArea, 0, 1);
+        Place(ignGrid, _remove, 0, 2);
         _ignoredTab.Content = Pad(ignGrid);
 
         foreach (var t in new[] { _resultTab, _pendingTab, _appliedTab, _ignoredTab })
@@ -237,6 +317,7 @@ public sealed class DdlWindow : Window
         statusRow.Children.Add(_updated);
         _updated.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var footerButtons = new StackPanel { Orientation = Orientation.Horizontal };
+        footerButtons.Children.Add(_help);
         footerButtons.Children.Add(_refresh);
         footerButtons.Children.Add(close);
         Grid.SetColumn(footerButtons, 1);
@@ -264,15 +345,35 @@ public sealed class DdlWindow : Window
         };
         _openFolder.Click += (_, _) => OpenFolder(_lastFolder);
         _remove.Click += async (_, _) => await UnignoreAsync();
-        _ignored.SelectionChanged += (_, _) => _remove.IsEnabled = _ignored.SelectedIndex >= 0;
+        _ignGrid.SelectionChanged += (_, _) => _remove.IsEnabled = _ignGrid.SelectedItems.Count > 0 && !_busy;
+        _ignSearch.TextChanged += (_, _) => ApplyIgnored();
+        _help.Click += (_, _) => ShowHelp();
+        _clock.Tick += (_, _) => { if (_busy && _status.Text.StartsWith(_runText, StringComparison.Ordinal)) _status.Text = $"{_runText} {(int)(DateTime.Now - _runStart).TotalSeconds} s"; };
+        _cancel.ToolTip = "Cancela a operação. Nada é alterado.";
+        _pendingCopy.Click += (_, _) => CopyRows(_pendingGrid);
+        _appliedCopy.Click += (_, _) => CopyRows(_appliedGrid);
+        _pendingExport.Click += (_, _) => ExportRows(_pendingGrid, "pendentes");
+        _appliedExport.Click += (_, _) => ExportRows(_appliedGrid, "aplicados");
+        _req.TextChanged += (_, _) => { _reqClear.Visibility = _req.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (_reqError.Visibility == Visibility.Visible && DdlView.ReqError(_req.Text) is null) CleanReq(); };
+        _req.LostFocus += (_, _) => CleanReq();
+        _reqClear.Click += (_, _) => { _req.Clear(); _req.Focus(); };
+        DataObject.AddPastingHandler(_req, (_, e) =>
+        {
+            if (e.DataObject.GetData(DataFormats.UnicodeText) is string pasted && DdlView.TryParseReq(pasted, out var pastedReq))
+            {
+                e.CancelCommand();
+                _req.Text = pastedReq.ToString();
+                _req.CaretIndex = _req.Text.Length;
+            }
+        });
         _appExplain.Click += async (_, _) => { if (_appliedGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _refresh.Click += async (_, _) => await RefreshTrackingAsync();
-        _ignored.KeyDown += async (_, e) => { if (e.Key == Key.Delete) { e.Handled = true; await UnignoreAsync(); } };
+        _ignGrid.KeyDown += async (_, e) => { if (e.Key == Key.Delete) { e.Handled = true; await UnignoreAsync(); } };
         _pendingGrid.MouseDoubleClick += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _appliedGrid.MouseDoubleClick += async (_, _) => { if (_appliedGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _rowExplain.Click += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _rowGenerate.Click += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) { _req.Text = row.Req.ToString(); await GenerateAsync(all: false); } };
-        _rowIgnore.Click += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) await IgnoreAsync(row.Req, row.Folder); };
+        _rowIgnore.Click += async (_, _) => await IgnoreRowsAsync(_pendingGrid.SelectedItems.Cast<TrackRow>().ToList());
         _bannerAction.Click += (_, _) => { var cb = _bannerCallback; HideBanner(); cb?.Invoke(); };
         _bannerTimer.Tick += (_, _) => HideBanner();
         _req.KeyDown += async (_, e) =>
@@ -287,7 +388,7 @@ public sealed class DdlWindow : Window
             else if (e.Key == Key.F5) { e.Handled = true; await RefreshTrackingAsync(); }
             else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
             {
-                var box = _tabs.SelectedItem == _appliedTab ? _appliedSearch : _tabs.SelectedItem == _pendingTab ? _pendingSearch : null;
+                var box = _tabs.SelectedItem == _appliedTab ? _appliedSearch : _tabs.SelectedItem == _pendingTab ? _pendingSearch : _tabs.SelectedItem == _ignoredTab ? _ignSearch : null;
                 if (box is not null) { e.Handled = true; box.Focus(); box.SelectAll(); }
             }
             else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D1 and <= Key.D4)
@@ -309,16 +410,23 @@ public sealed class DdlWindow : Window
         AutomationProperties.SetName(_appExplain, "Explicar o requisito aplicado selecionado");
         AutomationProperties.SetName(_pendingDetail, "Detalhe do requisito pendente");
         AutomationProperties.SetName(_appliedDetail, "Detalhe do requisito aplicado");
-        AutomationProperties.SetName(_ignored, "Requisitos ignorados");
+        AutomationProperties.SetName(_help, "Ajuda: abas e atalhos");
+        AutomationProperties.SetName(_reqClear, "Limpar o número do requisito");
+        AutomationProperties.SetName(_pendingCopy, "Copiar as linhas selecionadas dos não aplicados");
+        AutomationProperties.SetName(_appliedCopy, "Copiar as linhas selecionadas dos aplicados");
+        AutomationProperties.SetName(_pendingExport, "Exportar os não aplicados em CSV");
+        AutomationProperties.SetName(_appliedExport, "Exportar os aplicados em CSV");
         AutomationProperties.SetName(_output, "Resultado da análise");
 
         Loaded += async (_, _) =>
         {
+            _tabs.SelectedIndex = Math.Clamp(s_lastTab, 0, _tabs.Items.Count - 1);
             _req.Focus();
             await RefreshTrackingAsync();
             SetStatus("Digite o número do requisito e tecle Enter. Só lê: não grava nada e não altera bancos.");
         };
-        Closed += (_, _) => { _cts?.Cancel(); _bannerTimer.Stop(); };
+        Closing += (_, _) => { s_lastTab = _tabs.SelectedIndex; if (ActualWidth > 0) s_lastSize = new Size(ActualWidth, ActualHeight); };
+        Closed += (_, _) => { _cts?.Cancel(); _bannerTimer.Stop(); _clock.Stop(); };
     }
 
     private static FrameworkElement Pad(UIElement child) => new Border { Padding = new Thickness(0, 10, 0, 0), Child = child };
@@ -368,10 +476,37 @@ public sealed class DdlWindow : Window
 
     private bool TryReq(out int req)
     {
-        if (int.TryParse(_req.Text.Trim().Replace("Req.", "", StringComparison.OrdinalIgnoreCase).Trim(), out req) && req > 0) return true;
+        if (DdlView.TryParseReq(_req.Text, out req)) return true;
+        _reqError.Text = "Informe só o número do requisito (ex.: 12345).";
+        _reqError.Visibility = Visibility.Visible;
+        _reqHint.Visibility = Visibility.Collapsed;
         ShowBanner("Informe o número do requisito (só dígitos).", Kind.Warning, hideAfterSeconds: 6);
         _req.Focus();
         return false;
+    }
+
+    /// <summary>Ao sair do campo: "Req 12345" vira 12345; texto invalido mostra o erro ali mesmo (sem bloquear nada).</summary>
+    private void CleanReq()
+    {
+        if (DdlView.TryParseReq(_req.Text, out var r) && _req.Text != r.ToString()) _req.Text = r.ToString();
+        var error = DdlView.ReqError(_req.Text);
+        _reqError.Text = error ?? "";
+        _reqError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+        _reqHint.Visibility = error is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RefreshRecent()
+    {
+        _recent.Children.Clear();
+        foreach (var req in _history.Take(5))
+        {
+            var q = req;
+            var chip = new Button { Content = q.ToString(), Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = $"Preencher com o req {q}" };
+            AutomationProperties.SetName(chip, $"Requisito recente {q}");
+            chip.Click += (_, _) => { _req.Text = q.ToString(); _req.Focus(); _req.CaretIndex = _req.Text.Length; };
+            _recent.Children.Add(chip);
+        }
+        _recentBox.Visibility = _history.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static void OpenFolder(string? folder)
@@ -398,14 +533,25 @@ public sealed class DdlWindow : Window
         SetBusy(true);
         HideBanner();
         SetStatus(status);
-        try { await work(ct); }
+        _runText = status;
+        _runStart = DateTime.Now;
+        _clock.Start();
+        try
+        {
+            await work(ct);
+            // fecha o status com a hora e a duracao da conferencia
+            var took = (int)(DateTime.Now - _runStart).TotalSeconds;
+            if (!_status.Text.StartsWith(status, StringComparison.Ordinal))
+                _status.Text = _status.Text.TrimEnd() + $"  ·  conferido às {DateTime.Now:HH:mm} em {took} s";
+        }
         catch (OperationCanceledException) { ShowBanner("Operação cancelada.", Kind.Info, hideAfterSeconds: 6); SetStatus("Cancelado."); }
         catch (Exception ex)
         {
             AppLog.Warn("Conferencia de DDL falhou.", ex);
             ShowBanner("Não foi possível concluir: " + ex.Message, Kind.Error);
+            SetStatus("Não foi possível concluir.");
         }
-        finally { SetBusy(false); }
+        finally { _clock.Stop(); SetBusy(false); }
     }
 
     private void SetBusy(bool busy)
@@ -414,9 +560,9 @@ public sealed class DdlWindow : Window
         _progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         foreach (var b in new Control[] { _explain, _genBtn, _ignore, _refresh }) b.IsEnabled = !busy;
-        var has = _pendingGrid.SelectedItem is TrackRow;
-        _rowExplain.IsEnabled = _rowGenerate.IsEnabled = _rowIgnore.IsEnabled = has && !busy;
+        UpdatePendingButtons();
         _appExplain.IsEnabled = _appliedGrid.SelectedItem is TrackRow && !busy;
+        _remove.IsEnabled = _ignGrid.SelectedItems.Count > 0 && !busy;
         AutomationProperties.SetHelpText(_progress, busy ? "Em andamento" : "");
     }
 
@@ -430,11 +576,16 @@ public sealed class DdlWindow : Window
         _history.Remove(req);
         _history.Insert(0, req);
         if (_history.Count > 10) _history.RemoveAt(_history.Count - 1);
+        RefreshRecent();
         await RunAsync("Consultando SVN, Diário e MySQL…", async ct =>
         {
             var (text, summary) = await DdlWatch.ExplainWithSummaryAsync(_settings, _dataFolder, req, ct);
             _output.Text = text;
             _tabs.SelectedItem = _resultTab;
+            _genCard.Visibility = Visibility.Collapsed;
+            _resultHint.Visibility = Visibility.Collapsed;
+            _fullText.Visibility = Visibility.Visible;
+            _fullText.IsExpanded = summary is null;   // sem resumo estruturado: o texto e a resposta
             ShowSummary(req, summary);
             SetStatus("Pronto. Se o alerta for falso, clique em Ignorar.");
         });
@@ -465,14 +616,86 @@ public sealed class DdlWindow : Window
         AutomationProperties.SetName(chip, $"Req {req}: {text}");
         _summary.Children.Add(chip);
 
-        foreach (var f in s.Folders)
-        {
-            var detail = f.Note ?? $"{f.Pending} pendente(s), {f.Applied} aplicado(s), {f.Manual} para conferir à mão";
-            var line = new TextBlock { Text = $"{f.Folder}" + (f.Database is null ? "" : $"  ·  {f.Database}") + $"  ·  {detail}", FontSize = 12, Margin = new Thickness(2, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
-            line.SetResourceReference(TextBlock.ForegroundProperty, f.Pending > 0 ? "WarningBrush" : "TextMutedBrush");
-            _summary.Children.Add(line);
-        }
+        foreach (var f in s.Folders) _summary.Children.Add(FolderCard(req, f));
+        if (NextStep(req, s) is { } next) _summary.Children.Add(next);
         _summary.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Uma pasta de versao do requisito: banco, etiquetas com as contagens e os objetos que faltam.</summary>
+    private UIElement FolderCard(int req, DdlCore.Analysis.FolderSummary f)
+    {
+        var box = new StackPanel();
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        head.Children.Add(new TextBlock { Text = f.Folder, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        if (f.Database is not null)
+        {
+            var db = Pill(f.Database, "NeutralSoftBrush", "TextBrush");
+            db.Margin = new Thickness(10, 0, 0, 0);
+            head.Children.Add(db);
+        }
+        box.Children.Add(head);
+        var pills = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        void Add(int n, string text, string bg, string fg)
+        {
+            if (n <= 0) return;
+            var p = Pill($"{n} {text}", bg, fg);
+            p.Margin = new Thickness(0, 0, 8, 4);
+            pills.Children.Add(p);
+        }
+        Add(f.Pending, f.Pending == 1 ? "pendente" : "pendentes", "WarningSoftBrush", "WarningBrush");
+        Add(f.Applied, f.Applied == 1 ? "aplicado" : "aplicados", "SuccessSoftBrush", "SuccessBrush");
+        Add(f.Manual, "para conferir à mão", "NeutralSoftBrush", "NeutralBrush");
+        if (pills.Children.Count > 0) box.Children.Add(pills);
+        if (f.Note is not null)
+        {
+            var note = new TextBlock { Text = f.Note, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            Muted(note);
+            box.Children.Add(note);
+        }
+        var key = DdlCore.Database.VersionDatabaseMapper.LastSegment(f.Folder);
+        var objects = _pendingRows.Where(r => r.Req == req && string.Equals(DdlCore.Database.VersionDatabaseMapper.LastSegment(r.Folder), key, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(r => r.ObjectList).Distinct().ToList();
+        if (objects.Count > 0)
+        {
+            var o = new TextBlock { Text = "Objetos pendentes: " + string.Join(", ", objects), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontFamily = new System.Windows.Media.FontFamily("Consolas") };
+            box.Children.Add(o);
+        }
+        var card = Card(box, new Thickness(0, 8, 0, 0));
+        card.Padding = new Thickness(12, 10, 12, 10);
+        AutomationProperties.SetName(card, $"Pasta {f.Folder}: {f.Pending} pendente(s), {f.Applied} aplicado(s), {f.Manual} para conferir à mão");
+        return card;
+    }
+
+    /// <summary>O que fazer agora, conforme a situacao do requisito.</summary>
+    private UIElement? NextStep(int req, DdlCore.Analysis.ReqSummary s)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        Button Go(string text, Action act, bool primary = false)
+        {
+            var b = new Button { Content = text, Height = 32, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+            if (primary) b.SetResourceReference(StyleProperty, "PrimaryButton");
+            b.Click += (_, _) => act();
+            return b;
+        }
+        switch (s.Status)
+        {
+            case DdlCore.Analysis.ReqStatus.Pending:
+                row.Children.Add(Go("Gerar script deste requisito", async () => await GenerateAsync(all: false), primary: true));
+                break;
+            case DdlCore.Analysis.ReqStatus.Applied:
+                row.Children.Add(Go("Ver em Aplicados", () => { _appliedSearch.Text = req.ToString(); _tabs.SelectedItem = _appliedTab; }));
+                break;
+            case DdlCore.Analysis.ReqStatus.Ignored:
+                row.Children.Add(Go("Ir para Ignorados", () => { _ignSearch.Text = req.ToString(); _tabs.SelectedItem = _ignoredTab; }));
+                break;
+            case DdlCore.Analysis.ReqStatus.ManualOnly:
+                var t = new TextBlock { Text = "Nada a gerar: confira à mão, no Workbench, os itens marcados “para conferir à mão”.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+                Muted(t);
+                return t;
+            default:
+                return null;
+        }
+        return row;
     }
 
     // ------------------------------------------------------------ gerar script
@@ -481,6 +704,7 @@ public sealed class DdlWindow : Window
     {
         var req = 0;
         if (!all && !TryReq(out req)) return;
+        var started = DateTime.Now;
         await RunAsync(all ? "Conferindo todos os requisitos pendentes e gerando o script…" : "Conferindo o requisito e gerando o script…", async ct =>
         {
             var (message, folder) = all
@@ -488,10 +712,14 @@ public sealed class DdlWindow : Window
                 : await DdlWatch.GenerateScriptAsync(_settings, _dataFolder, req, ct);
             _output.Text = message;
             _summary.Visibility = Visibility.Collapsed;
+            _resultHint.Visibility = Visibility.Collapsed;
+            _fullText.Visibility = Visibility.Visible;
+            _fullText.IsExpanded = folder is null;
             _tabs.SelectedItem = _resultTab;
             _lastFolder = folder;
             _openFolder.IsEnabled = folder is not null;
-            if (folder is null) { ShowBanner("Nada a gerar. Veja o motivo no resultado.", Kind.Info, hideAfterSeconds: 10); SetStatus("Nada a gerar."); return; }
+            if (folder is null) { _genCard.Visibility = Visibility.Collapsed; ShowBanner("Nada a gerar. Veja o motivo no resultado.", Kind.Info, hideAfterSeconds: 10); SetStatus("Nada a gerar."); return; }
+            ShowGenerated(folder, started);
             AppLog.Info($"DDL: script {(all ? "de todos os pendentes" : "do req " + req)} gerado em {folder}.");
             ShowBanner("Script gerado. O app só grava o arquivo; revise e rode no Workbench.", Kind.Success, "Abrir pasta", () => OpenFolder(folder));
             SetStatus("Script gerado em " + folder);
@@ -526,14 +754,54 @@ public sealed class DdlWindow : Window
         }
     }
 
-    private async Task UnignoreAsync()
+    /// <summary>Ignora as linhas escolhidas (cada uma so na sua pasta de versao). Uma linha usa o dialogo completo; varias, so o motivo.</summary>
+    private async Task IgnoreRowsAsync(List<TrackRow> rows)
     {
-        if (_ignored.SelectedIndex < 0 || _ignored.SelectedIndex >= _rules.Count) return;
-        var r = _rules[_ignored.SelectedIndex];
+        if (rows.Count == 0) return;
+        if (rows.Count == 1) { await IgnoreAsync(rows[0].Req, rows[0].Folder); return; }
+        var note = IgnoreDialog.AskBatch(this, rows.Count);
+        if (note is null) return;
         try
         {
-            await DdlWatch.UnignoreAsync(_dataFolder, r.Req, r.Folder, CancellationToken.None);
-            ShowBanner($"Req {r.Req} volta a ser conferido na próxima varredura.", Kind.Success, hideAfterSeconds: 8);
+            var undo = new List<(int Req, string? Folder, List<DdlCore.State.WatchItem> Removed)>();
+            foreach (var row in rows)
+            {
+                var folder = DdlCore.State.MonitorState.FolderKey(row.Folder);
+                var removed = await DdlWatch.IgnoreAsync(_dataFolder, row.Req, folder, note, CancellationToken.None);
+                undo.Add((row.Req, folder, removed));
+            }
+            AppLog.Info($"DDL: {rows.Count} requisito(s) ignorado(s) em lote: {string.Join(", ", rows.Select(r => r.Req))}.");
+            ShowBanner($"{rows.Count} requisito(s) ignorado(s). Não serão mais conferidos nem avisados.", Kind.Success, "Desfazer", async () =>
+            {
+                foreach (var u in undo) await DdlWatch.UnignoreAsync(_dataFolder, u.Req, u.Folder, CancellationToken.None, u.Removed);
+                ShowBanner($"{undo.Count} requisito(s) voltaram a ser conferidos.", Kind.Info, hideAfterSeconds: 6);
+                await RefreshTrackingAsync();
+            }, hideAfterSeconds: 15);
+            await RefreshTrackingAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppLog.Warn("Ignorar em lote falhou.", ex);
+            ShowBanner("Não foi possível ignorar: " + ex.Message, Kind.Error);
+            await RefreshTrackingAsync();
+        }
+    }
+
+    private async Task UnignoreAsync()
+    {
+        var chosen = _ignGrid.SelectedItems.Cast<IgnRow>().Select(r => r.Rule).ToList();
+        if (chosen.Count == 0) return;
+        try
+        {
+            foreach (var r in chosen) await DdlWatch.UnignoreAsync(_dataFolder, r.Req, r.Folder, CancellationToken.None);
+            var text = chosen.Count == 1 ? $"Req {chosen[0].Req} volta a ser conferido na próxima varredura."
+                                         : $"{chosen.Count} requisitos voltam a ser conferidos na próxima varredura.";
+            ShowBanner(text, Kind.Success, "Desfazer", async () =>
+            {
+                foreach (var r in chosen) await DdlWatch.IgnoreAsync(_dataFolder, r.Req, r.Folder, r.Note, CancellationToken.None);
+                ShowBanner("Voltou a ignorar.", Kind.Info, hideAfterSeconds: 6);
+                await RefreshTrackingAsync();
+            }, hideAfterSeconds: 10);
             await RefreshTrackingAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -552,21 +820,18 @@ public sealed class DdlWindow : Window
             var t = await DdlWatch.TrackingAsync(_dataFolder, CancellationToken.None);
             _rules = await DdlWatch.ListIgnoredAsync(_dataFolder, CancellationToken.None);
             _pendingRows = t.Pending.Select(w => new TrackRow(w.Req, DdlCore.Database.VersionDatabaseMapper.LastSegment(w.Folder), w.PendingDatabase,
-                w.PendingObjects.ToList(), w.Author, SvnCommitRow.When(w.Date.LocalDateTime, DateTime.Today), w.Folder)).ToList();
+                w.PendingObjects.ToList(), w.Author, SvnCommitRow.When(w.Date.LocalDateTime, DateTime.Today), w.Folder, w.Date.LocalDateTime)).OrderBy(r => r.When).ToList();
             _appliedRows = t.Applied.Select(a => new TrackRow(a.Req, DdlCore.Database.VersionDatabaseMapper.LastSegment(a.Folder), a.Database,
-                a.Objects.ToList(), a.Author, SvnCommitRow.When(a.AppliedAt.LocalDateTime, DateTime.Today), a.Folder)).ToList();
-            ApplyRows(_pendingGrid, _pendingRows, _pendingSearch, _pendingCount, _pendingEmpty, "Nenhum script pendente.\nTudo que o monitor viu já foi aplicado.");
-            ApplyRows(_appliedGrid, _appliedRows, _appliedSearch, _appliedCount, _appliedEmpty, "Nenhum script aplicado registrado ainda.\nOs requisitos aparecem aqui depois que o monitor os vê aplicados.");
+                a.Objects.ToList(), a.Author, SvnCommitRow.When(a.AppliedAt.LocalDateTime, DateTime.Today), a.Folder, a.AppliedAt.LocalDateTime)).OrderByDescending(r => r.When).ToList();
+            ApplyRows(_pendingGrid, _pendingRows, _pendingSearch, _pendingCount, _pendingEmpty, PendingEmptyText, _pendingChips, _pendingFilter);
+            ApplyRows(_appliedGrid, _appliedRows, _appliedSearch, _appliedCount, _appliedEmpty, AppliedEmptyText, _appliedChips, _appliedFilter);
             SetTabHeader(_pendingTab, $"Não aplicados ({t.Pending.Count})", alert: t.Pending.Count > 0);
             SetTabHeader(_appliedTab, $"Aplicados ({t.Applied.Count})");
             SetTabHeader(_ignoredTab, $"Ignorados ({_rules.Count})");
             _cardPendingCount.Text = t.Pending.Count.ToString("N0");
             _cardAppliedCount.Text = t.Applied.Count.ToString("N0");
             _cardIgnoredCount.Text = _rules.Count.ToString("N0");
-            _ignored.Items.Clear();
-            foreach (var r in _rules)
-                _ignored.Items.Add($"Req {r.Req}  ·  {r.Folder ?? AllFolders}  ·  desde {r.Date.LocalDateTime:dd/MM/yyyy}" + (r.Note.Length > 0 ? "  ·  " + r.Note : ""));
-            _ignoredEmpty.Visibility = _rules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ApplyIgnored();
             _updated.Text = "· atualizado às " + DateTime.Now.ToString("HH:mm");
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or DdlCore.State.StateException)
@@ -641,7 +906,8 @@ public sealed class DdlWindow : Window
     }
 
     /// <summary>Pagina de uma aba de acompanhamento: busca com contagem, tabela com estado vazio e painel de detalhe.</summary>
-    private static Grid TrackingPage(TextBox search, TextBlock count, DataGrid grid, TextBlock empty, TextBlock detailTitle, StackPanel buttons, TextBox detail)
+    private static Grid TrackingPage(TextBox search, TextBlock count, DataGrid grid, TextBlock empty, TextBlock detailTitle, StackPanel buttons, TextBox detail,
+        WrapPanel chips, IEnumerable<Button> barButtons)
     {
         count.VerticalAlignment = VerticalAlignment.Center;
         count.Margin = new Thickness(12, 0, 0, 0);
@@ -651,6 +917,10 @@ public sealed class DdlWindow : Window
         search.Width = 320;
         bar.Children.Add(search);
         bar.Children.Add(count);
+        var right = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var b in barButtons) right.Children.Add(b);
+        DockPanel.SetDock(right, Dock.Right);
+        bar.Children.Add(right);
         var area = new Grid();
         area.Children.Add(grid);
         area.Children.Add(empty);
@@ -667,39 +937,234 @@ public sealed class DdlWindow : Window
         detailGrid.Children.Add(detail);
         var page = new Grid();
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 90 });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 110 });
-        Grid.SetRow(area, 1);
-        Grid.SetRow(detailGrid, 2);
+        Grid.SetRow(chips, 1);
+        Grid.SetRow(area, 2);
+        Grid.SetRow(detailGrid, 3);
         page.Children.Add(bar);
+        page.Children.Add(chips);
         page.Children.Add(area);
         page.Children.Add(detailGrid);
         return page;
     }
 
-    private static void ApplyRows(DataGrid grid, List<TrackRow> rows, TextBox search, TextBlock count, TextBlock empty, string emptyText)
+    /// <summary>Aplica busca e filtro por banco; refaz os botoes de banco com a contagem (pela busca atual).</summary>
+    private void ApplyRows(DataGrid grid, List<TrackRow> rows, TextBox search, TextBlock count, TextBlock empty, string emptyText, WrapPanel chips, RowFilter filter)
     {
         var q = search.Text.Trim();
         var keep = (grid.SelectedItem as TrackRow)?.Req;
-        var shown = rows.Where(r => r.Matches(q)).ToList();
+        if (filter.Database is { } chosen && !rows.Any(r => r.Database == chosen)) filter.Database = null;
+        var byText = rows.Where(r => r.Matches(q)).ToList();
+
+        chips.Children.Clear();
+        var dbs = rows.Select(r => r.Database).Where(d => d.Length > 0).Distinct().OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
+        if (dbs.Count > 1)
+        {
+            void Chip(string label, string? db, int n)
+            {
+                var b = new Button { Content = $"{label} · {n}", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4) };
+                AutomationProperties.SetName(b, $"Banco {label}, {n} requisito(s)");
+                if (filter.Database == db) b.SetResourceReference(StyleProperty, "PrimaryButton");
+                b.Click += (_, _) => { filter.Database = db; ApplyRows(grid, rows, search, count, empty, emptyText, chips, filter); };
+                chips.Children.Add(b);
+            }
+            Chip("Todos os bancos", null, byText.Count);
+            foreach (var d in dbs) Chip(d, d, byText.Count(r => r.Database == d));
+        }
+        chips.Visibility = dbs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+        var shown = byText.Where(r => filter.Database is null || r.Database == filter.Database).ToList();
         grid.ItemsSource = shown;
         if (keep is { } k) grid.SelectedItem = shown.FirstOrDefault(r => r.Req == k);
-        count.Text = q.Length == 0 ? $"{rows.Count:N0} requisito(s)" : $"{shown.Count:N0} de {rows.Count:N0}";
-        empty.Text = rows.Count == 0 ? emptyText : "Nenhum requisito com esse texto.\nApague a busca para ver todos.";
+        count.Text = DdlView.CountText(shown.Count, rows.Count, q.Length > 0 || filter.Database is not null);
+        empty.Text = rows.Count == 0 ? emptyText : "Nenhum requisito com esse filtro.\nApague a busca ou escolha “Todos os bancos”.";
         empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyIgnored()
+    {
+        var q = _ignSearch.Text.Trim();
+        var rows = _rules.Select(r => new IgnRow(r)).Where(r => r.Matches(q)).ToList();
+        _ignGrid.ItemsSource = rows;
+        _ignCount.Text = DdlView.CountText(rows.Count, _rules.Count, q.Length > 0);
+        _ignoredEmpty.Text = _rules.Count == 0
+            ? "Nenhum requisito ignorado.\nQuando você ignorar um requisito, ele aparece aqui e dá para voltar a conferir."
+            : "Nenhum requisito com esse texto.\nApague a busca para ver todos.";
+        _ignoredEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _ignGrid.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UpdatePendingButtons()
+    {
+        var n = _pendingGrid.SelectedItems.Count;
+        _rowExplain.IsEnabled = _rowGenerate.IsEnabled = n == 1 && !_busy;
+        _rowIgnore.IsEnabled = n >= 1 && !_busy;
+        _rowIgnore.Content = n > 1 ? $"Ignorar {n}…" : "Ignorar…";
+        _pendingCopy.IsEnabled = n >= 1;
+    }
+
+    private static string RowText(TrackRow r) => $"Req {r.Req} | {r.Version} | {r.Database} | {r.Objects} | {r.Author} | {r.DateText}";
+
+    private void CopyRows(DataGrid grid)
+    {
+        var rows = grid.SelectedItems.Cast<TrackRow>().ToList();
+        if (rows.Count == 0) return;
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, rows.Select(RowText)));
+            SetStatus(rows.Count == 1 ? "Linha copiada." : $"{rows.Count} linhas copiadas.");
+        }
+        catch (System.Runtime.InteropServices.COMException) { SetStatus("Não foi possível acessar a área de transferência."); }
+    }
+
+    /// <summary>Salva em CSV a lista que esta na tela (com filtro e busca). So grava o arquivo escolhido.</summary>
+    private void ExportRows(DataGrid grid, string what)
+    {
+        var rows = (grid.ItemsSource as IEnumerable<TrackRow>)?.ToList() ?? [];
+        if (rows.Count == 0) { ShowBanner("Não há linhas para exportar.", Kind.Warning, hideAfterSeconds: 6); return; }
+        var sep = CsvExporter.Separator;
+        var sb = new System.Text.StringBuilder();
+        sb.Append(string.Join(sep, new[] { "Req", "Versão", "Banco modelo", "Objetos", "Autor", what == "pendentes" ? "Commit" : "Aplicado em" })).Append("\r\n");
+        foreach (var r in rows)
+            sb.Append(string.Join(sep, new[] { r.Req.ToString(), r.Version, r.Database, r.Objects, r.Author, r.DateText }.Select(CsvExporter.Escape))).Append("\r\n");
+        var dlg = new Microsoft.Win32.SaveFileDialog { Title = "Exportar CSV", Filter = "CSV (*.csv)|*.csv", FileName = $"DDL-{what}-{DateTime.Now:yyyyMMdd}.csv", DefaultExt = ".csv", OverwritePrompt = true };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            CsvExporter.Save(dlg.FileName, sb.ToString());
+            AppLog.Info($"DDL: lista de {what} exportada em {dlg.FileName} ({rows.Count} linhas).");
+            var dir = System.IO.Path.GetDirectoryName(dlg.FileName);
+            ShowBanner($"{rows.Count} linha(s) salvas em {dlg.FileName}", Kind.Success, "Abrir pasta", () => OpenFolder(dir), hideAfterSeconds: 15);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowBanner("Não foi possível salvar: " + ex.Message + " Se o arquivo estiver aberto no Excel, feche-o e tente de novo.", Kind.Error);
+        }
     }
 
     private void ShowRowDetail(DataGrid grid, TextBlock title, TextBox box, string state)
     {
-        var row = grid.SelectedItem as TrackRow;
-        var has = row is not null;
-        if (grid == _pendingGrid) _rowExplain.IsEnabled = _rowGenerate.IsEnabled = _rowIgnore.IsEnabled = has && !_busy;
-        else _appExplain.IsEnabled = has && !_busy;
-        if (row is null) { title.Text = "Selecione um requisito"; box.Text = ""; return; }
+        var selected = grid.SelectedItems.Cast<TrackRow>().ToList();
+        if (grid == _pendingGrid) UpdatePendingButtons();
+        else { _appExplain.IsEnabled = selected.Count == 1 && !_busy; _appliedCopy.IsEnabled = selected.Count >= 1; }
+        if (selected.Count == 0) { title.Text = "Selecione um requisito"; box.Text = ""; return; }
+        if (selected.Count > 1)
+        {
+            title.Text = $"{selected.Count} requisitos selecionados";
+            box.Text = string.Join(Environment.NewLine, selected.Select(r => $"Req {r.Req} · {r.Version} · {r.Database}"));
+            return;
+        }
+        var row = selected[0];
         title.Text = $"Req {row.Req} · {row.Version}";
         box.Text = $"Situação:  {state}{Environment.NewLine}Banco:     {row.Database}{Environment.NewLine}Autor:     {row.Author}{Environment.NewLine}" +
                    $"{(state == "Pendente" ? "Commit:    " : "Aplicado:  ")}{row.DateText}{Environment.NewLine}{Environment.NewLine}" +
                    $"Objetos ({row.ObjectList.Count}):{Environment.NewLine}" + string.Join(Environment.NewLine, row.ObjectList.Select(o => "  " + o));
+    }
+
+    private static Style ObjectsStyleFor(string path)
+    {
+        var st = new Style(typeof(TextBlock));
+        st.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+        st.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(path)));
+        return st;
+    }
+
+    // ------------------------------------------------------------ resultado da geracao e ajuda
+
+    private static void OpenFile(string path)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = path, UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { AppLog.Warn("Nao foi possivel abrir o script.", ex); }
+    }
+
+    /// <summary>Cartao do que a geracao acabou de gravar: pasta, cada .sql (tamanho e comandos) e as acoes.</summary>
+    private void ShowGenerated(string folder, DateTime started)
+    {
+        _genCard.Children.Clear();
+        var ok = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8) };
+        ok.SetResourceReference(Border.BackgroundProperty, "SuccessSoftBrush");
+        var okText = new TextBlock { Text = "Script gerado. O app só grava o arquivo: revise e rode no Workbench. Nenhum banco foi alterado.", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
+        okText.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
+        ok.Child = okText;
+        _genCard.Children.Add(ok);
+
+        var box = new StackPanel();
+        var path = new TextBlock { Text = folder, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        Muted(path);
+        box.Children.Add(FieldLabel("Pasta"));
+        box.Children.Add(path);
+        var files = DdlView.Inspect(folder, started);
+        if (files.Count == 0)
+        {
+            var none = new TextBlock { Text = "Nenhum .sql novo encontrado na pasta. Veja o texto completo abaixo.", Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
+            Muted(none);
+            box.Children.Add(none);
+        }
+        foreach (var f in files)
+        {
+            var row = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var info = new StackPanel();
+            info.Children.Add(new TextBlock { Text = f.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = f.Path });
+            var meta = new TextBlock { Text = $"{f.SizeText}  ·  aprox. {f.Commands} comando(s)", FontSize = 12 };
+            Muted(meta);
+            info.Children.Add(meta);
+            var acts = new StackPanel { Orientation = Orientation.Horizontal };
+            var open = new Button { Content = "Abrir arquivo", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+            var copy = new Button { Content = "Copiar caminho", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(6, 0, 0, 0) };
+            var file = f;
+            open.Click += (_, _) => OpenFile(file.Path);
+            copy.Click += (_, _) => { try { Clipboard.SetText(file.Path); copy.Content = "✓ Copiado"; } catch (System.Runtime.InteropServices.COMException) { copy.Content = "Não foi possível copiar"; } };
+            AutomationProperties.SetName(open, "Abrir o arquivo " + f.Name);
+            AutomationProperties.SetName(copy, "Copiar o caminho de " + f.Name);
+            acts.Children.Add(open);
+            acts.Children.Add(copy);
+            Grid.SetColumn(acts, 1);
+            row.Children.Add(info);
+            row.Children.Add(acts);
+            box.Children.Add(row);
+        }
+        var openFolder = new Button { Content = "Abrir pasta", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+        openFolder.Click += (_, _) => OpenFolder(folder);
+        box.Children.Add(openFolder);
+        var card = Card(box, new Thickness(0, 8, 0, 0));
+        card.Padding = new Thickness(12, 10, 12, 10);
+        _genCard.Children.Add(card);
+        _genCard.Visibility = Visibility.Visible;
+        _summary.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowHelp()
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
+        void Line(string bold, string rest)
+        {
+            text.Inlines.Add(new System.Windows.Documents.Run(bold) { FontWeight = FontWeights.SemiBold });
+            text.Inlines.Add(new System.Windows.Documents.Run(rest + "\n"));
+        }
+        Line("Resultado: ", "o que o monitor faz com o requisito, por pasta de versão, e o próximo passo.");
+        Line("Não aplicados: ", "scripts que ainda faltam rodar nos bancos modelo. Selecione várias linhas para ignorar em lote.");
+        Line("Aplicados: ", "scripts que o monitor já viu aplicados.");
+        Line("Ignorados: ", "requisitos que o monitor não confere nem avisa; dá para voltar a conferir.\n");
+        Line("Enter / Ctrl+Enter: ", "explica o requisito.");
+        Line("F5: ", "atualiza os acompanhamentos.");
+        Line("Ctrl+F: ", "busca na aba atual.");
+        Line("Ctrl+1 a Ctrl+4: ", "troca de aba.");
+        Line("Delete (em Ignorados): ", "volta a conferir.\n");
+        var note = new System.Windows.Documents.Run("Somente leitura: o app só gera o texto ou o arquivo .sql; nenhum banco é alterado nem executado.") { FontWeight = FontWeights.SemiBold };
+        text.Inlines.Add(note);
+        var border = new Border { Padding = new Thickness(14), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = text };
+        border.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        border.SetResourceReference(Border.BorderBrushProperty, "BorderStrongBrush");
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var pop = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = _help, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, StaysOpen = false, Child = border, IsOpen = true
+        };
+        AutomationProperties.SetName(border, "Ajuda da Conferência de DDL");
     }
 
     private void ShowHistory()
@@ -770,5 +1235,36 @@ internal sealed class IgnoreDialog : Window
     {
         var d = new IgnoreDialog(owner, req, folders, preselect);
         return d.ShowDialog() == true ? d._result : null;
+    }
+
+    /// <summary>Ignorar varios de uma vez: cada requisito e ignorado so na pasta de versao em que aparece na lista; so o motivo e comum.</summary>
+    public static string? AskBatch(Window owner, int count)
+    {
+        var dlg = new Window();
+        UiKit.StyleDialog(dlg, owner, $"Ignorar {count} requisitos", 520);
+        var note = new TextBox { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Motivo (opcional), só para lembrar depois" };
+        AutomationProperties.SetName(note, "Motivo");
+        var intro = new TextBlock
+        {
+            Text = $"O monitor deixa de conferir e avisar estes {count} requisitos, cada um só na pasta de versão em que aparece na lista. " +
+                   "Só muda o estado do monitor; nenhum banco é alterado. Dá para desfazer logo depois.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
+        };
+        intro.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var ok = new Button { Content = "Ignorar", Width = 100, Height = 34, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        ok.SetResourceReference(StyleProperty, "PrimaryButton");
+        var cancel = new Button { Content = "Cancelar", Width = 100, Height = 34, IsCancel = true };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(intro);
+        panel.Children.Add(UiKit.FieldLabel("Motivo (opcional)"));
+        panel.Children.Add(note);
+        panel.Children.Add(buttons);
+        dlg.Content = panel;
+        ok.Click += (_, _) => dlg.DialogResult = true;
+        dlg.Loaded += (_, _) => note.Focus();
+        return dlg.ShowDialog() == true ? note.Text.Trim() : null;
     }
 }
