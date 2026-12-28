@@ -1121,13 +1121,6 @@ public partial class MainWindow : Window
         if (grid.SelectedItem is LogEntry entry) CleanVersion(entry, cloud);
     }
 
-    /// <summary>Botoes "Limpar Local" / "Limpar Cloud" da linha.</summary>
-    private void BtnCleanRow_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: LogEntry entry, Tag: string kind }) return;
-        CleanVersion(entry, cloud: kind == "Cloud");
-    }
-
     private bool _cleaning;
 
     /// <summary>

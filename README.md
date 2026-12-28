@@ -448,7 +448,7 @@ Como funciona: pega o número do req na mensagem do commit (`Req. 474378`), desc
 | **Fechar versão: Local** / **Fechar versão: Cloud** | Inicia o fechamento da pasta Local ou da pasta Cloud da versão (compacta os arquivos). Só em linhas **Gerado**. O item fica desligado se a pasta não existir. |
 | **Cancelar fechamento** | Cancela os fechamentos da versão que estão na fila ou em andamento (Local e/ou Cloud). |
 | **Copiar para a rede: Local** / **Copiar para a rede: Cloud** | Abre a janela que copia os ZIPs da pasta Local ou Cloud para o destino na rede. Só em linhas **Gerado**. |
-| **Limpar pasta: Local** / **Limpar pasta: Cloud** | Esvazia a pasta Local ou Cloud da versão, **menos a `comandosCMD`**. Veja [Limpar uma versão](#limpar-uma-versão). O mesmo que os botões da coluna **Limpar**. |
+| **Limpar pasta: Local** / **Limpar pasta: Cloud** | Esvazia a pasta Local ou Cloud da versão, **menos a `comandosCMD`**. Veja [Limpar uma versão](#limpar-uma-versão). |
 | Reprocessar | Dispara o build de novo (use se o build travou ou se perdeu no Jenkins). |
 | Excluir (somente com erro) | Remove a linha com erro da lista. |
 
@@ -597,8 +597,8 @@ Esvazia a pasta **Local** ou **Cloud** da versão, mantendo a pasta **`comandosC
 que há dentro dela. A pasta da versão continua existindo. Serve, por exemplo, para tirar da origem o que sobrou
 depois de uma cópia.
 
-**Como usar.** Na tabela, coluna **Limpar**, clique em **Local** ou **Cloud** (ou botão direito na linha →
-**Limpar pasta: Local / Cloud**). O botão só fica ativo se a pasta existe e tem algo além da `comandosCMD`.
+**Como usar.** Na tabela, selecione a versão e use **Ações ⋯ → Limpar pasta: Local / Cloud** (ou botão direito na linha →
+**Limpar pasta: Local / Cloud**). Não há botões de limpar na própria linha, para evitar cliques sem querer.
 
 O app mostra o que vai ser apagado (arquivos, pastas e tamanho) e pede confirmação. **Não dá para desfazer.**
 
