@@ -332,7 +332,22 @@ public partial class MainWindow : Window
     private void MnuConsultaSvn_Click(object sender, RoutedEventArgs e)
     {
         CollectSettings();   // usa o que esta na tela agora (URL do SVN e diretorios), mesmo sem ter sido salvo
-        OpenSingle(ref _consultaWin, () => new ConsultaSvnWindow(this, _settings));
+        OpenSingle(ref _consultaWin, () => new ConsultaSvnWindow(this, _settings, () => _entries.ToList(), SelectRevisionInList));
+    }
+
+    /// <summary>Seleciona na lista principal a revisao pedida pela Consulta SVN. Devolve um aviso se nao deu (filtro, grupo fechado); nulo se selecionou.</summary>
+    private string? SelectRevisionInList(string revision)
+    {
+        var wanted = revision.Trim().TrimStart('r', 'R');
+        var candidates = _entries.Where(e => (e.Revision ?? "").Trim().TrimStart('r', 'R') == wanted).ToList();
+        if (candidates.Count == 0) return $"A revisão {wanted} não está na lista do monitor.";
+        var visible = candidates.FirstOrDefault(e => grid.Items.Contains(e));
+        if (visible is null) return $"A revisão {wanted} está na lista, mas escondida pelo filtro ou por um grupo recolhido.";
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        grid.SelectedItem = visible;
+        grid.ScrollIntoView(visible);
+        return null;
     }
 
     private void MnuScripts_Click(object sender, RoutedEventArgs e)

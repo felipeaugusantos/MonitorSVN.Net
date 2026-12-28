@@ -123,19 +123,27 @@ de novo no menu traz a já aberta para a frente. Ao fechar a principal com ela a
 - **Revisão ou texto.** Um número (`507109` ou `r507109`) mostra exatamente aquela revisão. Qualquer outro texto
   procura na **mensagem do commit, no autor e nos caminhos**. Vazio lista os commits mais novos.
 - **Período**, em botões: até onde olhar para trás na busca por texto e na lista dos mais novos (7, 30, 90, 180 dias
-  ou 1 ano). Não vale para o número da revisão. Há também **exemplos** clicáveis que preenchem a busca.
+  ou 1 ano) ou **Escolher…** (de / até, inclusive). Não vale para o número da revisão. **Diretórios ▾** restringe em
+  quais diretórios configurados procurar. Há também **exemplos** clicáveis que preenchem a busca.
+- **Buscas recentes** em etiquetas abaixo das opções (só durante a sessão, nada é gravado; "limpar histórico").
 - **Durante a consulta** aparecem uma barra de progresso e o tempo decorrido; **Cancelar** (ou **Esc**) interrompe.
-  **Ctrl+F** foca a busca.
+  **Ctrl+L** foca a busca, **F5** consulta de novo; o **?** explica a janela.
 - **Resumo.** "N commits" com chips por versão (as 10 mais frequentes, com contagem): clicar num chip filtra a
-  tabela, clicar de novo mostra tudo.
+  tabela, clicar de novo mostra tudo. **Filtrar** (**Ctrl+F**) procura dentro do resultado (mensagem, autor, versão,
+  revisão, arquivos) e destaca o trecho; há filtro por **autor** e **Limpar filtros**. O **gráfico de atividade**
+  (commits por dia, ou por semana em períodos longos) filtra ao clicar numa barra.
 - **Tabela.** Revisão, data (hoje, ontem ou dd/MM), autor, versão em etiqueta (a mesma regra do monitoramento; vazia se
-  o commit não tocou numa pasta de versão) e a mensagem em até 2 linhas. As colunas ordenam.
+  o commit não tocou numa pasta de versão), **No monitor** (Erro, Em andamento, Pendente, Gerado, Ignorado ou
+  *Fora do monitor*, com "· DDL!" se houver DDL pendente) e a mensagem em até 2 linhas. As colunas ordenam. Dá para
+  selecionar vários commits; **Copiar / Exportar ▾** copia revisões ou linhas e exporta CSV (só grava o arquivo escolhido).
 - **Detalhe do commit** embaixo da tabela: mensagem completa e **arquivos alterados** (com a ação A, M ou D), lidos da
-  própria consulta, sem chamada extra ao SVN.
+  própria consulta, com etiquetas A/M/D/R, busca por caminho e **Copiar arquivos**. **Ver alterações** abre o
+  `svn diff` do commit (só leitura, colorido, até 4.000 linhas na tela; **Copiar tudo** leva o diff inteiro).
+  **Ver no monitor** seleciona a revisão na lista principal.
 - **Copiar revisão** (ou duplo clique na linha, ou **Ctrl+C**) copia o número; **Copiar mensagem** copia o texto.
   **Abrir no Jenkins** abre a página do job da versão do commit no navegador (se o commit tem mais de uma versão,
   pergunta qual; sem versão reconhecida, fica desabilitado). Não dispara build.
-- Mostra no máximo os **200 commits mais novos**; se passar disso, o aviso embaixo pede para afinar a busca.
+- Mostra no máximo os **200 commits mais novos**; se passar disso, o aviso embaixo oferece **Carregar mais** (500, depois 1.000) ou pede para afinar a busca.
 - Se um diretório falhar (URL errada, sem acesso), aparece *Falhou em: …* e os demais continuam respondendo.
 - A busca por texto usa o `svn log --search`, que exige o cliente `svn` na versão 1.8 ou mais nova.
 - A consulta usa a URL e os diretórios que estão na tela, mesmo que ainda não tenham sido salvos.

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Xml.Linq;
 using MonitorSVN.Models;
 
@@ -7,6 +7,12 @@ namespace MonitorSVN.Services;
 /// <summary>Uma linha da tela Consulta SVN: um commit.</summary>
 public sealed record SvnCommitRow(long Revision, DateTime Timestamp, string Author, string Versions, string Message, IReadOnlyList<string>? Paths = null)
 {
+    /// <summary>Situacao deste commit na lista principal do monitor (preenchida pela janela; vazia fora dela).</summary>
+    public string MonitorText { get; init; } = "";
+
+    /// <summary>Tipo da situacao: err, progress, warn, ok, neutral ou none (fora do monitor).</summary>
+    public string MonitorKind { get; init; } = "";
+
     public string TimestampText => Timestamp.ToString("dd/MM/yyyy HH:mm");
 
     /// <summary>Data para a tabela: "hoje 14:32", "ontem 09:10" ou "23/12 14:32".</summary>
@@ -103,15 +109,18 @@ public static class SvnQuery
 
     /// <param name="text">Numero da revisao ("507109", "r507109") ou texto a procurar; vazio = os commits mais novos.</param>
     /// <param name="days">Quantos dias para tras (so na busca por texto ou na lista dos mais novos).</param>
+    /// <param name="onlyDirectories">So estes diretorios (como estao nas configuracoes); nulo = todos.</param>
+    /// <param name="from">Primeiro dia (substitui "dias para tras"); <paramref name="until"/> = ultimo dia (nulo = ate agora).</param>
     public static async Task<SvnQueryResult> RunAsync(SvnClient svn, AppSettings settings, string? text, int days,
-        int limit, CancellationToken ct)
+        int limit, CancellationToken ct, IReadOnlyCollection<string>? onlyDirectories = null, DateOnly? from = null, DateOnly? until = null)
     {
-        var dirs = settings.Directories.Select(d => SvnLogParser.NormalizeDir(d, settings.SvnUrl)).Distinct().ToList();
+        var chosen = onlyDirectories is null ? settings.Directories : settings.Directories.Where(onlyDirectories.Contains).ToList();
+        var dirs = chosen.Select(d => SvnLogParser.NormalizeDir(d, settings.SvnUrl)).Distinct().ToList();
         if (dirs.Count == 0) throw new InvalidOperationException("Nenhum diretório configurado para consultar.");
         if (string.IsNullOrWhiteSpace(settings.SvnUrl)) throw new InvalidOperationException("Informe a URL do SVN.");
 
         long? revision = TryParseRevision(text, out var r) ? r : null;
-        var since = DateOnly.FromDateTime(DateTime.Now).AddDays(-Math.Max(1, days));
+        var since = from ?? DateOnly.FromDateTime(DateTime.Now).AddDays(-Math.Max(1, days));
         var perDir = new List<List<SvnCommitRow>>();
         var problems = new List<string>();
 
@@ -119,7 +128,7 @@ public static class SvnQuery
         {
             try
             {
-                var xml = await svn.QueryLogAsync(settings.SvnUrl, dir, revision, revision is null ? text : null, since, limit, ct);
+                var xml = await svn.QueryLogAsync(settings.SvnUrl, dir, revision, revision is null ? text : null, since, limit, ct, until);
                 string repoPath;
                 try { repoPath = await svn.RepoPathAsync(settings.SvnUrl, dir, ct); }
                 catch (InvalidOperationException) { repoPath = dir; }

@@ -61,7 +61,7 @@ public sealed class SvnClient
     /// (--search: mensagem, autor e caminhos). Traz a mensagem do commit (sem -q) e os caminhos (-v).
     /// </summary>
     public async Task<string> QueryLogAsync(string baseUrl, string dir, long? revision, string? search, DateOnly since,
-        int limit, CancellationToken ct)
+        int limit, CancellationToken ct, DateOnly? until = null)
     {
         var url = baseUrl.Trim().TrimEnd('/') + dir;
         var args = new List<string> { "log" };
@@ -71,12 +71,23 @@ public sealed class SvnClient
         }
         else
         {
-            args.Add("-r"); args.Add("HEAD:{" + since.ToString("yyyy-MM-dd") + "}");
+            // "ate" inclusivo: o SVN le {data} como o comeco do dia, entao o limite superior e o dia seguinte
+            args.Add("-r"); args.Add((until is { } u ? "{" + u.AddDays(1).ToString("yyyy-MM-dd") + "}" : "HEAD") + ":{" + since.ToString("yyyy-MM-dd") + "}");
             args.Add("-l"); args.Add(limit.ToString());
             if (!string.IsNullOrWhiteSpace(search)) args.Add("--search=" + search.Trim());
         }
         args.AddRange(new[] { "-v", "--xml", "--non-interactive", url });
 
+        var (code, output, error) = await ProcessRunner.RunAsync(_exe, args, _timeout, ct);
+        if (code != 0)
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"svn terminou com codigo {code}." : error.Trim());
+        return output;
+    }
+
+    /// <summary>svn diff -c REVISAO URL: o que o commit mudou (so leitura). A URL e a base configurada, que cobre os diretorios monitorados.</summary>
+    public async Task<string> DiffAsync(string baseUrl, long revision, CancellationToken ct)
+    {
+        var args = new[] { "diff", "-c", revision.ToString(), "--non-interactive", baseUrl.Trim().TrimEnd('/') };
         var (code, output, error) = await ProcessRunner.RunAsync(_exe, args, _timeout, ct);
         if (code != 0)
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"svn terminou com codigo {code}." : error.Trim());
