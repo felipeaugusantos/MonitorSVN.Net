@@ -51,6 +51,15 @@ public static class DdlView
         return result.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>Le o .sql para mostrar na tela: no maximo <paramref name="maxChars"/> caracteres, cortando numa quebra de linha. O arquivo inteiro continua em disco.</summary>
+    public static (string Text, bool Truncated) ReadPreview(string path, int maxChars = 60000)
+    {
+        var text = File.ReadAllText(path);
+        if (text.Length <= maxChars) return (text, false);
+        var cut = text.LastIndexOf('\n', maxChars);
+        return (text[..(cut > 0 ? cut : maxChars)].TrimEnd(), true);
+    }
+
     /// <summary>Texto "N de M" / "M requisito(s)" das contagens das listas.</summary>
     public static string CountText(int shown, int total, bool filtered) => filtered ? $"{shown:N0} de {total:N0}" : $"{total:N0} requisito(s)";
 }

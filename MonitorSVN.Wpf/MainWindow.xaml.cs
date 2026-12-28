@@ -400,7 +400,9 @@ public partial class MainWindow : Window
     private void BtnAbout_Click(object sender, RoutedEventArgs e)
     {
         CollectSettings();
-        new AboutWindow(this, _store.Folder, _updateAvailable, _updatePath).ShowDialog();
+        new AboutWindow(this, _store.Folder, _updateAvailable, _updatePath, _settings, _role.IsMonitor ? "Monitorando" : "Só acompanhando",
+            recheck: async () => { await CheckUpdateAsync(); return (_updateAvailable, _updatePath); },
+            goToSettings: () => tabs.SelectedIndex = 1).ShowDialog();
     }
 
     /// <summary>

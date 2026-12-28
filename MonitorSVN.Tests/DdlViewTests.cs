@@ -80,4 +80,19 @@ public class DdlViewTests
         Assert.Equal("5 requisito(s)", DdlView.CountText(5, 5, false));
         Assert.Equal("2 de 5", DdlView.CountText(2, 5, true));
     }
+
+    [Fact]
+    public void Preview_returns_small_files_whole_and_cuts_big_ones_at_a_line()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "preview-" + Guid.NewGuid().ToString("N") + ".sql");
+        try
+        {
+            File.WriteAllText(path, "ALTER TABLE a ADD x INT;\nALTER TABLE b ADD y INT;\n");
+            Assert.Equal(("ALTER TABLE a ADD x INT;\nALTER TABLE b ADD y INT;\n", false), DdlView.ReadPreview(path));
+            var (text, truncated) = DdlView.ReadPreview(path, maxChars: 30);
+            Assert.True(truncated);
+            Assert.Equal("ALTER TABLE a ADD x INT;", text);
+        }
+        finally { File.Delete(path); }
+    }
 }

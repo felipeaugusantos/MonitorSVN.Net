@@ -91,7 +91,7 @@ public static class DdlWatch
         DdlCore.Scripts.IDdlSource source = o.Diario.Enabled
             ? new DdlCore.Scripts.CompositeDdlSource(folderSource, new DdlCore.Scripts.DiarioDdlSource(o.Diario))
             : folderSource;
-        var explainer = new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner()), source,
+        var explainer = new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.CachingSvnClient(new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner())), source,
             new DdlCore.Database.MySqlSchemaInspector(o.Mysql),
             new DdlCore.Database.ConventionDatabaseResolver(new DdlCore.Database.VersionDatabaseMapper([]), available),
             new DdlCore.State.JsonStateStore(o.StatePath));
@@ -195,7 +195,7 @@ public static class DdlWatch
         DdlCore.Scripts.IDdlSource source = o.Diario.Enabled
             ? new DdlCore.Scripts.CompositeDdlSource(folderSource, new DdlCore.Scripts.DiarioDdlSource(o.Diario))
             : folderSource;
-        return (new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner()), source,
+        return (new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.CachingSvnClient(new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner())), source,
             new DdlCore.Database.MySqlSchemaInspector(o.Mysql),
             new DdlCore.Database.ConventionDatabaseResolver(new DdlCore.Database.VersionDatabaseMapper([]), available),
             new DdlCore.State.JsonStateStore(o.StatePath)), o, null);
@@ -227,11 +227,20 @@ public static class DdlWatch
             var now = DateTimeOffset.Now;
             var merged = new DdlCore.Analysis.RunResult { At = now };
             var sb = new System.Text.StringBuilder();
-            foreach (var req in reqs)
+            // varios reqs ao mesmo tempo (ate 3); o resultado volta na ordem do commit. Para "todos os pendentes" nao ha busca no SVN:
+            // as pastas vem do acompanhamento do monitor, que e justamente a lista de nao aplicados.
+            var results = new (DdlCore.Analysis.RunResult Result, List<string> Notes)[reqs.Count];
+            using (var gate = new SemaphoreSlim(3))
+                await Task.WhenAll(reqs.Select(async (req, i) =>
+                {
+                    await gate.WaitAsync(ct);
+                    try { results[i] = await explainer.GenerateAsync(req, now, ct, fromStateOnly: all); }
+                    finally { gate.Release(); }
+                }));
+            for (var i = 0; i < reqs.Count; i++)
             {
-                var (result, notes) = await explainer.GenerateAsync(req, now, ct);
-                merged.Rows.AddRange(result.Rows);
-                foreach (var n in notes) sb.AppendLine(reqs.Count > 1 ? $"Req {req}: {n}" : n);
+                merged.Rows.AddRange(results[i].Result.Rows);
+                foreach (var n in results[i].Notes) sb.AppendLine(reqs.Count > 1 ? $"Req {reqs[i]}: {n}" : n);
             }
             var pendingReqs = merged.Rows.Where(r => r.Result.Status == DdlCore.Analysis.ObjectStatus.Pending).Select(r => r.Req).Distinct().OrderBy(r => r).ToList();
             if (pendingReqs.Count == 0)

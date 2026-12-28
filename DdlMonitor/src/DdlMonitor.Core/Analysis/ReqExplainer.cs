@@ -230,13 +230,15 @@ public sealed class ReqExplainer(
     /// dos pendentes na hora, sem esperar um aviso. <paramref name="notes"/> diz, em texto, por que nao houve linhas (sem commit,
     /// sem DDL, ignorado, sem banco modelo...).
     /// </summary>
-    public async Task<(RunResult Result, List<string> Notes)> GenerateAsync(int req, DateTimeOffset now, CancellationToken ct)
+    /// <param name="fromStateOnly">Usa so as pastas que o monitor ja tem em acompanhamento para o req, sem procurar no SVN (rapido; para gerar o script dos pendentes).</param>
+    public async Task<(RunResult Result, List<string> Notes)> GenerateAsync(int req, DateTimeOffset now, CancellationToken ct, bool fromStateOnly = false)
     {
         var result = new RunResult { At = now };
         var notes = new List<string>();
         var state = stateStore.Load();
 
         var versionFolders = new Dictionary<string, SvnCommit>(StringComparer.OrdinalIgnoreCase);
+        if (!fromStateOnly)
         foreach (var (folder, commits, error) in await FindAllAsync(req, ct))
         {
             if (error is not null) { notes.Add($"Erro ao consultar {VersionDatabaseMapper.LastSegment(folder)}: {error}"); continue; }

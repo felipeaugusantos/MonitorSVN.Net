@@ -1079,6 +1079,43 @@ public sealed class DdlWindow : Window
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { AppLog.Warn("Nao foi possivel abrir o script.", ex); }
     }
 
+    /// <summary>"Ver script": o .sql na tela, com Copiar script. Mostra no maximo 60 mil caracteres; o arquivo inteiro fica em disco.</summary>
+    private UIElement ScriptPreview(ScriptFile f, bool expanded)
+    {
+        var text = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12,
+            MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8, 6, 8, 6) };
+        text.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        AutomationProperties.SetName(text, "Conteúdo do script " + f.Name);
+        var note = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        Muted(note);
+        var copy = new Button { Content = "Copiar script", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+            ToolTip = "Copia o script inteiro (do arquivo), para colar no Workbench" };
+        AutomationProperties.SetName(copy, "Copiar o script " + f.Name);
+        var body = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        body.Children.Add(text);
+        body.Children.Add(note);
+        body.Children.Add(copy);
+        try
+        {
+            var (preview, truncated) = DdlView.ReadPreview(f.Path);
+            text.Text = preview;
+            if (truncated) { note.Text = "Mostrando só o começo do script. O arquivo inteiro está em disco; “Copiar script” copia tudo."; note.Visibility = Visibility.Visible; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            text.Text = "Não foi possível ler o arquivo: " + ex.Message;
+            copy.IsEnabled = false;
+        }
+        copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(File.ReadAllText(f.Path)); copy.Content = "✓ Copiado"; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { copy.Content = "Não foi possível copiar"; }
+        };
+        var exp = new Expander { Header = $"Ver script: {f.Name}", IsExpanded = expanded, Content = body, Margin = new Thickness(0, 8, 0, 0) };
+        AutomationProperties.SetName(exp, "Ver o script " + f.Name);
+        return exp;
+    }
+
     /// <summary>Cartao do que a geracao acabou de gravar: pasta, cada .sql (tamanho e comandos) e as acoes.</summary>
     private void ShowGenerated(string folder, DateTime started)
     {
@@ -1127,6 +1164,8 @@ public sealed class DdlWindow : Window
             row.Children.Add(acts);
             box.Children.Add(row);
         }
+        // o conteudo dos scripts na propria tela (so leitura do arquivo recem-gravado); com um arquivo so, ja vem aberto
+        foreach (var f in files) box.Children.Add(ScriptPreview(f, expanded: files.Count == 1));
         var openFolder = new Button { Content = "Abrir pasta", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
         openFolder.Click += (_, _) => OpenFolder(folder);
         box.Children.Add(openFolder);

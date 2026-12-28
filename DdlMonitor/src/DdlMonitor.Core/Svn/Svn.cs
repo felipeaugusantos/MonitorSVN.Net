@@ -170,3 +170,29 @@ public sealed class SvnCliClient(SvnOptions options, IProcessRunner runner) : IS
         return SvnLogParser.Parse(res.Stdout);
     }
 }
+
+/// <summary>
+/// Guarda por alguns minutos o resultado do "svn log --search" de cada (pasta, req): a busca anda pelo historico inteiro da pasta e e a
+/// parte lenta. Explicar e depois Gerar script do mesmo req (ou gerar de novo) passam a reaproveitar a resposta. So a busca por req e
+/// guardada (a varredura de commits novos nunca); falha nao e guardada.
+/// </summary>
+public sealed class CachingSvnClient(ISvnClient inner, TimeSpan? ttl = null) : ISvnClient
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Folder, int Req), (DateTime At, IReadOnlyList<SvnCommit> Commits)> Cache = new();
+    private readonly TimeSpan _ttl = ttl ?? TimeSpan.FromMinutes(5);
+
+    public Task<IReadOnlyList<SvnCommit>> GetCommitsAsync(string folderUrl, long? afterRevision, DateOnly sinceDate, CancellationToken ct) =>
+        inner.GetCommitsAsync(folderUrl, afterRevision, sinceDate, ct);
+
+    public async Task<IReadOnlyList<SvnCommit>> FindReqAsync(string folderUrl, int req, CancellationToken ct)
+    {
+        var key = (folderUrl, req);
+        if (Cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < _ttl) return hit.Commits;
+        var commits = await inner.FindReqAsync(folderUrl, req, ct);
+        Cache[key] = (DateTime.UtcNow, commits);
+        return commits;
+    }
+
+    /// <summary>Esquece tudo o que foi guardado (testes, ou quando se quer forcar uma busca nova).</summary>
+    public static void Clear() => Cache.Clear();
+}

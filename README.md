@@ -379,11 +379,13 @@ Ctrl+C, Ctrl+V e digitar letras continuam normais. Para leitor de tela, botões 
 
 ### Sobre e aviso de versão nova
 
-O botão **Sobre** (ou **F1**) tem duas abas.
+O botão **Sobre** (ou **F1**, também em **Ferramentas ▾**) tem três abas (as teclas **1**, **2** e **3** trocam de aba fora dos campos de texto; a última aba aberta fica lembrada na sessão).
 
 - **Informações:** ícone, versão em etiqueta, data de compilação, desenvolvedor e máquina, e a seção *Arquivos* com o caminho do executável, o **SHA-256** (calculado na hora, com o botão Copiar liberado quando termina) e as pastas de dados e de logs. Cada caminho tem **Copiar** e **Abrir** (o texto longo é cortado; o inteiro aparece no tooltip).
-- **Atalhos:** lista com busca, com as teclas em etiquetas.
-- No alto fica uma **faixa de atualização**: amarela com **Abrir pasta** quando há versão nova, verde quando não há, cinza quando a pasta de atualização não está configurada.
+- **Diagnóstico:** ambiente (.NET, Windows, tela, escala), cliente SVN (executável e versão), configuração (URLs do SVN e do Jenkins, pasta de atualização, diretórios, intervalo, instância) e pastas de dados e logs (existe, quantos arquivos, o mais novo), com **Copiar diagnóstico**. Só leitura; senhas nunca aparecem e usuário e senha embutidos em URLs são removidos.
+- **Atalhos:** lista com busca, agrupada por tema (Monitor, Janelas, Tamanho da interface, Geral) e por janela (Consulta SVN, Resumo, Incluir/Remover lib), com "N de M" e **Copiar lista**.
+- **SHA-256:** o cálculo mostra o percentual, o resultado vem em blocos de 8 caracteres e **Comparar com…** diz se o valor colado confere, confere só até aqui ou não confere.
+- No alto fica uma **faixa de atualização**: amarela quando há versão nova (passo a passo, **Abrir pasta** e **Copiar caminho**), verde quando não há, cinza quando a pasta de atualização não está configurada (com **Ir para Configurações**). **Verificar de novo** relê a pasta de atualização (só leitura). O cabeçalho mostra a situação da versão, a instância (Monitorando ou Só acompanhando) e o tempo de uso.
 - **Copiar informações** (ou **Ctrl+C**, fora de campos de texto) copia versão, máquina, executável e SHA-256 para mandar ao suporte. **Esc** fecha.
 
 Os avisos por e-mail e Chat levam a versão do app no rodapé.
@@ -674,10 +676,11 @@ Detalhes das ações:
 Em **Consultas → Conferência de DDL**:
 
 - **Gerar script**: digite o req e o app confere em cada pasta de versão (só leitura) e grava o `.sql` dos pendentes por banco em `reports\manual\<data>_req<N>_scripts`, abrindo a pasta. Serve para req que já foi avisado e não gera relatório novo.
+- **Script na tela:** depois de gerar, o cartão mostra cada `.sql` com **Ver script** (conteúdo na própria janela, até 60 mil caracteres; abre sozinho quando há um arquivo só) e **Copiar script** (o arquivo inteiro). É só leitura do arquivo recém-gravado; nada é executado no banco.
 - **Gerar todos pendentes**: confere de uma vez todos os reqs que o monitor tem como não aplicados e grava um `.sql` por banco com todos juntos (`reports\manual\<data>_pendentes_scripts`). Os reqs ficam na **ordem do commit** (revisão mais antiga primeiro); dentro de cada req vale a ordem do Diário (Scripts Antes do DDL, DDL, Scripts Após o DDL). Comandos que o monitor não consegue conferir (INSERT, UPDATE etc.) entram **comentados** com "CONFERIR A MAO": descomente só se ainda não foram rodados.
 - **Acompanhamento**: lista o que **ainda não foi aplicado** (req, versão, banco, objetos) e o que **já foi aplicado** nos últimos 90 dias (o monitor registra a data em que percebe que o script pendente foi aplicado).
 
-**Velocidade:** Explicar e Gerar script consultam o SVN em até 4 pastas ao mesmo tempo, leem cada banco modelo uma vez só (todos os bancos em paralelo) e guardam a lista de bancos do MySQL por 5 minutos. O Explicar termina com a linha "Tempo: X s (consulta ao SVN: Y s)".
+**Velocidade:** a busca do req no SVN (`svn log --search`, que anda pelo histórico inteiro da pasta) fica guardada por 5 minutos: Explicar e depois Gerar script do mesmo req, ou gerar de novo, não repetem a busca. **Gerar todos pendentes** não busca no SVN (usa as pastas que o monitor já acompanha para cada req) e confere até 3 reqs ao mesmo tempo, mantendo a ordem do commit. Explicar e Gerar script consultam o SVN em até 4 pastas ao mesmo tempo, leem cada banco modelo uma vez só (todos os bancos em paralelo) e guardam a lista de bancos do MySQL por 5 minutos. O Explicar termina com a linha "Tempo: X s (consulta ao SVN: Y s)".
 
 Na lista de monitoramentos, a coluna **DDL** mostra um **!** nas versões com script ainda não aplicado; a dica lista req, banco e objetos e o clique abre a Conferência de DDL naquele req. O **!** vale só para a revisão cujo commit tem o req pendente; a linha-pai de um grupo recolhido mostra um **!** apagado quando outra revisão do grupo tem script pendente.
 
