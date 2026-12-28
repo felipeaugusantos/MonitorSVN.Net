@@ -591,6 +591,14 @@ Quando a versão casa com uma regra, a janela **Copiar** mostra no topo "Esta c�
 
 A cada relatório de DDL com pendência, o monitor grava ao lado dele uma pasta `AAAA-MM-DD_HHmm_scripts` (em `reports`) com **um `.sql` por banco modelo**. Cada arquivo tem o `USE` do banco e, por req, um bloco entre `-- >>> REQ n` e `-- <<< REQ n` com versão, revisão, autor, o que está pendente e os comandos DDL (o comando completo do script; se um `ALTER` tem partes já aplicadas, confira antes de rodar). Se a alteração no Diário não está baixada, o bloco avisa que o DDL pode mudar. O aviso de DDL cita a pasta.
 
+A **Conferência de DDL** (Consultas → Conferência de DDL) tem o campo **Requisito** (Enter ou Ctrl+Enter explica) e as ações **Explicar**, **Gerar script**, **Gerar todos pendentes** e **Ignorar…** (esta abre uma janelinha com pasta e motivo). Enquanto uma operação roda há barra de progresso e **Cancelar**, e os botões ficam desligados. Os avisos aparecem numa faixa colorida perto da ação (com **Abrir pasta** depois de gerar). A área de baixo tem quatro abas:
+
+- **Resultado**: uma etiqueta com a situação do req (pendente, tudo aplicado, ignorado, sem script, sem commit...), uma linha por pasta com banco e contagens, e o texto completo da análise.
+- **Não aplicados** e **Aplicados**: tabelas com req, versão, banco, objetos, autor e data; clique duplo explica, e em *Não aplicados* há Explicar, Gerar script deste req e Ignorar para a linha escolhida.
+- **Ignorados**: a lista de regras, com **Voltar a conferir**. Ao ignorar, a faixa oferece **Desfazer** por 15 segundos, que devolve o req ao acompanhamento do jeito que estava.
+
+Detalhes das ações:
+
 Em **Consultas → Conferência de DDL**:
 
 - **Gerar script**: digite o req e o app confere em cada pasta de versão (só leitura) e grava o `.sql` dos pendentes por banco em `reports\manual\<data>_req<N>_scripts`, abrindo a pasta. Serve para req que já foi avisado e não gera relatório novo.

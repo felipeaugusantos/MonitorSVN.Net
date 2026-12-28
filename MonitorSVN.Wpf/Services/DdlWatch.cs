@@ -75,13 +75,17 @@ public static class DdlWatch
     }
 
     /// <summary>Conta, sem gravar nada, o que o monitor faz com o req (commits, DDL, banco, pendencias).</summary>
-    public static async Task<string> ExplainAsync(AppSettings s, string dataFolder, int req, CancellationToken ct)
+    public static async Task<string> ExplainAsync(AppSettings s, string dataFolder, int req, CancellationToken ct) =>
+        (await ExplainWithSummaryAsync(s, dataFolder, req, ct)).Text;
+
+    /// <summary>Como <see cref="ExplainAsync"/>, mais o resumo estruturado (nulo quando a analise nem chegou a rodar, ex.: MySQL fora do ar).</summary>
+    public static async Task<(string Text, DdlCore.Analysis.ReqSummary? Summary)> ExplainWithSummaryAsync(AppSettings s, string dataFolder, int req, CancellationToken ct)
     {
         var o = BuildOptions(s, dataFolder);
         DdlCore.Scripts.ScriptFolderInitializer.EnsureFolder(o.ScriptsFolder);
         List<string> available;
         try { available = await ListDatabasesCachedAsync(o.Mysql, ct); }
-        catch (MySqlConnector.MySqlException ex) { return $"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}"; }
+        catch (MySqlConnector.MySqlException ex) { return ($"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}", null); }
 
         var folderSource = new DdlCore.Scripts.FolderDdlSource(o.ScriptsFolder);
         DdlCore.Scripts.IDdlSource source = o.Diario.Enabled
@@ -92,9 +96,9 @@ public static class DdlWatch
             new DdlCore.Database.ConventionDatabaseResolver(new DdlCore.Database.VersionDatabaseMapper([]), available),
             new DdlCore.State.JsonStateStore(o.StatePath));
         await Gate.WaitAsync(ct);   // so le o estado; espera uma varredura em andamento terminar de gravar
-        try { return await explainer.ExplainAsync(req, ct); }
+        try { return await explainer.ExplainWithSummaryAsync(req, ct); }
         catch (Exception ex) when (ex is DdlCore.Svn.SvnException or DdlCore.State.StateException or InvalidOperationException)
-        { return "Erro: " + ex.Message; }
+        { return ("Erro: " + ex.Message, null); }
         finally { Gate.Release(); }
     }
 
@@ -105,21 +109,29 @@ public static class DdlWatch
         finally { Gate.Release(); }
     }
 
-    /// <summary>Passa a ignorar o req (em todas as pastas se <paramref name="folder"/> for vazio).</summary>
-    public static async Task IgnoreAsync(string dataFolder, int req, string? folder, string note, CancellationToken ct)
+    /// <summary>
+    /// Passa a ignorar o req (em todas as pastas se <paramref name="folder"/> for vazio). Devolve os itens que saíram do acompanhamento,
+    /// para <see cref="UnignoreAsync"/> poder desfazer por completo.
+    /// </summary>
+    public static async Task<List<DdlCore.State.WatchItem>> IgnoreAsync(string dataFolder, int req, string? folder, string note, CancellationToken ct)
     {
         await Gate.WaitAsync(ct);
         try
         {
             var store = new DdlCore.State.JsonStateStore(StatePath(dataFolder));
             var st = store.Load();
+            var before = st.Watch.ToList();
             st.Ignore(req, folder, note, DateTimeOffset.Now);
+            var removed = before.Where(w => !st.Watch.Contains(w)).ToList();
             store.Save(st);
+            return removed;
         }
         finally { Gate.Release(); }
     }
 
-    public static async Task<int> UnignoreAsync(string dataFolder, int req, string? folder, CancellationToken ct)
+    /// <summary>Remove a regra de ignorar. Com <paramref name="restore"/> (itens devolvidos pelo Ignorar), o req volta ao acompanhamento do jeito que estava.</summary>
+    public static async Task<int> UnignoreAsync(string dataFolder, int req, string? folder, CancellationToken ct,
+        IEnumerable<DdlCore.State.WatchItem>? restore = null)
     {
         await Gate.WaitAsync(ct);
         try
@@ -127,6 +139,10 @@ public static class DdlWatch
             var store = new DdlCore.State.JsonStateStore(StatePath(dataFolder));
             var st = store.Load();
             var n = st.Unignore(req, folder);
+            if (restore is not null)
+                foreach (var w in restore)
+                    if (!st.Watch.Any(x => x.Req == w.Req && string.Equals(x.Folder, w.Folder, StringComparison.OrdinalIgnoreCase)) && !st.IsIgnored(w.Req, w.Folder))
+                        st.Watch.Add(w);
             store.Save(st);
             return n;
         }

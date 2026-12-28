@@ -13,6 +13,22 @@ namespace DdlMonitor.Analysis;
 /// Conta, so lendo, o que o monitor faz com um req: onde foi commitado, de onde vem o DDL, qual DDL vale para cada pasta,
 /// em que banco e conferido e o resultado de cada objeto. Nao grava estado nem avisa ninguem.
 /// </summary>
+/// <summary>Situacao geral de um req, para a faixa de resumo da tela.</summary>
+public enum ReqStatus { Unknown, Pending, ManualOnly, Applied, Ignored, NoDdl, NoScript, NoCommit, Error }
+
+/// <summary>Resultado de uma pasta de versao na explicacao (contagens, para o resumo).</summary>
+public sealed record FolderSummary(string Folder, string? Database, int Pending, int Applied, int Manual, string? Note = null);
+
+/// <summary>Resumo estruturado da explicacao: o texto completo continua sendo a fonte de detalhe.</summary>
+public sealed class ReqSummary
+{
+    public ReqStatus Status { get; set; } = ReqStatus.Unknown;
+    public List<FolderSummary> Folders { get; } = [];
+    public int Pending => Folders.Sum(f => f.Pending);
+    public int Applied => Folders.Sum(f => f.Applied);
+    public int Manual => Folders.Sum(f => f.Manual);
+}
+
 public sealed class ReqExplainer(
     DdlMonitorOptions options,
     ISvnClient svn,
@@ -64,7 +80,22 @@ public sealed class ReqExplainer(
         return tables.ToDictionary(kv => kv.Key, kv => Task.Run(() => inspector.LoadAsync(kv.Key, kv.Value, ct), ct), StringComparer.OrdinalIgnoreCase);
     }
 
-    public async Task<string> ExplainAsync(int req, CancellationToken ct)
+    public async Task<string> ExplainAsync(int req, CancellationToken ct) => (await ExplainWithSummaryAsync(req, ct)).Text;
+
+    public async Task<(string Text, ReqSummary Summary)> ExplainWithSummaryAsync(int req, CancellationToken ct)
+    {
+        var summary = new ReqSummary();
+        var text = await ExplainCoreAsync(req, summary, ct);
+        if (summary.Status == ReqStatus.Unknown)
+            summary.Status = summary.Pending > 0 ? ReqStatus.Pending
+                : summary.Manual > 0 ? ReqStatus.ManualOnly
+                : summary.Folders.Any(f => f.Applied > 0) ? ReqStatus.Applied
+                : summary.Folders.Count > 0 && summary.Folders.All(f => f.Note is not null && f.Note.StartsWith("ignorado", StringComparison.Ordinal)) ? ReqStatus.Ignored
+                : ReqStatus.NoDdl;
+        return (text, summary);
+    }
+
+    private async Task<string> ExplainCoreAsync(int req, ReqSummary summary, CancellationToken ct)
     {
         var sb = new StringBuilder();
         var state = stateStore.Load();
@@ -88,6 +119,7 @@ public sealed class ReqExplainer(
             }
         }
         if (!anyCommit) sb.AppendLine("  Nenhum commit encontrado nas pastas monitoradas.");
+        if (!anyCommit && !state.Watch.Any(w => w.Req == req)) summary.Status = ReqStatus.NoCommit;
         foreach (var w in state.Watch.Where(w => w.Req == req))
             if (!versionFolders.ContainsKey(w.Folder))
                 versionFolders[w.Folder] = new SvnCommit(w.Revision, w.Author, w.Date, "", []);
@@ -108,6 +140,7 @@ public sealed class ReqExplainer(
         catch (DdlSourceException ex)
         {
             sb.AppendLine("  ERRO ao ler o DDL: " + ex.Message);
+            summary.Status = ReqStatus.Error;
             return sb.ToString();
         }
         foreach (var w in sr.Warnings) sb.AppendLine("  Aviso: " + w);
@@ -116,6 +149,8 @@ public sealed class ReqExplainer(
             sb.AppendLine(sr.SourceFailed
                 ? "  Nao foi possivel ler o DDL (falha da fonte): o monitor tenta de novo a cada varredura."
                 : sr.NoDdl ? "  O Diario diz que o req nao tem DDL (nem scripts livres)." : "  Sem script cadastrado.");
+            if (summary.Status != ReqStatus.NoCommit)
+                summary.Status = sr.SourceFailed ? ReqStatus.Error : sr.NoDdl ? ReqStatus.NoDdl : ReqStatus.NoScript;
             return sb.ToString();
         }
         sb.AppendLine("  Origem: " + sr.Script.Origin);
@@ -139,6 +174,7 @@ public sealed class ReqExplainer(
             if (state.FindRule(req, folder) is { } rule)
             {
                 sb.AppendLine($"    IGNORADO ({(rule.Note.Length > 0 ? rule.Note : "sem motivo")}). O monitor nao confere nem avisa esta pasta.");
+                summary.Folders.Add(new FolderSummary(name, null, 0, 0, 0, "ignorado"));
                 continue;
             }
 
@@ -149,6 +185,7 @@ public sealed class ReqExplainer(
             if (objs.Count == 0)
             {
                 sb.AppendLine("    Nenhum DDL do req vale para esta pasta: ela nao e cobrada.");
+                summary.Folders.Add(new FolderSummary(name, null, 0, 0, 0, "sem DDL para esta pasta"));
                 continue;
             }
 
@@ -157,18 +194,25 @@ public sealed class ReqExplainer(
             {
                 var expected = resolver.ExpectedDatabase(folder);
                 sb.AppendLine("    Sem banco modelo" + (expected is null ? "." : $" (esperado {expected})."));
+                summary.Folders.Add(new FolderSummary(name, null, 0, 0, 0, "sem banco modelo" + (expected is null ? "" : $" (esperado {expected})")));
                 continue;
             }
             sb.AppendLine("    Banco modelo: " + db);
 
             DbSchema schema;
             try { schema = await loads[db]; }
-            catch (SchemaException ex) { sb.AppendLine("    ERRO: " + ex.Message); continue; }
+            catch (SchemaException ex)
+            {
+                sb.AppendLine("    ERRO: " + ex.Message);
+                summary.Folders.Add(new FolderSummary(name, db, 0, 0, 0, "erro: " + ex.Message));
+                continue;
+            }
 
             var results = ObjectClassifier.Classify(objs, schema);
             var pending = results.Where(r => r.Status == ObjectStatus.Pending).ToList();
             var manual = results.Where(r => r.Status == ObjectStatus.NotVerifiable).ToList();
             var applied = results.Count(r => r.Status == ObjectStatus.Applied);
+            summary.Folders.Add(new FolderSummary(name, db, pending.Count, applied, manual.Count));
             sb.AppendLine($"    {results.Count} objeto(s): {applied} aplicado(s), {pending.Count} pendente(s), {manual.Count} nao verificavel(is).");
             foreach (var r in pending.Take(MaxLines)) sb.AppendLine($"    [Pendente] {r.TypeName} {r.DisplayName}  ({r.Detail})");
             if (pending.Count > MaxLines) sb.AppendLine($"    ... e mais {pending.Count - MaxLines} pendente(s)");

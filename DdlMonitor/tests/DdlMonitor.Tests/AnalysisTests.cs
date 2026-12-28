@@ -525,3 +525,65 @@ public class TrackingAndGenerateTests
         Assert.Contains(notes, n => n.Contains("Sem script"));
     }
 }
+
+public class ExplainSummaryTests
+{
+    private const string F = "svn://h/x/379.48.2.30.74.150.100.21";
+    private const string Script = "CREATE TABLE TCOCMD(A int);";
+    private static SvnCommit C(long rev, string msg) => new(rev, "ana", new DateTimeOffset(2026, 6, 1, 10, 0, 0, TimeSpan.Zero), msg, []);
+    private static DdlMonitorOptions Options() => new()
+    {
+        Svn = { Folders = [F] },
+        VersionMap = [new() { Prefix = "379.48.2.30.74.150.100", Database = "DB_X" }],
+    };
+
+    private static Task<(string Text, ReqSummary Summary)> Run(Dictionary<int, string> scripts, DbSchema schema, MemoryState? st = null, int req = 1)
+    {
+        var o = Options();
+        return new ReqExplainer(o, new FakeSvn(new() { [F] = [C(10, "Req. " + req)] }), new FakeSource(scripts),
+            new FakeInspector(new() { ["DB_X"] = schema }), new VersionDatabaseMapper(o.VersionMap), st ?? new MemoryState()).ExplainWithSummaryAsync(req, default);
+    }
+
+    [Fact]
+    public async Task Pending_summary_counts_objects_per_folder_and_database()
+    {
+        var (_, s) = await Run(new() { [1] = Script }, new DbSchema());
+        Assert.Equal(ReqStatus.Pending, s.Status);
+        var f = Assert.Single(s.Folders);
+        Assert.Equal("DB_X", f.Database);
+        Assert.Equal(1, f.Pending);
+    }
+
+    [Fact]
+    public async Task Applied_summary_when_everything_exists()
+    {
+        var schema = new DbSchema();
+        schema.Tables["TCOCMD"] = new TableInfo();
+        var (_, s) = await Run(new() { [1] = Script }, schema);
+        Assert.Equal(ReqStatus.Applied, s.Status);
+        Assert.Equal(0, s.Pending);
+    }
+
+    [Fact]
+    public async Task Ignored_no_script_and_no_commit_have_their_own_status()
+    {
+        var st = new MemoryState();
+        st.State.Ignore(1, null, "x", DateTimeOffset.Now);
+        Assert.Equal(ReqStatus.Ignored, (await Run(new() { [1] = Script }, new DbSchema(), st)).Summary.Status);
+        Assert.Equal(ReqStatus.NoScript, (await Run([], new DbSchema(), req: 1)).Summary.Status);
+
+        var o = Options();
+        var none = await new ReqExplainer(o, new FakeSvn(new() { [F] = [] }), new FakeSource([]), new FakeInspector([]),
+            new VersionDatabaseMapper(o.VersionMap), new MemoryState()).ExplainWithSummaryAsync(5, default);
+        Assert.Equal(ReqStatus.NoCommit, none.Summary.Status);
+    }
+
+    [Fact]
+    public async Task Text_is_the_same_as_before()
+    {
+        var o = Options();
+        var text = await new ReqExplainer(o, new FakeSvn(new() { [F] = [C(10, "Req. 1")] }), new FakeSource(new() { [1] = Script }),
+            new FakeInspector(new() { ["DB_X"] = new DbSchema() }), new VersionDatabaseMapper(o.VersionMap), new MemoryState()).ExplainAsync(1, default);
+        Assert.Contains("[Pendente]", text);
+    }
+}
