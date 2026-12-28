@@ -563,6 +563,15 @@ A cópia envia os `.zip` da versão para a pasta de destino na rede, confere cad
 5. Clique em **Continuar**. A janela mostra o andamento e dá para **Cancelar** (até o último passo, sem alterar nada).
 6. No fim, a janela mostra o resultado e **copia o caminho do destino para a área de transferência**.
 
+**Como é a janela**
+- No alto, o projeto com a etiqueta **Local** ou **Cloud** e a origem (com **Copiar caminho**). Uma linha de etapas mostra onde você está: *Destino → Validações → Cópia → Resultado*.
+- Cada destino encontrado é um cartão selecionável, com a etiqueta *Existente* ou *Pasta nova (será criada)*, o aviso de release quando houver e **Abrir pasta**.
+- Os avisos viram faixas coloridas: a regra da última release, a falha ao consultar o Jenkins e, em vermelho, a cópia marcada para ser ignorada.
+- As validações são uma lista com **✔ OK** ou **✖ Bloqueado**, um resumo ("N de N validações OK" ou "N bloqueio(s)") e **Validar de novo**. Com o **Continuar** desabilitado, o tooltip diz qual validação bloqueia.
+- Durante a cópia aparecem a barra, a porcentagem, os arquivos já vistos e o tempo. O **Cancelar** não altera nada no destino; a janela só fecha por ele enquanto copia.
+- O resultado mostra o destino com **Abrir pasta de destino** e **Copiar caminho**. O que continua na origem, o que já existia no destino e uma eventual falha na limpeza aparecem em seções separadas.
+- **Enter** aciona o Continuar (quando liberado) e **Esc** cancela. As regras de segurança e a auditoria no log não mudaram.
+
 **O que a cópia faz, por dentro (para você confiar nela)**
 - Copia para uma pasta temporária dentro do destino e confere o **SHA-256** de cada arquivo.
 - Move o que já existia no destino para um backup, coloca os arquivos novos e, **se algo falhar, desfaz tudo**,
