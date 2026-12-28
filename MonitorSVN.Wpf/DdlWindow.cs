@@ -1,6 +1,7 @@
 ﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using DdlCore = global::DdlMonitor;
@@ -21,18 +22,54 @@ public sealed class DdlWindow : Window
 
     private enum Kind { Info, Success, Warning, Error }
 
-    private sealed record TrackRow(int Req, string Version, string Database, string Objects, string Author, string DateText, string Folder);
+    private sealed record TrackRow(int Req, string Version, string Database, IReadOnlyList<string> ObjectList, string Author, string DateText, string Folder)
+    {
+        public string Objects => string.Join(", ", ObjectList);
+        /// <summary>Os dois primeiros objetos e "+N" com o resto; o texto inteiro vai no tooltip e no detalhe.</summary>
+        public string ObjectsShort => ObjectList.Count <= 2 ? Objects : string.Join(", ", ObjectList.Take(2)) + $" +{ObjectList.Count - 2}";
+        public bool Matches(string q) => q.Length == 0 ||
+            Req.ToString().Contains(q, StringComparison.OrdinalIgnoreCase) || Version.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            Database.Contains(q, StringComparison.OrdinalIgnoreCase) || Author.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            Objects.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
 
     private readonly AppSettings _settings;
     private readonly string _dataFolder;
     private readonly TextBox _req = new() { Width = 130, Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Número do requisito (Req.)" };
     private readonly Button _explain = new() { Content = "Explicar", Width = 100, Height = 32, ToolTip = "Mostra o que o monitor faz com o requisito (Enter ou Ctrl+Enter)" };
-    private readonly Button _generate = new() { Content = "Gerar script", Width = 110, Height = 32, Margin = new Thickness(8, 0, 0, 0),
+    private readonly MenuItem _generate = new() { Header = "Gerar script deste requisito",
         ToolTip = "Gera o arquivo .sql dos comandos pendentes do requisito (por banco). Só lê; não executa nada." };
-    private readonly Button _generateAll = new() { Content = "Gerar todos pendentes", Width = 160, Height = 32, Margin = new Thickness(8, 0, 0, 0),
+    private readonly MenuItem _generateAll = new() { Header = "Gerar todos pendentes",
         ToolTip = "Gera de uma vez o script de todos os requisitos ainda não aplicados (um .sql por banco, na ordem do commit). Só lê; não executa nada." };
-    private readonly Button _ignore = new() { Content = "Ignorar…", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0),
+    private readonly Button _genBtn = new() { Content = "Gerar ▾", Width = 100, Height = 32, Margin = new Thickness(8, 0, 0, 0),
+        ToolTip = "Gera o arquivo .sql do requisito ou de todos os pendentes. Só lê; não executa nada." };
+    private readonly Button _histBtn = new() { Content = "▾", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0),
+        ToolTip = "Últimos requisitos consultados" };
+    private readonly List<int> _history = new();
+    private readonly Button _ignore = new() { Content = "Ignorar este requisito…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12, Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Para de conferir e avisar este requisito (ou só uma pasta de versão). Dá para desfazer." };
+    private readonly Button _refresh = new() { Content = "Atualizar", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Relê os acompanhamentos (F5)" };
+    private readonly TextBlock _updated = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _cardPendingCount = new(), _cardAppliedCount = new(), _cardIgnoredCount = new();
+    private readonly TextBox _pendingSearch = NewSearch("Buscar por req, versão, banco, autor ou objeto (Ctrl+F)");
+    private readonly TextBox _appliedSearch = NewSearch("Buscar por req, versão, banco, autor ou objeto (Ctrl+F)");
+    private readonly TextBlock _pendingCount = new(), _appliedCount = new();
+    private readonly TextBlock _pendingEmpty = NewEmpty(), _appliedEmpty = NewEmpty(), _ignoredEmpty = NewEmpty();
+    private readonly TextBlock _pendingDetailTitle = NewDetailTitle(), _appliedDetailTitle = NewDetailTitle();
+    private readonly TextBox _pendingDetail = NewDetailBox(), _appliedDetail = NewDetailBox();
+    private readonly Button _appExplain = new() { Content = "Explicar", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false };
+    private List<TrackRow> _pendingRows = new(), _appliedRows = new();
+
+    private static TextBox NewSearch(string tip) => new() { Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = tip };
+    private static TextBlock NewEmpty() => new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
+        TextAlignment = TextAlignment.Center, MaxWidth = 440, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private static TextBlock NewDetailTitle() => new() { FontWeight = FontWeights.SemiBold, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private static TextBox NewDetailBox() => new()
+    {
+        IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6)
+    };
     private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 28, Visibility = Visibility.Collapsed, Margin = new Thickness(12, 0, 0, 0) };
     private readonly ProgressBar _progress = new() { IsIndeterminate = true, Height = 4, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8) };
 
@@ -84,18 +121,27 @@ public sealed class DdlWindow : Window
         _explain.SetResourceReference(StyleProperty, "PrimaryButton");
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
-        // ---- formulario: requisito + acoes
+        // ---- formulario: requisito (com historico) + acao principal + Gerar
         var form = new WrapPanel { Orientation = Orientation.Horizontal };
         var reqLabel = FieldLabel("Requisito");
+        var reqRow = new StackPanel { Orientation = Orientation.Horizontal };
+        reqRow.Children.Add(_req);
+        reqRow.Children.Add(_histBtn);
+        var reqHint = new TextBlock { Text = "Enter ou Ctrl+Enter explica", FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) };
+        reqHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var reqBox = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         reqBox.Children.Add(reqLabel);
-        reqBox.Children.Add(_req);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
+        reqBox.Children.Add(reqRow);
+        reqBox.Children.Add(reqHint);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 20, 0, 0) };
         actions.Children.Add(_explain);
-        actions.Children.Add(_generate);
-        actions.Children.Add(_generateAll);
-        actions.Children.Add(_ignore);
+        actions.Children.Add(_genBtn);
         actions.Children.Add(_cancel);
+        var genMenu = new ContextMenu();
+        genMenu.Items.Add(_generate);
+        genMenu.Items.Add(_generateAll);
+        _genBtn.Click += (_, _) => { genMenu.PlacementTarget = _genBtn; genMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; genMenu.IsOpen = true; };
+        _histBtn.Click += (_, _) => ShowHistory();
         form.Children.Add(reqBox);
         form.Children.Add(actions);
         var header = Header("Conferência de DDL", "Veja por que um requisito foi (ou não foi) avisado, gere o script e acompanhe o que falta aplicar. Somente leitura: nenhum banco é alterado.");
@@ -118,45 +164,48 @@ public sealed class DdlWindow : Window
         var resultButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
         resultButtons.Children.Add(_copy);
         resultButtons.Children.Add(_openFolder);
+        resultButtons.Children.Add(_ignore);
         Place(resultGrid, resultButtons, 0, 2);
         _resultTab.Content = Pad(resultGrid);
 
-        // ---- abas Nao aplicados / Aplicados
-        ResumoWindow.AddColumn(_pendingGrid, "Req", nameof(TrackRow.Req), 80);
-        ResumoWindow.AddColumn(_pendingGrid, "Versão", nameof(TrackRow.Version), 190);
-        ResumoWindow.AddColumn(_pendingGrid, "Banco modelo", nameof(TrackRow.Database), 230);
-        ResumoWindow.AddColumn(_pendingGrid, "Objetos pendentes", nameof(TrackRow.Objects), 260);
-        ResumoWindow.AddColumn(_pendingGrid, "Autor", nameof(TrackRow.Author), 130);
-        ResumoWindow.AddColumn(_pendingGrid, "Commit", nameof(TrackRow.DateText), 110);
-        ResumoWindow.AddColumn(_appliedGrid, "Req", nameof(TrackRow.Req), 80);
-        ResumoWindow.AddColumn(_appliedGrid, "Versão", nameof(TrackRow.Version), 190);
-        ResumoWindow.AddColumn(_appliedGrid, "Banco modelo", nameof(TrackRow.Database), 230);
-        ResumoWindow.AddColumn(_appliedGrid, "Objetos aplicados", nameof(TrackRow.Objects), 260);
-        ResumoWindow.AddColumn(_appliedGrid, "Autor", nameof(TrackRow.Author), 130);
-        ResumoWindow.AddColumn(_appliedGrid, "Aplicado em", nameof(TrackRow.DateText), 110);
+        // ---- abas Nao aplicados / Aplicados: busca, tabela com etiquetas, detalhe e estado vazio
+        foreach (var (g, last, lastPath) in new[] { (_pendingGrid, "Objetos pendentes", nameof(TrackRow.ObjectsShort)), (_appliedGrid, "Objetos aplicados", nameof(TrackRow.ObjectsShort)) })
+        {
+            ResumoWindow.AddColumn(g, "Req", nameof(TrackRow.Req), 80);
+            g.Columns.Add(PillColumn("Versão", nameof(TrackRow.Version), 190, "PrimarySoftBrush", "PrimaryBrush"));
+            g.Columns.Add(PillColumn("Banco modelo", nameof(TrackRow.Database), 230, "NeutralSoftBrush", "TextBrush"));
+            g.Columns.Add(new DataGridTextColumn { Header = last, Binding = new Binding(lastPath), Width = 260, ElementStyle = ObjectsStyle() });
+            ResumoWindow.AddColumn(g, "Autor", nameof(TrackRow.Author), 130);
+            g.Columns.Add(new DataGridTextColumn { Header = g == _pendingGrid ? "Commit" : "Aplicado em", Binding = new Binding(nameof(TrackRow.DateText)), Width = 120 });
+        }
         AutomationProperties.SetName(_pendingGrid, "Requisitos com script ainda não aplicado");
         AutomationProperties.SetName(_appliedGrid, "Requisitos com script já aplicado");
+        AutomationProperties.SetName(_pendingSearch, "Buscar nos requisitos não aplicados");
+        AutomationProperties.SetName(_appliedSearch, "Buscar nos requisitos aplicados");
+        _pendingSearch.TextChanged += (_, _) => ApplyRows(_pendingGrid, _pendingRows, _pendingSearch, _pendingCount, _pendingEmpty, "Nenhum script pendente.\nTudo que o monitor viu já foi aplicado.");
+        _appliedSearch.TextChanged += (_, _) => ApplyRows(_appliedGrid, _appliedRows, _appliedSearch, _appliedCount, _appliedEmpty, "Nenhum script aplicado registrado ainda.\nOs requisitos aparecem aqui depois que o monitor os vê aplicados.");
+        _pendingGrid.SelectionChanged += (_, _) => ShowRowDetail(_pendingGrid, _pendingDetailTitle, _pendingDetail, "Pendente");
+        _appliedGrid.SelectionChanged += (_, _) => ShowRowDetail(_appliedGrid, _appliedDetailTitle, _appliedDetail, "Aplicado");
 
-        var pendingGrid = new Grid();
-        pendingGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        pendingGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Place(pendingGrid, _pendingGrid, 0, 0);
-        var rowButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-        rowButtons.Children.Add(_rowExplain);
-        rowButtons.Children.Add(_rowGenerate);
-        rowButtons.Children.Add(_rowIgnore);
-        var hint = new TextBlock { Text = "Clique duas vezes em uma linha para explicar.", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        hint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        rowButtons.Children.Add(hint);
-        Place(pendingGrid, rowButtons, 0, 1);
-        _pendingTab.Content = Pad(pendingGrid);
-        _appliedTab.Content = Pad(_appliedGrid);
+        var pendingButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        pendingButtons.Children.Add(_rowExplain);
+        pendingButtons.Children.Add(_rowGenerate);
+        pendingButtons.Children.Add(_rowIgnore);
+        var appliedButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        appliedButtons.Children.Add(_appExplain);
+        _pendingTab.Content = Pad(TrackingPage(_pendingSearch, _pendingCount, _pendingGrid, _pendingEmpty, _pendingDetailTitle, pendingButtons, _pendingDetail));
+        _appliedTab.Content = Pad(TrackingPage(_appliedSearch, _appliedCount, _appliedGrid, _appliedEmpty, _appliedDetailTitle, appliedButtons, _appliedDetail));
 
         // ---- aba Ignorados
         var ignGrid = new Grid();
         ignGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         ignGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Place(ignGrid, _ignored, 0, 0);
+        var ignArea = new Grid();
+        ignArea.Children.Add(_ignored);
+        _ignoredEmpty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _ignoredEmpty.Text = "Nenhum requisito ignorado.\nQuando você ignorar um requisito, ele aparece aqui e dá para voltar a conferir.";
+        ignArea.Children.Add(_ignoredEmpty);
+        Place(ignGrid, ignArea, 0, 0);
         Place(ignGrid, _remove, 0, 1);
         _ignoredTab.Content = Pad(ignGrid);
 
@@ -171,16 +220,34 @@ public sealed class DdlWindow : Window
 
         // ---- montagem
         var formCard = Card(form, new Thickness(0, 0, 0, 12));
+        var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        cards.Children.Add(SummaryCard("Pendentes", _cardPendingCount, "WarningBrush", _pendingTab));
+        cards.Children.Add(SummaryCard("Aplicados", _cardAppliedCount, "SuccessBrush", _appliedTab));
+        cards.Children.Add(SummaryCard("Ignorados", _cardIgnoredCount, "TextBrush", _ignoredTab));
         var feedback = new StackPanel();
         feedback.Children.Add(_progress);
         feedback.Children.Add(_banner);
-        var footer = Footer(_status, CloseButton(this));
+        var close = CloseButton(this);
+        var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var statusRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        statusRow.Children.Add(_status);
+        statusRow.Children.Add(_updated);
+        _updated.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var footerButtons = new StackPanel { Orientation = Orientation.Horizontal };
+        footerButtons.Children.Add(_refresh);
+        footerButtons.Children.Add(close);
+        Grid.SetColumn(footerButtons, 1);
+        footer.Children.Add(statusRow);
+        footer.Children.Add(footerButtons);
 
         var root = new Grid { Margin = new Thickness(24, 20, 24, 20) };
-        for (var i = 0; i < 5; i++)
-            root.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        Grid.SetRow(header, 0); Grid.SetRow(formCard, 1); Grid.SetRow(feedback, 2); Grid.SetRow(tabsCard, 3); Grid.SetRow(footer, 4);
-        root.Children.Add(header); root.Children.Add(formCard); root.Children.Add(feedback); root.Children.Add(tabsCard); root.Children.Add(footer);
+        for (var i = 0; i < 6; i++)
+            root.RowDefinitions.Add(new RowDefinition { Height = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        Grid.SetRow(header, 0); Grid.SetRow(formCard, 1); Grid.SetRow(cards, 2); Grid.SetRow(feedback, 3); Grid.SetRow(tabsCard, 4); Grid.SetRow(footer, 5);
+        root.Children.Add(header); root.Children.Add(formCard); root.Children.Add(cards); root.Children.Add(feedback); root.Children.Add(tabsCard); root.Children.Add(footer);
         Content = root;
 
         // ---- eventos
@@ -198,11 +265,9 @@ public sealed class DdlWindow : Window
         _openFolder.Click += (_, _) => OpenFolder(_lastFolder);
         _remove.Click += async (_, _) => await UnignoreAsync();
         _ignored.SelectionChanged += (_, _) => _remove.IsEnabled = _ignored.SelectedIndex >= 0;
-        _pendingGrid.SelectionChanged += (_, _) =>
-        {
-            var has = _pendingGrid.SelectedItem is TrackRow;
-            _rowExplain.IsEnabled = _rowGenerate.IsEnabled = _rowIgnore.IsEnabled = has && !_busy;
-        };
+        _appExplain.Click += async (_, _) => { if (_appliedGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
+        _refresh.Click += async (_, _) => await RefreshTrackingAsync();
+        _ignored.KeyDown += async (_, e) => { if (e.Key == Key.Delete) { e.Handled = true; await UnignoreAsync(); } };
         _pendingGrid.MouseDoubleClick += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _appliedGrid.MouseDoubleClick += async (_, _) => { if (_appliedGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _rowExplain.Click += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
@@ -219,9 +284,31 @@ public sealed class DdlWindow : Window
         PreviewKeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; await ExplainAsync(); }
+            else if (e.Key == Key.F5) { e.Handled = true; await RefreshTrackingAsync(); }
+            else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                var box = _tabs.SelectedItem == _appliedTab ? _appliedSearch : _tabs.SelectedItem == _pendingTab ? _pendingSearch : null;
+                if (box is not null) { e.Handled = true; box.Focus(); box.SelectAll(); }
+            }
+            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D1 and <= Key.D4)
+            {
+                e.Handled = true;
+                _tabs.SelectedIndex = e.Key - Key.D1;
+            }
         };
 
         AutomationProperties.SetName(_req, "Número do requisito");
+        AutomationProperties.SetName(_histBtn, "Últimos requisitos consultados");
+        AutomationProperties.SetName(_genBtn, "Gerar script");
+        AutomationProperties.SetName(_explain, "Explicar o requisito");
+        AutomationProperties.SetName(_ignore, "Ignorar o requisito do campo");
+        AutomationProperties.SetName(_refresh, "Atualizar os acompanhamentos");
+        AutomationProperties.SetName(_rowExplain, "Explicar o requisito selecionado");
+        AutomationProperties.SetName(_rowGenerate, "Gerar script do requisito selecionado");
+        AutomationProperties.SetName(_rowIgnore, "Ignorar o requisito selecionado");
+        AutomationProperties.SetName(_appExplain, "Explicar o requisito aplicado selecionado");
+        AutomationProperties.SetName(_pendingDetail, "Detalhe do requisito pendente");
+        AutomationProperties.SetName(_appliedDetail, "Detalhe do requisito aplicado");
         AutomationProperties.SetName(_ignored, "Requisitos ignorados");
         AutomationProperties.SetName(_output, "Resultado da análise");
 
@@ -326,9 +413,10 @@ public sealed class DdlWindow : Window
         _busy = busy;
         _progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var b in new[] { _explain, _generate, _generateAll, _ignore }) b.IsEnabled = !busy;
+        foreach (var b in new Control[] { _explain, _genBtn, _ignore, _refresh }) b.IsEnabled = !busy;
         var has = _pendingGrid.SelectedItem is TrackRow;
         _rowExplain.IsEnabled = _rowGenerate.IsEnabled = _rowIgnore.IsEnabled = has && !busy;
+        _appExplain.IsEnabled = _appliedGrid.SelectedItem is TrackRow && !busy;
         AutomationProperties.SetHelpText(_progress, busy ? "Em andamento" : "");
     }
 
@@ -339,6 +427,9 @@ public sealed class DdlWindow : Window
     private async Task ExplainReqAsync(int req)
     {
         _req.Text = req.ToString();
+        _history.Remove(req);
+        _history.Insert(0, req);
+        if (_history.Count > 10) _history.RemoveAt(_history.Count - 1);
         await RunAsync("Consultando SVN, Diário e MySQL…", async ct =>
         {
             var (text, summary) = await DdlWatch.ExplainWithSummaryAsync(_settings, _dataFolder, req, ct);
@@ -460,21 +551,169 @@ public sealed class DdlWindow : Window
         {
             var t = await DdlWatch.TrackingAsync(_dataFolder, CancellationToken.None);
             _rules = await DdlWatch.ListIgnoredAsync(_dataFolder, CancellationToken.None);
-            _pendingGrid.ItemsSource = t.Pending.Select(w => new TrackRow(w.Req, DdlCore.Database.VersionDatabaseMapper.LastSegment(w.Folder), w.PendingDatabase,
-                string.Join(", ", w.PendingObjects), w.Author, w.Date.LocalDateTime.ToString("dd/MM HH:mm"), w.Folder)).ToList();
-            _appliedGrid.ItemsSource = t.Applied.Select(a => new TrackRow(a.Req, DdlCore.Database.VersionDatabaseMapper.LastSegment(a.Folder), a.Database,
-                string.Join(", ", a.Objects), a.Author, a.AppliedAt.LocalDateTime.ToString("dd/MM HH:mm"), a.Folder)).ToList();
-            _pendingTab.Header = $"Não aplicados ({t.Pending.Count})";
-            _appliedTab.Header = $"Aplicados ({t.Applied.Count})";
-            _ignoredTab.Header = $"Ignorados ({_rules.Count})";
+            _pendingRows = t.Pending.Select(w => new TrackRow(w.Req, DdlCore.Database.VersionDatabaseMapper.LastSegment(w.Folder), w.PendingDatabase,
+                w.PendingObjects.ToList(), w.Author, SvnCommitRow.When(w.Date.LocalDateTime, DateTime.Today), w.Folder)).ToList();
+            _appliedRows = t.Applied.Select(a => new TrackRow(a.Req, DdlCore.Database.VersionDatabaseMapper.LastSegment(a.Folder), a.Database,
+                a.Objects.ToList(), a.Author, SvnCommitRow.When(a.AppliedAt.LocalDateTime, DateTime.Today), a.Folder)).ToList();
+            ApplyRows(_pendingGrid, _pendingRows, _pendingSearch, _pendingCount, _pendingEmpty, "Nenhum script pendente.\nTudo que o monitor viu já foi aplicado.");
+            ApplyRows(_appliedGrid, _appliedRows, _appliedSearch, _appliedCount, _appliedEmpty, "Nenhum script aplicado registrado ainda.\nOs requisitos aparecem aqui depois que o monitor os vê aplicados.");
+            SetTabHeader(_pendingTab, $"Não aplicados ({t.Pending.Count})", alert: t.Pending.Count > 0);
+            SetTabHeader(_appliedTab, $"Aplicados ({t.Applied.Count})");
+            SetTabHeader(_ignoredTab, $"Ignorados ({_rules.Count})");
+            _cardPendingCount.Text = t.Pending.Count.ToString("N0");
+            _cardAppliedCount.Text = t.Applied.Count.ToString("N0");
+            _cardIgnoredCount.Text = _rules.Count.ToString("N0");
             _ignored.Items.Clear();
             foreach (var r in _rules)
                 _ignored.Items.Add($"Req {r.Req}  ·  {r.Folder ?? AllFolders}  ·  desde {r.Date.LocalDateTime:dd/MM/yyyy}" + (r.Note.Length > 0 ? "  ·  " + r.Note : ""));
+            _ignoredEmpty.Visibility = _rules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _updated.Text = "· atualizado às " + DateTime.Now.ToString("HH:mm");
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or DdlCore.State.StateException)
         {
             SetStatus("Não foi possível ler o acompanhamento: " + ex.Message);
+            ShowBanner("Não foi possível ler o acompanhamento: " + ex.Message, Kind.Error, "Tentar de novo", async () => await RefreshTrackingAsync());
         }
+    }
+
+    // ------------------------------------------------------------ pecas das abas
+
+    private static void SetTabHeader(TabItem tab, string text, bool alert = false)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        if (alert)
+        {
+            var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "WarningBrush");
+            sp.Children.Add(dot);
+        }
+        tab.Header = sp;
+        AutomationProperties.SetName(tab, alert ? text + ", com pendências" : text);
+    }
+
+    private Border SummaryCard(string label, TextBlock count, string brush, TabItem target)
+    {
+        count.FontSize = 20;
+        count.FontWeight = FontWeights.SemiBold;
+        count.Text = "0";
+        count.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        var text = new TextBlock { Text = label, FontSize = 11 };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var inner = new StackPanel();
+        inner.Children.Add(count);
+        inner.Children.Add(text);
+        var box = new Border { Child = inner, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Focusable = true, ToolTip = $"Ir para a aba {label}" };
+        box.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        box.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        void Go() => _tabs.SelectedItem = target;
+        box.MouseLeftButtonUp += (_, _) => Go();
+        box.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { Go(); e.Handled = true; } };
+        AutomationProperties.SetName(box, $"Ir para a aba {label}");
+        return box;
+    }
+
+    private static DataGridTemplateColumn PillColumn(string header, string path, double width, string bg, string fg)
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+        border.SetValue(Border.PaddingProperty, new Thickness(10, 1, 10, 1));
+        border.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        border.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.SetResourceReference(Border.BackgroundProperty, bg);
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new Binding(path));
+        text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(path));
+        text.SetValue(TextBlock.FontSizeProperty, 11.5);
+        text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        text.SetResourceReference(TextBlock.ForegroundProperty, fg);
+        border.AppendChild(text);
+        return new DataGridTemplateColumn { Header = header, CellTemplate = new DataTemplate { VisualTree = border }, Width = width, SortMemberPath = path };
+    }
+
+    private static Style ObjectsStyle()
+    {
+        var st = new Style(typeof(TextBlock));
+        st.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+        st.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(TrackRow.Objects))));
+        return st;
+    }
+
+    /// <summary>Pagina de uma aba de acompanhamento: busca com contagem, tabela com estado vazio e painel de detalhe.</summary>
+    private static Grid TrackingPage(TextBox search, TextBlock count, DataGrid grid, TextBlock empty, TextBlock detailTitle, StackPanel buttons, TextBox detail)
+    {
+        count.VerticalAlignment = VerticalAlignment.Center;
+        count.Margin = new Thickness(12, 0, 0, 0);
+        count.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        empty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = false };
+        search.Width = 320;
+        bar.Children.Add(search);
+        bar.Children.Add(count);
+        var area = new Grid();
+        area.Children.Add(grid);
+        area.Children.Add(empty);
+        detail.SetResourceReference(Control.BackgroundProperty, "SurfaceBrush");
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
+        DockPanel.SetDock(buttons, Dock.Right);
+        head.Children.Add(buttons);
+        head.Children.Add(detailTitle);
+        var detailGrid = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+        detailGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        detailGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(detail, 1);
+        detailGrid.Children.Add(head);
+        detailGrid.Children.Add(detail);
+        var page = new Grid();
+        page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 90 });
+        page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 110 });
+        Grid.SetRow(area, 1);
+        Grid.SetRow(detailGrid, 2);
+        page.Children.Add(bar);
+        page.Children.Add(area);
+        page.Children.Add(detailGrid);
+        return page;
+    }
+
+    private static void ApplyRows(DataGrid grid, List<TrackRow> rows, TextBox search, TextBlock count, TextBlock empty, string emptyText)
+    {
+        var q = search.Text.Trim();
+        var keep = (grid.SelectedItem as TrackRow)?.Req;
+        var shown = rows.Where(r => r.Matches(q)).ToList();
+        grid.ItemsSource = shown;
+        if (keep is { } k) grid.SelectedItem = shown.FirstOrDefault(r => r.Req == k);
+        count.Text = q.Length == 0 ? $"{rows.Count:N0} requisito(s)" : $"{shown.Count:N0} de {rows.Count:N0}";
+        empty.Text = rows.Count == 0 ? emptyText : "Nenhum requisito com esse texto.\nApague a busca para ver todos.";
+        empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowRowDetail(DataGrid grid, TextBlock title, TextBox box, string state)
+    {
+        var row = grid.SelectedItem as TrackRow;
+        var has = row is not null;
+        if (grid == _pendingGrid) _rowExplain.IsEnabled = _rowGenerate.IsEnabled = _rowIgnore.IsEnabled = has && !_busy;
+        else _appExplain.IsEnabled = has && !_busy;
+        if (row is null) { title.Text = "Selecione um requisito"; box.Text = ""; return; }
+        title.Text = $"Req {row.Req} · {row.Version}";
+        box.Text = $"Situação:  {state}{Environment.NewLine}Banco:     {row.Database}{Environment.NewLine}Autor:     {row.Author}{Environment.NewLine}" +
+                   $"{(state == "Pendente" ? "Commit:    " : "Aplicado:  ")}{row.DateText}{Environment.NewLine}{Environment.NewLine}" +
+                   $"Objetos ({row.ObjectList.Count}):{Environment.NewLine}" + string.Join(Environment.NewLine, row.ObjectList.Select(o => "  " + o));
+    }
+
+    private void ShowHistory()
+    {
+        var menu = new ContextMenu { PlacementTarget = _histBtn, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        if (_history.Count == 0) menu.Items.Add(new MenuItem { Header = "Nenhum requisito consultado ainda", IsEnabled = false });
+        foreach (var req in _history)
+        {
+            var item = new MenuItem { Header = $"Req {req}" };
+            var q = req;
+            item.Click += (_, _) => { _req.Text = q.ToString(); _req.Focus(); _req.CaretIndex = _req.Text.Length; };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
     }
 }
 
