@@ -425,6 +425,15 @@ fechamento em andamento, o app pergunta antes, porque sair cancela os fechamento
 
 ---
 
+## Tela de Configurações
+
+- **Índice à esquerda** (Repositório SVN, Jenkins, Pastas, Tempos e automação, Cópia, Scripts DDL): clique para rolar até a seção.
+- **Selo de status** nos cartões SVN, Jenkins, Pastas e DDL: "Não testado" até você usar o botão **Testar**, que fica no cabeçalho do cartão (os testes só leem).
+- **Procurar…** ao lado das pastas de geração, de controle e de atualização.
+- **Validação ao sair do campo:** URLs inválidas, minutos fora de 5 a 1440 e pastas que não existem (ou não respondem em 4 s) ficam com borda vermelha e a mensagem embaixo. É só um aviso: nada é bloqueado.
+- **Senha do Jenkins:** o botão de olho mostra ou oculta o que foi digitado. A senha continua guardada protegida pelo Windows.
+- O salvamento não mudou.
+
 ## Lista de monitoramentos
 
 - **Filtros rápidos** acima da lista, com contagem: Todos, Em andamento, Erros, DDL pendente e Prontos para copiar. Clique de novo no chip ativo para voltar a Todos. Os filtros olham todos os dias.

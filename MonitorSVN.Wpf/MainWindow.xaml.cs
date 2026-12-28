@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitSettingsUx();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 40);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 20);
 
@@ -1648,6 +1649,7 @@ public partial class MainWindow : Window
     private void ShowTest(System.Windows.Controls.TextBlock target, ConnectionTestResult r)
     {
         target.Text = (r.Ok ? "✓ " : "✗ ") + r.Message;
+        UpdateBadge(target, r);
         target.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, r.Ok ? "SuccessBrush" : "DangerBrush");
     }
 
