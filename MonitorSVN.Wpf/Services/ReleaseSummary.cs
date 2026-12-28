@@ -3,9 +3,10 @@ using MonitorSVN.Models;
 namespace MonitorSVN.Services;
 
 /// <summary>Uma versao (sem o numero do build) no periodo do Resumo e para onde vao as suas releases.</summary>
-public sealed record ReleaseRow(string Group, string Latest, int Generated, string Where)
+public sealed record ReleaseRow(string Group, string Latest, int Generated, string Where, bool HasLatest = true)
 {
     public string Releases => Generated.ToString();
+    public string StateText => HasLatest ? "Última gerada" : "Só anteriores";
 }
 
 public sealed class ReleaseSummary
@@ -48,7 +49,7 @@ public sealed class ReleaseSummary
             var where = hasLatest
                 ? "Última → VERSOES" + (olderNames.Count > 0 ? $"; {string.Join(", ", olderNames.Select(Tail))} → _VERSOES_INDIVIDUAIS" : "")
                 : $"{string.Join(", ", olderNames.Select(Tail))} → _VERSOES_INDIVIDUAIS (a última, {Tail(top)}, não foi gerada no período)";
-            rows.Add(new ReleaseRow(g.Key, top, members.Count, where));
+            rows.Add(new ReleaseRow(g.Key, top, members.Count, where, hasLatest));
         }
 
         return new ReleaseSummary

@@ -8,7 +8,12 @@ public sealed record DayStat(DateTime Day, int Commits, int Generated, int Error
     public string AvgText => SummaryCalculator.Format(AvgBuild);
 }
 
-public sealed record AuthorStat(string Author, int Commits, int Errors);
+public sealed record AuthorStat(string Author, int Commits, int Errors)
+{
+    /// <summary>Parte dos commits do autor que terminou em erro (0 a 1), para a barrinha da tabela.</summary>
+    public double RateValue => Commits == 0 ? 0 : (double)Errors / Commits;
+    public string RateText => RateValue.ToString("P0");
+}
 
 public sealed class Summary
 {

@@ -683,6 +683,11 @@ reabrir o app, e cada operador tem a sua lista.
   - **E-mail.** O envio usa STARTTLS (normalmente a porta 587). SSL implícito, como na porta 465, não é suportado.
 - **Modelos**: lista as libs de cada job-modelo do Jenkins e permite **incluir** ou **remover** uma lib nos modelos.
 - **Resumo**: totais, taxa de erro e tempos médios do histórico (guardado por 90 dias).
+  - **Indicadores** no topo (Commits, Gerados, Erros com a taxa, Em andamento, Tempo médio de geração e Commit até pronto), cada um com faixa colorida e texto, para a cor não ser a única informação.
+  - **Período** em botões: Hoje, 7, 30 e 90 dias.
+  - **Gráfico** de commits por dia com o dia de hoje destacado e contagens na legenda; **Por dia** e **Por autor** lado a lado (autor com barra da taxa de erro; clique no título da coluna para ordenar).
+  - **Releases** com etiqueta "Última gerada" / "Só anteriores" e o destino de cada release.
+  - A janela é redimensionável e rola; tem nomes para leitor de tela.
 - **Consultas** (menu no topo): [Consulta SVN](#consulta-svn) e [Scripts a rodar](#scripts-a-rodar).
 - **Sobre**: versão do programa (muda a cada publicação).
 
