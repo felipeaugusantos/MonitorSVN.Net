@@ -728,6 +728,9 @@ reabrir o app, e cada operador tem a sua lista.
     Chat. Uma varredura completa rearma o aviso. Ao abrir o app, a contagem começa na abertura.
   - **E-mail.** O envio usa STARTTLS (normalmente a porta 587). SSL implícito, como na porta 465, não é suportado.
 - **Modelos**: lista as libs de cada job-modelo do Jenkins e permite **incluir** ou **remover** uma lib nos modelos.
+  - Com até 5 modelos, eles aparecem como botões com a quantidade de libs de cada um; com mais, numa lista suspensa. O caminho da pasta do modelo aparece no alto, com **Abrir pasta**.
+  - A lista é ordenada, tem **busca** (**Ctrl+F**, mostra "N de M libs" e destaca o trecho) e **Copiar nome** (duplo clique ou **Ctrl+C**). **Delete** ou **Enter** na lib selecionada abre a remoção já com ela escolhida.
+  - Se a pasta do modelo não puder ser lida, uma faixa mostra o motivo com **Tentar de novo**. A janela é redimensionável.
 - **Resumo**: totais, taxa de erro e tempos médios do histórico (guardado por 90 dias).
   - **Indicadores** no topo (Commits, Gerados, Erros com a taxa, Em andamento, Tempo médio de geração e Commit até pronto), cada um com faixa colorida e texto, para a cor não ser a única informação.
   - **Período** em botões: Hoje, 7, 30 e 90 dias.
