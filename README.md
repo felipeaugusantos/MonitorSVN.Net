@@ -701,6 +701,10 @@ reabrir o app, e cada operador tem a sua lista.
   passa do tempo, com mensagem personalizável. Dá para incluir também as versões geradas com sucesso. Os mesmos avisos
   aparecem no balão da bandeja. Os botões **Testar e-mail** e **Testar Chat** da janela enviam uma mensagem de
   exemplo com a configuração da tela, antes de salvar.
+  - **Layout.** Abas E-mail e Google Chat, cada uma com selo Ativado/Desativado e o botão de teste com o resultado ao
+    lado. Canal desativado só fica esmaecido (dá para configurar antes de ligar). A senha do SMTP e o webhook têm
+    botão de olho. Porta, e-mails e webhook são conferidos ao sair do campo (só avisa; o Salvar mantém as regras).
+    Os campos do modelo se inserem com um clique. **Ctrl+S** salva e **Esc** cancela.
   - **Modelo da linha.** Cada aviso é uma linha montada por um modelo, com campos entre chaves: `{versao}`,
     `{revisao}`, `{autor}`, `{tipo}`, `{situacao}`, `{responsavel}`, `{tempo}`, `{hora}`, `{maquina}`, `{link}` e
     `{erro}` (o trecho do erro em uma linha, até 200 caracteres). Um trecho entre colchetes só aparece se todos os

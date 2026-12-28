@@ -347,7 +347,7 @@ public sealed class ScriptsWindow : Window
         var pageMySql = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         pageMySql.Children.Add(PageHeader("Compara os ADD de coluna com o banco modelo. Opcional; só lê a estrutura.", _mysqlBadge));
         pageMySql.Children.Add(Row((Field("Servidor", _host), 3), (Field("Porta", _port), 1)));
-        pageMySql.Children.Add(Row((Field("Usuário", _user), 1), (Field("Senha", PasswordField(_pass, "MySQL")), 1)));
+        pageMySql.Children.Add(Row((Field("Usuário", _user), 1), (Field("Senha", UiKit.PasswordField(_pass, "MySQL")), 1)));
         pageMySql.Children.Add(Row((Field("Banco padrão", _db, "Usado nas versões sem banco próprio e sem sugestão."), 3), (Field(" ", _connect), 0)));
 
         // ---- Diario
@@ -356,7 +356,7 @@ public sealed class ScriptsWindow : Window
         pageDiario.Children.Add(PageHeader("Campos novos dos requisitos que faltam no banco modelo. Opcional; só leitura.", _diarioBadge));
         pageDiario.Children.Add(Row((Field("Servidor", _dHost), 3), (Field("Porta", _dPort), 1)));
         pageDiario.Children.Add(Row((Field("Banco", _dDb), 1), (Field("Usuário", _dUser), 1)));
-        pageDiario.Children.Add(Row((Field("Senha", PasswordField(_dPass, "Diário")), 1), (Field("Versão do DDL", _dVersion), 1), (Field(" ", _dLoad), 0)));
+        pageDiario.Children.Add(Row((Field("Senha", UiKit.PasswordField(_dPass, "Diário")), 1), (Field("Versão do DDL", _dVersion), 1), (Field(" ", _dLoad), 0)));
         pageDiario.Children.Add(Row((Field("Requisito (opcional)", _dReq), 1), (Field(" ", _dCheck), 0)));
 
         var cfgTabs = new TabControl();
@@ -580,40 +580,6 @@ public sealed class ScriptsWindow : Window
             Grid.SetColumn(cols[i].El, i);
             g.Children.Add(cols[i].El);
         }
-        return g;
-    }
-
-    /// <summary>Campo de senha com botao de olho para mostrar/ocultar. A senha segue guardada como antes: so muda o que se ve na tela.</summary>
-    private static Grid PasswordField(PasswordBox pb, string what)
-    {
-        pb.Width = double.NaN;
-        var plain = new TextBox { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
-        var eye = new System.Windows.Controls.Primitives.ToggleButton
-        {
-            Content = "\uE7B3", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), Width = 32, Height = 32, MinHeight = 0,
-            Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Mostrar a senha",
-        };
-        System.Windows.Automation.AutomationProperties.SetName(eye, "Mostrar a senha do " + what);
-        System.Windows.Automation.AutomationProperties.SetName(pb, "Senha do " + what);
-        System.Windows.Automation.AutomationProperties.SetName(plain, "Senha do " + what + " (visível)");
-        void Sync()
-        {
-            var show = eye.IsChecked == true;
-            if (show) plain.Text = pb.Password; else pb.Password = plain.Text;
-            plain.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            pb.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-            eye.ToolTip = show ? "Ocultar a senha" : "Mostrar a senha";
-        }
-        eye.Checked += (_, _) => Sync();
-        eye.Unchecked += (_, _) => Sync();
-        plain.TextChanged += (_, _) => { if (plain.Visibility == Visibility.Visible) pb.Password = plain.Text; };
-        var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(eye, 1);
-        g.Children.Add(pb);
-        g.Children.Add(plain);
-        g.Children.Add(eye);
         return g;
     }
 

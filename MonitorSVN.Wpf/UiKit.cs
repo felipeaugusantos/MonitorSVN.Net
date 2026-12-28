@@ -139,4 +139,38 @@ public static class UiKit
         footer.Children.Add(close);
         return footer;
     }
+
+    /// <summary>Campo de senha com botao de olho para mostrar/ocultar. A senha segue guardada como antes: so muda o que se ve na tela.</summary>
+    public static Grid PasswordField(PasswordBox pb, string what)
+    {
+        pb.Width = double.NaN;
+        var plain = new TextBox { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        var eye = new System.Windows.Controls.Primitives.ToggleButton
+        {
+            Content = "\uE7B3", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), Width = 32, Height = 32, MinHeight = 0,
+            Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Mostrar a senha",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(eye, "Mostrar a senha do " + what);
+        System.Windows.Automation.AutomationProperties.SetName(pb, "Senha do " + what);
+        System.Windows.Automation.AutomationProperties.SetName(plain, "Senha do " + what + " (visível)");
+        void Sync()
+        {
+            var show = eye.IsChecked == true;
+            if (show) plain.Text = pb.Password; else pb.Password = plain.Text;
+            plain.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            pb.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            eye.ToolTip = show ? "Ocultar a senha" : "Mostrar a senha";
+        }
+        eye.Checked += (_, _) => Sync();
+        eye.Unchecked += (_, _) => Sync();
+        plain.TextChanged += (_, _) => { if (plain.Visibility == Visibility.Visible) pb.Password = plain.Text; };
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(eye, 1);
+        g.Children.Add(pb);
+        g.Children.Add(plain);
+        g.Children.Add(eye);
+        return g;
+    }
 }

@@ -25,8 +25,13 @@ public sealed class EmailWindow : Window
     private readonly TextBlock _chatPreview = new();
     private readonly CheckBox _notifySuccess = new() { Content = "Avisar também quando uma versão for gerada com sucesso (balão, e-mail e Chat)", Margin = new Thickness(0, 14, 0, 0) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 10, 0, 0) };
-    private readonly Button _test = new() { Content = "Testar e-mail", Width = 110, Height = 34, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly Button _testChat = new() { Content = "Testar Chat", Width = 110, Height = 34, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _test = new() { Content = "Testar e-mail", Width = 120, Height = 32 };
+    private readonly Button _testChat = new() { Content = "Testar Chat", Width = 120, Height = 32 };
+    private readonly TextBlock _mailResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _chatResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly Border _mailBadge = NewBadge();
+    private readonly Border _chatBadge = NewBadge();
+    private TabControl _tabs = new();
 
     private static TextBox NewTemplateBox() => new()
     {
@@ -54,65 +59,45 @@ public sealed class EmailWindow : Window
         _chatTemplate.Text = AlertTemplate.Or(settings.ChatLineTemplate);
 
         // ---- aba E-mail
-        var mail = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        mail.Children.Add(_enabled);
-        mail.Children.Add(Label("Servidor SMTP e porta"));
-        var server = new Grid();
-        server.ColumnDefinitions.Add(new ColumnDefinition());
-        server.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        server.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _host.Margin = new Thickness(0, 0, 8, 0);
-        Grid.SetColumn(_port, 1);
-        Grid.SetColumn(_ssl, 2);
-        server.Children.Add(_host);
-        server.Children.Add(_port);
-        server.Children.Add(_ssl);
-        mail.Children.Add(server);
-        mail.Children.Add(Label("Usuário (deixe vazio se o servidor não exige login)"));
-        mail.Children.Add(_user);
-        mail.Children.Add(Label("Senha (guardada protegida, só este usuário do Windows lê)"));
-        mail.Children.Add(_password);
-        mail.Children.Add(Label("Remetente"));
-        mail.Children.Add(_from);
-        mail.Children.Add(Label("Destinatários (separe por ponto e vírgula)"));
-        mail.Children.Add(_to);
-        AddTemplate(mail, _emailTemplate, _emailPreview);
+        var mailBody = new StackPanel();
+        mailBody.Children.Add(Row((Field("Servidor SMTP", _host, "Ex.: smtp.office365.com"), 3), (Field("Porta", _port), 1), (Field(" ", _ssl), 0)));
+        mailBody.Children.Add(Row((Field("Usuário", _user, "Deixe vazio se o servidor não exige login."), 1),
+            (Field("Senha", UiKit.PasswordField(_password, "SMTP"), "Guardada protegida; só este usuário do Windows lê."), 1)));
+        mailBody.Children.Add(Row((Field("Remetente", _from), 1), (Field("Destinatários", _to, "Separe por ponto e vírgula."), 1)));
+        AddTemplate(mailBody, _emailTemplate, _emailPreview);
+        var mail = TabPage(_enabled, mailBody, _test, _mailResult);
 
         // ---- aba Google Chat
-        var chat = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        chat.Children.Add(_chatEnabled);
-        chat.Children.Add(Label("Endereço do webhook (no Chat: espaço > Apps e integrações > Webhooks)"));
-        chat.Children.Add(_webhook);
-        AddTemplate(chat, _chatTemplate, _chatPreview);
-        var hook = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 12, 0, 0),
-            Text = "O endereço do webhook funciona como senha do espaço: não o compartilhe. No Chat, *texto* fica em negrito."
-        };
+        var chatBody = new StackPanel();
+        chatBody.Children.Add(Field("Endereço do webhook", UiKit.PasswordField(_webhook, "webhook do Chat"),
+            "No Chat: espaço > Apps e integrações > Webhooks. Funciona como senha do espaço: não compartilhe."));
+        AddTemplate(chatBody, _chatTemplate, _chatPreview);
+        var hook = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 8, 0, 0), Text = "No Chat, *texto* fica em negrito." };
         hook.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        chat.Children.Add(hook);
+        chatBody.Children.Add(hook);
+        var chat = TabPage(_chatEnabled, chatBody, _testChat, _chatResult);
 
-        // abas feitas com botoes: o TabControl padrao do WPF ignora o tema escuro
-        var tabMail = new Button { Content = "E-mail", Height = 32, Padding = new Thickness(20, 0, 20, 0), Margin = new Thickness(0, 0, 8, 0) };
-        var tabChat = new Button { Content = "Google Chat", Height = 32, Padding = new Thickness(20, 0, 20, 0) };
-        void Select(bool showMail)
+        var tabs = new TabControl();
+        tabs.SetResourceReference(StyleProperty, "PageTabs");
+        tabs.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "PageTab");
+        tabs.Items.Add(new TabItem { Header = TabHeader("E-mail", _mailBadge), Content = mail });
+        tabs.Items.Add(new TabItem { Header = TabHeader("Google Chat", _chatBadge), Content = chat });
+        _tabs = tabs;
+        foreach (var (check, badge, body) in new[] { (_enabled, _mailBadge, mailBody), (_chatEnabled, _chatBadge, chatBody) })
         {
-            mail.Visibility = showMail ? Visibility.Visible : Visibility.Collapsed;
-            chat.Visibility = showMail ? Visibility.Collapsed : Visibility.Visible;
-            if (showMail) tabMail.SetResourceReference(StyleProperty, "PrimaryButton"); else tabMail.ClearValue(StyleProperty);
-            if (showMail) tabChat.ClearValue(StyleProperty); else tabChat.SetResourceReference(StyleProperty, "PrimaryButton");
+            void Refresh()
+            {
+                var on = check.IsChecked == true;
+                SetBadge(badge, on ? "Ativado" : "Desativado", on);
+                body.Opacity = on ? 1 : 0.55;   // so esmaece: da para configurar antes de ligar
+            }
+            check.Checked += (_, _) => Refresh();
+            check.Unchecked += (_, _) => Refresh();
+            Refresh();
         }
-        tabMail.Click += (_, _) => Select(true);
-        tabChat.Click += (_, _) => Select(false);
-        Select(true);
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal };
-        tabs.Children.Add(tabMail);
-        tabs.Children.Add(tabChat);
 
-        var panel = new StackPanel { Margin = new Thickness(20) };
+        var panel = new StackPanel { Margin = new Thickness(20, 12, 20, 0) };
         panel.Children.Add(tabs);
-        panel.Children.Add(mail);
-        panel.Children.Add(chat);
         panel.Children.Add(_notifySuccess);
         var note = new TextBlock
         {
@@ -126,15 +111,44 @@ public sealed class EmailWindow : Window
 
         var ok = new Button { Content = "Salvar", Width = 90, Height = 34, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
+        ok.ToolTip = "Salvar (Ctrl+S)";
         var cancel = new Button { Content = "Cancelar", Width = 90, Height = 34, IsCancel = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        buttons.Children.Add(_test);
-        buttons.Children.Add(_testChat);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 12, 20, 16) };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
-        panel.Children.Add(buttons);
-        Content = panel;
 
+        // a janela nunca passa da tela (notebook de 768 px): o conteudo rola e os botoes ficam sempre visiveis
+        MaxHeight = SystemParameters.WorkArea.Height - 40;
+        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Bottom };
+        line.SetResourceReference(Border.BackgroundProperty, "BorderBrush");
+        Grid.SetRow(buttons, 1);
+        Grid.SetRow(line, 1);
+        root.Children.Add(scroll);
+        root.Children.Add(buttons);
+        root.Children.Add(line);
+        Content = root;
+
+        Hook(_port, SettingsValidation.Port);
+        Hook(_from, t => t.Trim().Length > 0 ? SettingsValidation.EmailList(t) : null);
+        Hook(_to, SettingsValidation.EmailList);
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { Save(); e.Handled = true; }
+        };
+        foreach (var (el, name) in new (DependencyObject, string)[]
+        {
+            (_enabled, "Ativar avisos por e-mail"), (_chatEnabled, "Ativar avisos no Google Chat"), (_host, "Servidor SMTP"), (_port, "Porta SMTP"),
+            (_ssl, "Usar SSL/TLS"), (_user, "Usuário do SMTP"), (_from, "Remetente"), (_to, "Destinatários"), (_emailTemplate, "Mensagem do aviso por e-mail"),
+            (_chatTemplate, "Mensagem do aviso no Chat"), (_test, "Testar e-mail"), (_testChat, "Testar Chat"), (_notifySuccess, "Avisar também quando gerada com sucesso"),
+            (ok, "Salvar"), (cancel, "Cancelar"),
+        })
+            System.Windows.Automation.AutomationProperties.SetName(el, name);
+
+        Hook(_webhook, SettingsValidation.Webhook);
         _emailTemplate.TextChanged += (_, _) => RefreshPreviews();
         _chatTemplate.TextChanged += (_, _) => RefreshPreviews();
         RefreshPreviews();
@@ -144,6 +158,73 @@ public sealed class EmailWindow : Window
         ok.Click += (_, _) => Save();
     }
 
+    private static Border NewBadge() => new()
+    {
+        Child = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold }, CornerRadius = new CornerRadius(9),
+        Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private static void SetBadge(Border badge, string text, bool on)
+    {
+        var t = (TextBlock)badge.Child;
+        t.Text = text;
+        t.SetResourceReference(TextBlock.ForegroundProperty, on ? "SuccessBrush" : "TextMutedBrush");
+        badge.SetResourceReference(Border.BackgroundProperty, on ? "SuccessSoftBrush" : "NeutralSoftBrush");
+        System.Windows.Automation.AutomationProperties.SetName(badge, "Canal " + text.ToLowerInvariant());
+    }
+
+    private static StackPanel TabHeader(string title, Border badge)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(badge);
+        return sp;
+    }
+
+    /// <summary>Pagina da aba: interruptor do canal em destaque, campos, e o botao de teste com o resultado ao lado.</summary>
+    private static StackPanel TabPage(CheckBox toggle, UIElement body, Button test, TextBlock result)
+    {
+        toggle.FontWeight = FontWeights.SemiBold;
+        toggle.Margin = new Thickness(0, 14, 0, 4);
+        var testRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+        testRow.Children.Add(test);
+        testRow.Children.Add(result);
+        var page = new StackPanel();
+        page.Children.Add(toggle);
+        page.Children.Add(body);
+        page.Children.Add(testRow);
+        return page;
+    }
+
+    private static StackPanel Field(string label, FrameworkElement control, string? hint = null)
+    {
+        control.Width = double.NaN;
+        control.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var sp = new StackPanel();
+        sp.Children.Add(Label(label));
+        sp.Children.Add(control);
+        if (hint is not null)
+        {
+            var h = new TextBlock { Text = hint, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            sp.Children.Add(h);
+        }
+        return sp;
+    }
+
+    private static Grid Row(params (UIElement El, double Weight)[] cols)
+    {
+        var g = new Grid();
+        for (var i = 0; i < cols.Length; i++)
+        {
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = cols[i].Weight > 0 ? new GridLength(cols[i].Weight, GridUnitType.Star) : GridLength.Auto });
+            if (cols[i].El is FrameworkElement fe && i < cols.Length - 1) fe.Margin = new Thickness(0, 0, 10, 0);
+            Grid.SetColumn(cols[i].El, i);
+            g.Children.Add(cols[i].El);
+        }
+        return g;
+    }
+
     private static TextBlock Label(string text)
     {
         var l = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(0, 10, 0, 4) };
@@ -151,17 +232,52 @@ public sealed class EmailWindow : Window
         return l;
     }
 
-    /// <summary>Caixa do modelo da mensagem, ajuda dos campos, exemplo ja preenchido e botao de voltar ao padrao.</summary>
+    /// <summary>Validacao ao sair do campo: borda vermelha e mensagem embaixo; so avisa, o Salvar continua com as suas regras.</summary>
+    private void Hook(FrameworkElement box, Func<string, string?> check)
+    {
+        var err = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+        err.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        // a mensagem entra logo apos o campo no StackPanel do Field (o campo pode estar dentro de uma Grid, como a senha)
+        DependencyObject child = box;
+        while (child is FrameworkElement { Parent: { } up } && up is not StackPanel) child = up;
+        if (child is FrameworkElement { Parent: StackPanel sp }) sp.Children.Insert(sp.Children.IndexOf(child as UIElement) + 1, err);
+        void Show(string? msg)
+        {
+            err.Text = msg ?? "";
+            err.Visibility = msg is null ? Visibility.Collapsed : Visibility.Visible;
+            if (box is Control c)
+            {
+                if (msg is null) c.ClearValue(Control.BorderBrushProperty); else c.SetResourceReference(Control.BorderBrushProperty, "DangerBrush");
+            }
+        }
+        string Text() => box switch { TextBox t => t.Text, PasswordBox pb => pb.Password, _ => "" };
+        box.LostFocus += (_, _) => Show(check(Text()));
+        if (box is TextBox tb) tb.TextChanged += (_, _) => { if (err.Visibility == Visibility.Visible) Show(null); };
+    }
+
+    /// <summary>Caixa do modelo da mensagem, campos que se inserem com um clique, exemplo ja preenchido e botao de voltar ao padrao.</summary>
     private void AddTemplate(StackPanel parent, TextBox box, TextBlock preview)
     {
         parent.Children.Add(Label("Mensagem de cada aviso (uma linha por versão)"));
         parent.Children.Add(box);
 
+        var chips = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var lead = new TextBlock { Text = "Inserir campo:", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) };
+        lead.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        chips.Children.Add(lead);
+        foreach (var f in AlertTemplate.Fields)
+        {
+            var chip = new Button { Content = "{" + f + "}", Height = 24, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 11.5,
+                ToolTip = "Insere {" + f + "} onde está o cursor" };
+            System.Windows.Automation.AutomationProperties.SetName(chip, "Inserir campo " + f);
+            chip.Click += (_, _) => { box.SelectedText = "{" + f + "}"; box.CaretIndex = box.SelectionStart + box.SelectionLength; box.Focus(); };
+            chips.Children.Add(chip);
+        }
+        parent.Children.Add(chips);
         var help = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0),
-            Text = "Campos: " + string.Join("  ", AlertTemplate.Fields.Select(f => "{" + f + "}")) +
-                   ".  Trecho entre colchetes, como [ Responsável: {responsavel}], só aparece se o campo tiver valor."
+            TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 0),
+            Text = "Trecho entre colchetes, como [ Responsável: {responsavel}], só aparece se o campo tiver valor."
         };
         help.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         parent.Children.Add(help);
@@ -177,7 +293,6 @@ public sealed class EmailWindow : Window
         var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 8, 10, 8), Child = preview };
         frame.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
         parent.Children.Add(frame);
-
     }
 
     private void RefreshPreviews()
@@ -214,6 +329,12 @@ public sealed class EmailWindow : Window
         };
     }
 
+    private static void ShowIn(TextBlock target, string text, bool error)
+    {
+        target.Text = (error ? "✗ " : text == "Enviando…" ? "" : "✓ ") + text;
+        target.SetResourceReference(TextBlock.ForegroundProperty, error ? "DangerBrush" : text == "Enviando…" ? "TextMutedBrush" : "SuccessBrush");
+    }
+
     private void Show(string text, bool error)
     {
         _status.Text = text;
@@ -223,21 +344,21 @@ public sealed class EmailWindow : Window
     private async Task TestAsync()
     {
         var d = Draft();
-        if (EmailNotifier.Validate(d) is { } problem) { Show(problem, true); return; }
-        if (AlertTemplate.UnknownField(d.EmailLineTemplate) is { } unknown) { Show($"Campo desconhecido no modelo: {{{unknown}}}", true); return; }
+        if (EmailNotifier.Validate(d) is { } problem) { ShowIn(_mailResult, problem, true); return; }
+        if (AlertTemplate.UnknownField(d.EmailLineTemplate) is { } unknown) { ShowIn(_mailResult, $"Campo desconhecido no modelo: {{{unknown}}}", true); return; }
         _test.IsEnabled = false;
-        Show("Enviando…", false);
+        ShowIn(_mailResult, "Enviando…", false);
         try
         {
             await EmailNotifier.SendAsync(d, "Monitor SVN: e-mail de teste",
                 "Mensagem de teste. Assim vai aparecer cada aviso:" + Environment.NewLine + Environment.NewLine +
                 "• " + AlertTemplate.Preview(d.EmailLineTemplate, d));
-            Show("Teste enviado para " + string.Join(", ", EmailNotifier.ParseRecipients(d.EmailTo)) + ".", false);
+            ShowIn(_mailResult, "Teste enviado para " + string.Join(", ", EmailNotifier.ParseRecipients(d.EmailTo)) + ".", false);
             AppLog.Info($"Teste de e-mail enviado ({EmailNotifier.ParseRecipients(d.EmailTo).Count} destinatario(s), servidor {d.SmtpHost}:{d.SmtpPort}).");
         }
         catch (Exception ex)
         {
-            Show("Falhou: " + (ex.InnerException?.Message ?? ex.Message), true);
+            ShowIn(_mailResult, "Falhou: " + (ex.InnerException?.Message ?? ex.Message), true);
             AppLog.Warn($"Teste de e-mail falhou (servidor {d.SmtpHost}:{d.SmtpPort}).", ex);
         }
         finally { _test.IsEnabled = true; }
@@ -246,20 +367,20 @@ public sealed class EmailWindow : Window
     private async Task TestChatAsync()
     {
         var d = Draft();
-        if (ChatNotifier.Validate(d) is { } problem) { Show(problem, true); return; }
-        if (AlertTemplate.UnknownField(d.ChatLineTemplate) is { } unknown) { Show($"Campo desconhecido no modelo: {{{unknown}}}", true); return; }
+        if (ChatNotifier.Validate(d) is { } problem) { ShowIn(_chatResult, problem, true); return; }
+        if (AlertTemplate.UnknownField(d.ChatLineTemplate) is { } unknown) { ShowIn(_chatResult, $"Campo desconhecido no modelo: {{{unknown}}}", true); return; }
         _testChat.IsEnabled = false;
-        Show("Enviando…", false);
+        ShowIn(_chatResult, "Enviando…", false);
         try
         {
             await ChatNotifier.SendAsync(d, "*Monitor SVN: mensagem de teste*" + Environment.NewLine +
                 "• " + AlertTemplate.Preview(d.ChatLineTemplate, d));
-            Show("Teste enviado ao espaço do Chat. Confira se a mensagem apareceu lá.", false);
+            ShowIn(_chatResult, "Teste enviado ao espaço do Chat. Confira se a mensagem apareceu lá.", false);
             AppLog.Info("Teste do Google Chat enviado.");
         }
         catch (Exception ex)
         {
-            Show("Falhou: " + (ex.InnerException?.Message ?? ex.Message), true);
+            ShowIn(_chatResult, "Falhou: " + (ex.InnerException?.Message ?? ex.Message), true);
             // sem a excecao completa: a mensagem de HttpRequestException pode trazer o endereco do webhook
             AppLog.Warn("Teste do Google Chat falhou: " + (ex is System.Net.Http.HttpRequestException h && h.StatusCode is { } code ? $"HTTP {(int)code}" : ex.GetType().Name));
         }
@@ -270,8 +391,8 @@ public sealed class EmailWindow : Window
     {
         var d = Draft();
         // desligado, aceita campos incompletos; ligado, so salva configuracao que consegue enviar
-        if (d.EmailEnabled && EmailNotifier.Validate(d) is { } problem) { Show(problem, true); return; }
-        if (d.ChatEnabled && ChatNotifier.Validate(d) is { } chatProblem) { Show(chatProblem, true); return; }
+        if (d.EmailEnabled && EmailNotifier.Validate(d) is { } problem) { _tabs.SelectedIndex = 0; Show(problem, true); return; }
+        if (d.ChatEnabled && ChatNotifier.Validate(d) is { } chatProblem) { _tabs.SelectedIndex = 1; Show(chatProblem, true); return; }
         foreach (var t in new[] { d.EmailLineTemplate, d.ChatLineTemplate })
             if (AlertTemplate.UnknownField(t) is { } unknown) { Show($"Campo desconhecido no modelo: {{{unknown}}}", true); return; }
 
