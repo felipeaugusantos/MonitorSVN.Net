@@ -306,7 +306,7 @@ public sealed class ModelosWindow : Window
             return;
         }
         var dialog = new RemoverLibWindow(this, _settings, lib, _templates.Items.Cast<string>().ToList(), Selected, _entries);
-        if (dialog.ShowDialog() == true) LoadLibs();
+        if (dialog.ShowDialog() == true || dialog.Applied) LoadLibs();
     }
 
     private void OpenAddDialog()

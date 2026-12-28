@@ -1,149 +1,558 @@
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using MonitorSVN.Models;
 using MonitorSVN.Services;
+using static MonitorSVN.LibDialogKit;
 
 namespace MonitorSVN;
 
 /// <summary>
 /// Tira uma lib dos modelos escolhidos (pasta-modelo + job-modelo do Jenkins) e, se marcado, das versoes de hoje.
 /// Mostra o que vai mudar antes de gravar e guarda copia dos originais. Nao apaga DLLs nem o projeto da lib.
+/// O que e gravado, a confirmacao e o backup sao os de sempre; a janela so organiza as escolhas, a previa e o resultado.
 /// </summary>
 public sealed class RemoverLibWindow : Window
 {
+    private const int SearchFromModels = 8;
+
     private readonly AppSettings _settings;
     private readonly string _lib;
-    private readonly List<CheckBox> _templateBoxes = new();
-    private readonly CheckBox _days = new() { Margin = new Thickness(0, 6, 0, 0) };
-    private readonly CheckBox _jenkins = new() { Content = "Atualizar também o job-modelo no Jenkins", IsChecked = true, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly List<string> _templates;
+    private readonly Dictionary<string, Button> _chips = new();
+    private readonly HashSet<string> _chosen = new();
+    private readonly TextBlock _chosenCount = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBox _search = new() { Width = 200, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly CheckBox _days = new() { Margin = new Thickness(0, 10, 0, 0) };
+    private readonly CheckBox _jenkins = new() { IsChecked = true, Margin = new Thickness(0, 12, 0, 0) };
     private readonly List<string> _dayVersions;
     private readonly List<string> _daySkipped;
-    private readonly TextBox _preview = new()
+
+    private readonly StackPanel _summaryPanel = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly ListBox _planList = new() { Height = 130, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _skippedText = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBox _detail = new()
     {
-        IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Height = 170,
+        IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Height = 110, Margin = new Thickness(0, 8, 0, 0),
         VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6),
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, AcceptsReturn = true,
-        FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12
+        FontFamily = new FontFamily("Consolas"), FontSize = 12
     };
-    private readonly Button _previewBtn = new() { Content = "Visualizar", Width = 100, Height = 34, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _copyPreview = new() { Content = "Copiar prévia", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+
+    private readonly Border _staleBanner;
+    private readonly Border _resultBanner;
+    private readonly TextBlock _resultText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel _resultActions = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+
+    private readonly StackPanel _progressPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly ProgressBar _progress = new() { Height = 6, Minimum = 0 };
+    private readonly TextBlock _progressText = new() { FontSize = 12, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly Button _cancel = new() { Content = "Cancelar", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+
+    private readonly TextBlock _step = new();
+    private readonly Button _previewBtn = new() { Content = "Visualizar (F5)", Width = 130, Height = 34, Margin = new Thickness(0, 0, 8, 0) };
     private readonly Button _apply = new() { Content = "Remover", Width = 100, Height = 34, Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly Button _close = new() { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
+    private readonly StackPanel _body = new() { Margin = new Thickness(20, 20, 20, 8) };
+    private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+    private bool _busy;
+    private bool _applying;
+    private bool _hasPreview;
+    private CancellationTokenSource? _cts;
+    private string? _backupFolder;
+    private List<TemplatePlan> _plans = new();
+
+    /// <summary>True depois que a lib foi removida (mesmo que a janela seja fechada pelo X): quem abriu recarrega a lista.</summary>
+    public bool Applied { get; private set; }
 
     public RemoverLibWindow(Window owner, AppSettings settings, string lib, List<string> templates, string? preselected,
         IEnumerable<LogEntry> entries)
     {
         _settings = settings;
         _lib = lib;
+        _templates = templates;
         (_dayVersions, _daySkipped) = TemplateLibService.DayVersions(entries, settings, DateTime.Now);
-        UiKit.StyleDialog(this, owner, "Remover lib dos modelos", 640);
+        UiKit.StyleDialog(this, owner, "Remover lib dos modelos", 700);
+        MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
 
-        var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(Label("Lib a remover"));
-        panel.Children.Add(new TextBox { Text = lib, IsReadOnly = true });
+        _staleBanner = Banner("WarningSoftBrush", "WarningBrush", new TextBlock
+        {
+            Text = "A prévia está desatualizada: algo mudou depois dela. Visualize de novo (F5) para liberar o Remover.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        _resultBanner = Banner("DangerSoftBrush", "DangerBrush", _resultText);
+        _resultBanner.Child = null;
+        var resultStack = new StackPanel();
+        resultStack.Children.Add(_resultText);
+        resultStack.Children.Add(_resultActions);
+        _resultBanner.Child = resultStack;
 
-        panel.Children.Add(Label("Remover dos modelos"));
-        var boxes = new WrapPanel();
+        // ---- 1 Lib a remover
+        var libBox = new StackPanel();
+        var libRow = new Grid();
+        libRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        libRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var libName = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8) };
+        libName.SetResourceReference(Border.BackgroundProperty, "DangerSoftBrush");
+        var libInner = new StackPanel { Orientation = Orientation.Horizontal };
+        var icon = new TextBlock { Text = "\uE74D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        icon.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        AutomationProperties.SetName(icon, "Lixeira");
+        var nameText = new TextBlock { Text = lib, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        nameText.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        libInner.Children.Add(icon);
+        libInner.Children.Add(nameText);
+        libName.Child = libInner;
+        AutomationProperties.SetName(libName, "Lib a remover: " + lib);
+        var copyName = new Button { Content = "Copiar nome", Height = 32, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+        copyName.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(lib); copyName.Content = "✓ Copiado"; }
+            catch (System.Runtime.InteropServices.COMException) { copyName.Content = "Não foi possível copiar"; }
+        };
+        Grid.SetColumn(copyName, 1);
+        libRow.Children.Add(libName);
+        libRow.Children.Add(copyName);
+        libBox.Children.Add(libRow);
+
+        var what = new TextBlock { Text = "O que sai:", FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 2) };
+        Muted(what);
+        libBox.Children.Add(what);
+        foreach (var line in new[]
+        {
+            "Do fechamento: _FechamentoArquivos.bat",
+            "Dos comandos de compilação: _ComandosBKP.txt e o job-modelo do Jenkins",
+            "O arquivo .cmd da lib"
+        })
+        {
+            var t = new TextBlock { Text = "•  " + line, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0) };
+            libBox.Children.Add(t);
+        }
+        var safe = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 10, 0, 0) };
+        safe.SetResourceReference(Border.BackgroundProperty, "SuccessSoftBrush");
+        var safeText = new TextBlock { Text = "Não apaga a DLL nem o projeto no SVN.", FontSize = 12, FontWeight = FontWeights.SemiBold };
+        safeText.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
+        safe.Child = safeText;
+        libBox.Children.Add(safe);
+
+        // ---- 2 Onde remover
+        var whereBox = new StackPanel();
+        var top = new Grid();
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var topLeft = new StackPanel { Orientation = Orientation.Horizontal };
+        topLeft.Children.Add(UiKit.FieldLabel("Modelos"));
+        Muted(_chosenCount);
+        _chosenCount.Margin = new Thickness(10, 0, 0, 0);
+        topLeft.Children.Add(_chosenCount);
+        var topRight = new StackPanel { Orientation = Orientation.Horizontal };
+        if (templates.Count > SearchFromModels)
+        {
+            AutomationProperties.SetName(_search, "Buscar modelo");
+            _search.ToolTip = "Buscar modelo";
+            _search.TextChanged += (_, _) => FilterChips();
+            topRight.Children.Add(_search);
+        }
+        var all = new Button { Content = "Marcar todos", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0) };
+        var none = new Button { Content = "Limpar", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0) };
+        all.Click += (_, _) => { foreach (var t in VisibleTemplates()) _chosen.Add(t); ChipsChanged(); };
+        none.Click += (_, _) => { _chosen.Clear(); ChipsChanged(); };
+        topRight.Children.Add(all);
+        topRight.Children.Add(none);
+        Grid.SetColumn(topRight, 1);
+        top.Children.Add(topLeft);
+        top.Children.Add(topRight);
+        whereBox.Children.Add(top);
+
+        var wrap = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         foreach (var t in templates)
         {
             // TextBlock no lugar de string: o 1o "_" de um texto vira tecla de atalho e some (_74_Modelo)
-            var cb = new CheckBox { Content = new TextBlock { Text = t }, Tag = t, Margin = new Thickness(0, 0, 18, 4), IsChecked = t == preselected };
-            cb.Click += (_, _) => Invalidate();
-            _templateBoxes.Add(cb);
-            boxes.Children.Add(cb);
+            var chip = new Button { Content = new TextBlock { Text = t }, Tag = t, Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 6) };
+            var model = t;
+            chip.Click += (_, _) => { if (!_chosen.Add(model)) _chosen.Remove(model); ChipsChanged(); };
+            _chips[t] = chip;
+            wrap.Children.Add(chip);
         }
-        panel.Children.Add(boxes);
-
-        _days.Content = new TextBlock
+        if (preselected is not null && templates.Contains(preselected)) _chosen.Add(preselected);
+        whereBox.Children.Add(wrap);
+        if (templates.Count == 0)
         {
-            Text = $"Remover também das versões de hoje já criadas ({_dayVersions.Count})",
-            ToolTip = _dayVersions.Count == 0 ? "Nenhuma versão de hoje com pasta e job próprios." : string.Join(Environment.NewLine, _dayVersions)
-        };
+            var none0 = new TextBlock { Text = "Nenhum modelo configurado.", FontSize = 12 };
+            Muted(none0);
+            whereBox.Children.Add(none0);
+        }
+
+        _days.Content = DescribedOption(
+            $"Remover também das versões de hoje já criadas ({_dayVersions.Count})",
+            _dayVersions.Count == 0 ? "Nenhuma versão de hoje com pasta e job próprios."
+                                    : "Versões já criadas continuam com a lib, a menos que você marque esta opção.");
+        _days.ToolTip = _dayVersions.Count == 0 ? "Nenhuma versão de hoje com pasta e job próprios." : string.Join(Environment.NewLine, _dayVersions);
         _days.IsEnabled = _dayVersions.Count > 0;
         _days.Click += (_, _) => Invalidate();
-        panel.Children.Add(_days);
+        whereBox.Children.Add(_days);
+
+        var hasJenkins = !string.IsNullOrWhiteSpace(settings.JenkinsUrl);
+        _jenkins.Content = DescribedOption("Atualizar também o job-modelo no Jenkins",
+            hasJenkins ? "Se a atualização do Jenkins falhar, nenhum arquivo local é alterado."
+                       : "Configure a URL do Jenkins em Configurações para poder atualizar o job.");
+        if (!hasJenkins) { _jenkins.IsChecked = false; _jenkins.IsEnabled = false; }
         _jenkins.Click += (_, _) => Invalidate();
-        panel.Children.Add(_jenkins);
+        whereBox.Children.Add(_jenkins);
 
-        var note = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 10, 0, 0),
-            Text = "Remove a lib do fechamento (_FechamentoArquivos.bat), dos comandos de compilação (_ComandosBKP.txt e job do Jenkins) " +
-                   "e apaga o .cmd dela. Não apaga a DLL nem o projeto no SVN. Versões já criadas continuam com a lib, a menos que você marque a opção acima."
-        };
-        note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        panel.Children.Add(note);
+        // ---- 3 Conferir
+        var checkBox = new StackPanel();
+        checkBox.Children.Add(_summaryPanel);
+        checkBox.Children.Add(_planList);
+        Muted(_skippedText);
+        checkBox.Children.Add(_skippedText);
+        checkBox.Children.Add(_detail);
+        checkBox.Children.Add(_copyPreview);
+        _detail.Text = "Clique em Visualizar (F5) para ver o que será alterado. Nada é gravado antes de Remover.";
+        AutomationProperties.SetName(_detail, "Detalhe do que será alterado");
+        AutomationProperties.SetName(_planList, "Destinos da remoção");
 
-        panel.Children.Add(Label("O que será alterado"));
-        panel.Children.Add(_preview);
+        _progressPanel.Children.Add(_progress);
+        Muted(_progressText);
+        _progressPanel.Children.Add(_progressText);
+        _progressPanel.Children.Add(_cancel);
+        AutomationProperties.SetLiveSetting(_progressText, AutomationLiveSetting.Polite);
 
-        _apply.SetResourceReference(StyleProperty, "PrimaryButton");
-        var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        _body.Children.Add(UiKit.Header("Remover lib dos modelos", "Confira a prévia antes de remover. Os originais (inclusive o .cmd) são copiados para a pasta de backups."));
+        _body.Children.Add(_resultBanner);
+        _body.Children.Add(_staleBanner);
+        _body.Children.Add(Section("1", "Lib a remover", libBox));
+        _body.Children.Add(Section("2", "Onde remover", whereBox));
+        _body.Children.Add(Section("3", "Conferir", checkBox));
+        _scroll.Content = _body;
+
+        _apply.SetResourceReference(StyleProperty, "DangerButton");
+        AutomationProperties.SetName(_previewBtn, "Visualizar o que será alterado");
+        AutomationProperties.SetName(_apply, "Remover a lib");
+        _apply.ToolTip = "Visualize primeiro: o Remover só libera depois de uma prévia sem alterações nos campos.";
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(_previewBtn);
         buttons.Children.Add(_apply);
-        buttons.Children.Add(close);
-        panel.Children.Add(buttons);
-        Content = panel;
+        buttons.Children.Add(_close);
+        Muted(_step);
+        _step.TextWrapping = TextWrapping.Wrap;
+        _step.VerticalAlignment = VerticalAlignment.Center;
+        _step.Margin = new Thickness(0, 0, 12, 0);
+        var footer = new Grid { Margin = new Thickness(20, 8, 20, 16) };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footer.Children.Add(_step);
+        Grid.SetColumn(buttons, 1);
+        footer.Children.Add(buttons);
 
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var lower = new StackPanel();
+        lower.Children.Add(new Border { Child = _progressPanel, Margin = new Thickness(20, 0, 20, 0) });
+        lower.Children.Add(footer);
+        Grid.SetRow(_scroll, 0);
+        Grid.SetRow(lower, 1);
+        root.Children.Add(_scroll);
+        root.Children.Add(lower);
+        Content = root;
+
+        _planList.SelectionChanged += (_, _) => { if (_planList.SelectedItem is ListBoxItem { Tag: TemplatePlan p }) _detail.Text = p.Summary; };
+        _copyPreview.Click += (_, _) => CopyPreview();
         _previewBtn.Click += async (_, _) => await PreviewAsync();
         _apply.Click += async (_, _) => await ApplyAsync();
+        _cancel.Click += (_, _) => _cts?.Cancel();
+        PreviewKeyDown += OnKey;
+        Closing += (_, e) => { if (_applying) e.Cancel = true; };
+        Closed += (_, _) => _cts?.Cancel();
+
+        ChipsChanged(invalidate: false);
+        UpdateStep();
     }
 
-    private static TextBlock Label(string text)
+    // ------------------------------------------------------------ escolhas
+
+    private IEnumerable<string> VisibleTemplates() =>
+        _templates.Where(t => _chips[t].Visibility == Visibility.Visible);
+
+    private void FilterChips()
     {
-        var l = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(0, 10, 0, 4) };
-        l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        return l;
+        var q = _search.Text.Trim();
+        foreach (var (t, chip) in _chips)
+            chip.Visibility = q.Length == 0 || t.Contains(q, StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void Invalidate() => _apply.IsEnabled = false;
+    private void ChipsChanged(bool invalidate = true)
+    {
+        foreach (var (t, chip) in _chips)
+        {
+            var on = _chosen.Contains(t);
+            if (on) chip.SetResourceReference(StyleProperty, "PrimaryButton");
+            else chip.ClearValue(StyleProperty);
+            AutomationProperties.SetName(chip, (on ? "Modelo selecionado " : "Modelo ") + t);
+        }
+        _chosenCount.Text = $"{_chosen.Count} de {_templates.Count} selecionado(s)";
+        if (invalidate) Invalidate();
+    }
+
+    // ------------------------------------------------------------ estado
+
+    private void Invalidate()
+    {
+        if (_busy) return;
+        _apply.IsEnabled = false;
+        if (_hasPreview)
+        {
+            _staleBanner.Visibility = Visibility.Visible;
+            _planList.Opacity = _detail.Opacity = 0.5;
+        }
+        UpdateStep();
+    }
+
+    private void UpdateStep()
+    {
+        _step.Text = _applying ? "Gravando…"
+            : Applied && !_hasPreview ? "Lib removida."
+            : !_hasPreview ? "Passo 1 de 2: visualize o que vai mudar."
+            : _apply.IsEnabled ? "Passo 2 de 2: confira e clique em Remover."
+            : _staleBanner.Visibility == Visibility.Visible ? "Prévia desatualizada: visualize de novo."
+            : "Nada a remover com esta prévia.";
+    }
+
+    private void SetBusy(bool busy, bool cancellable, string text)
+    {
+        _busy = busy;
+        _body.IsEnabled = !busy;
+        _previewBtn.IsEnabled = !busy;
+        if (busy) _apply.IsEnabled = false;
+        _progressPanel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        _cancel.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
+        _progress.IsIndeterminate = busy;
+        _progressText.Text = text;
+    }
+
+    private void ShowResult(string text, string kind, string? backup = null)
+    {
+        var (bg, fg) = kind switch
+        {
+            "ok" => ("SuccessSoftBrush", "SuccessBrush"),
+            "warn" => ("WarningSoftBrush", "WarningBrush"),
+            _ => ("DangerSoftBrush", "DangerBrush")
+        };
+        _resultBanner.SetResourceReference(Border.BackgroundProperty, bg);
+        _resultText.SetResourceReference(TextBlock.ForegroundProperty, fg);
+        _resultText.Text = text;
+        _resultActions.Children.Clear();
+        _backupFolder = backup;
+        if (backup is not null)
+        {
+            var open = new Button { Content = "Abrir pasta de backups", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0) };
+            var copy = new Button { Content = "Copiar caminho", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0) };
+            open.Click += (_, _) => OpenBackup();
+            copy.Click += (_, _) => { try { Clipboard.SetText(backup); copy.Content = "✓ Copiado"; } catch (System.Runtime.InteropServices.COMException) { copy.Content = "Não foi possível copiar"; } };
+            _resultActions.Children.Add(open);
+            _resultActions.Children.Add(copy);
+        }
+        _resultActions.Visibility = backup is null ? Visibility.Collapsed : Visibility.Visible;
+        _resultBanner.Visibility = Visibility.Visible;
+        _scroll.ScrollToTop();
+    }
+
+    private void OpenBackup()
+    {
+        try
+        {
+            if (_backupFolder is not null && Directory.Exists(_backupFolder))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_backupFolder) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            _resultText.Text += "\nNão foi possível abrir a pasta: " + ex.Message;
+        }
+    }
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F5 && _previewBtn.IsEnabled && !_busy) { e.Handled = true; _ = PreviewAsync(); }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && _apply.IsEnabled && !_busy) { e.Handled = true; _ = ApplyAsync(); }
+        else if (e.Key == Key.Escape && _busy && _cancel.Visibility == Visibility.Visible) { e.Handled = true; _cts?.Cancel(); }
+        else if (e.Key == Key.Escape && _busy) e.Handled = true;   // gravando: nao fecha
+    }
+
+    // ------------------------------------------------------------ previa
 
     private JenkinsClient? NewJenkins() =>
         _jenkins.IsChecked == true ? new JenkinsClient(_settings.JenkinsUrl, _settings.JenkinsUser, _settings.Password) : null;
 
-    private async Task<List<TemplatePlan>> BuildPlansAsync()
+    private async Task<List<TemplatePlan>> BuildPlansAsync(Action<int, int, string>? report, CancellationToken ct)
     {
-        var chosen = _templateBoxes.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+        var chosen = _templates.Where(_chosen.Contains).ToList();
         var versions = _days.IsChecked == true ? _dayVersions : new List<string>();
         if (chosen.Count == 0 && versions.Count == 0)
             throw new LibEditException("Marque pelo menos um modelo (ou as versões de hoje).");
 
         using var jenkins = NewJenkins();
         var plans = new List<TemplatePlan>();
-        foreach (var t in chosen.Concat(versions))
-            plans.Add(await TemplateLibService.PlanRemoveAsync(t, _lib, _settings, jenkins, CancellationToken.None));
+        var targets = chosen.Concat(versions).ToList();
+        for (var i = 0; i < targets.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            report?.Invoke(i + 1, targets.Count, targets[i]);
+            plans.Add(await TemplateLibService.PlanRemoveAsync(targets[i], _lib, _settings, jenkins, ct));
+        }
         return plans;
     }
 
-    private string DaySkippedText() =>
-        _days.IsChecked == true && _daySkipped.Count > 0
-            ? Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, _daySkipped)
-            : "";
+    private void ShowPlans(List<TemplatePlan> plans)
+    {
+        _plans = plans;
+        _hasPreview = true;
+        _staleBanner.Visibility = Visibility.Collapsed;
+        _planList.Opacity = _detail.Opacity = 1;
+
+        var ok = plans.Count(p => p.Ok);
+        var notFound = plans.Count(p => p.NotFound);
+        var errors = plans.Count(p => p.Error is not null);
+        _summaryPanel.Children.Clear();
+        AddCount(ok, "será alterado", "serão alterados", "WarningSoftBrush", "WarningBrush");
+        AddCount(notFound, "não tem a lib", "não têm a lib", "NeutralSoftBrush", "NeutralBrush");
+        AddCount(errors, "com erro", "com erro", "DangerSoftBrush", "DangerBrush");
+
+        _planList.Items.Clear();
+        foreach (var p in plans)
+        {
+            var (label, bg, fg) = p.Error is not null ? ("Erro", "DangerSoftBrush", "DangerBrush")
+                : p.NotFound ? ("Não tem a lib", "NeutralSoftBrush", "NeutralBrush")
+                : ("Será alterado", "WarningSoftBrush", "WarningBrush");
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.Children.Add(Pill(label, bg, fg));
+            var name = new TextBlock { Text = p.Template, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            Grid.SetColumn(name, 1);
+            row.Children.Add(name);
+            _planList.Items.Add(new ListBoxItem { Content = row, Tag = p, Padding = new Thickness(6, 4, 6, 4) });
+        }
+        _planList.Visibility = Visibility.Visible;
+        _copyPreview.Visibility = Visibility.Visible;
+        _copyPreview.Content = "Copiar prévia";
+
+        var skipped = _days.IsChecked == true ? _daySkipped : new List<string>();
+        _skippedText.Text = string.Join(Environment.NewLine, skipped);
+        _skippedText.Visibility = skipped.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var bad = plans.FindIndex(p => !p.Ok);
+        _planList.SelectedIndex = plans.Count == 0 ? -1 : bad >= 0 ? bad : 0;
+        if (plans.Count == 0) _detail.Text = "Nada a mostrar.";
+        if (ok == 0 && plans.Count > 0 && plans.All(p => p.NotFound))
+            ShowResult($"A lib {_lib} não aparece em nenhum dos destinos marcados: não há o que remover.", "warn");
+        _apply.IsEnabled = ok > 0;
+        _apply.ToolTip = ok > 0 ? "Remove a lib dos destinos marcados como “Será alterado”." : "Nenhum destino pode ser alterado: veja os motivos na lista.";
+        UpdateStep();
+    }
+
+    private void AddCount(int n, string one, string many, string bg, string fg)
+    {
+        if (n == 0) return;
+        var p = Pill($"{n} {(n == 1 ? one : many)}", bg, fg);
+        p.Margin = new Thickness(0, 0, 8, 0);
+        _summaryPanel.Children.Add(p);
+    }
+
+    private void CopyPreview()
+    {
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine + Environment.NewLine, _plans.Select(p => p.Summary)));
+            _copyPreview.Content = "✓ Copiado";
+        }
+        catch (System.Runtime.InteropServices.COMException) { _copyPreview.Content = "Não foi possível copiar"; }
+    }
+
+    private void ClearPreview()
+    {
+        _hasPreview = false;
+        _plans = new();
+        _planList.Items.Clear();
+        _planList.Visibility = Visibility.Collapsed;
+        _copyPreview.Visibility = Visibility.Collapsed;
+        _skippedText.Visibility = Visibility.Collapsed;
+        _summaryPanel.Children.Clear();
+        _staleBanner.Visibility = Visibility.Collapsed;
+        _detail.Opacity = 1;
+        _detail.Text = "Corrija o que está indicado acima e visualize de novo.";
+    }
 
     private async Task PreviewAsync()
     {
-        _previewBtn.IsEnabled = false;
+        _resultBanner.Visibility = Visibility.Collapsed;
+        _cts = new CancellationTokenSource();
+        SetBusy(true, true, "Planejando…");
         try
         {
-            var plans = await BuildPlansAsync();
-            _preview.Text = string.Join(Environment.NewLine + Environment.NewLine, plans.Select(p => p.Summary)) + DaySkippedText();
-            _apply.IsEnabled = plans.Any(p => p.Ok);
+            var plans = await BuildPlansAsync((i, n, t) =>
+            {
+                _progress.IsIndeterminate = false;
+                _progress.Maximum = n;
+                _progress.Value = i - 1;
+                _progressText.Text = $"Planejando {i} de {n}: {t}";
+            }, _cts.Token);
+            SetBusy(false, false, "");
+            ShowPlans(plans);
         }
-        catch (LibEditException ex) { _preview.Text = ex.Message; }
-        catch (HttpRequestException ex) { _preview.Text = "Jenkins: " + ex.Message; }
-        finally { _previewBtn.IsEnabled = true; }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            SetBusy(false, false, "");
+            ClearPreview();
+            _detail.Text = "Visualização cancelada.";
+        }
+        catch (LibEditException ex)
+        {
+            SetBusy(false, false, ""); ClearPreview(); ShowResult(ex.Message, "error");
+        }
+        catch (HttpRequestException ex)
+        {
+            SetBusy(false, false, ""); ClearPreview(); ShowResult("Jenkins: " + ex.Message, "error");
+        }
+        catch (TaskCanceledException)
+        {
+            SetBusy(false, false, ""); ClearPreview(); ShowResult("Jenkins: tempo esgotado aguardando resposta.", "error");
+        }
+        catch (Exception ex) when (ex is UriFormatException or ArgumentException)
+        {
+            SetBusy(false, false, ""); ClearPreview(); ShowResult("URL do Jenkins inválida: " + ex.Message, "error");
+        }
+        finally
+        {
+            if (_busy) SetBusy(false, false, "");
+            _cts?.Dispose();
+            _cts = null;
+            UpdateStep();
+        }
     }
+
+    // ------------------------------------------------------------ gravar
 
     private async Task ApplyAsync()
     {
-        _apply.IsEnabled = false;
+        _resultBanner.Visibility = Visibility.Collapsed;
+        _applying = true;
+        SetBusy(true, false, "Conferindo os arquivos antes de gravar…");
+        UpdateStep();
         try
         {
-            var plans = await BuildPlansAsync();   // recalcula a partir do que esta em disco agora
+            var plans = await BuildPlansAsync(null, CancellationToken.None);   // recalcula a partir do que esta em disco agora
             var ok = plans.Where(p => p.Ok).ToList();
             if (ok.Count == 0)
             {
-                _preview.Text = string.Join(Environment.NewLine, plans.Select(p => p.Summary));
+                SetBusy(false, false, "");
+                ShowPlans(plans);
+                ShowResult("Nada a remover: nenhum destino pode ser alterado agora. Veja os motivos na lista.", "warn");
                 return;
             }
 
@@ -151,21 +560,48 @@ public sealed class RemoverLibWindow : Window
             var question = $"Remover a lib {_lib} de {ok.Count} pasta(s)/job(s) (modelos e versões)?" +
                            (skipped > 0 ? $"\n{skipped} serão ignorados (veja o resumo)." : "") +
                            "\nOs arquivos originais (inclusive o .cmd) serão copiados para a pasta de backups.";
-            if (!MessageDialog.Confirm(this, "Confirmar remoção", question)) return;
+            if (!MessageDialog.Confirm(this, "Confirmar remoção", question))
+            {
+                SetBusy(false, false, "");
+                ShowPlans(plans);
+                return;
+            }
 
             var backupRoot = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MonitorSVN", "backups");
 
+            SetBusy(true, false, $"Gravando em {ok.Count} destino(s)…");
             using var jenkins = NewJenkins();
             var backup = await TemplateLibService.ApplyAsync(ok, _lib, jenkins, backupRoot, CancellationToken.None);
-
-            MessageDialog.Info(this, "Pronto", $"Lib {_lib} removida de {ok.Count} pasta(s)/job(s).\n\nCópia dos originais:\n{backup}");
-            DialogResult = true;
+            Applied = true;
+            SetBusy(false, false, "");
+            ClearPreview();
+            _detail.Text = "Remoção gravada. Para conferir, visualize de novo (a lib deve aparecer como “Não tem a lib”).";
+            _close.Content = "Concluir";
+            ShowResult($"Lib {_lib} removida de {ok.Count} pasta(s)/job(s).\nCópia dos originais: {backup}", "ok", backup);
         }
-        catch (Exception ex) when (ex is LibEditException or HttpRequestException or IOException or UnauthorizedAccessException)
+        catch (LibEditException ex)
         {
-            MessageDialog.Info(this, "Não foi possível gravar", ex.Message +
-                "\n\nSe o erro foi no Jenkins, nenhum arquivo local foi alterado.");
+            SetBusy(false, false, "");
+            ShowResult("Não foi possível gravar. " + ex.Message + "\nSe o erro foi no Jenkins, nenhum arquivo local foi alterado.", "error");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or ArgumentException)
+        {
+            var reason = ex is TaskCanceledException ? "tempo esgotado aguardando resposta" : ex.Message;
+            SetBusy(false, false, "");
+            ShowResult("Não foi possível gravar. Jenkins: " + reason + "\nNenhum arquivo local foi alterado.", "error");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetBusy(false, false, "");
+            ShowResult("Não foi possível gravar. " + ex.Message +
+                "\nAlguns arquivos podem ter sido alterados. Os originais estão na pasta de backups (%APPDATA%\\MonitorSVN\\backups).", "error");
+        }
+        finally
+        {
+            _applying = false;
+            if (_busy) SetBusy(false, false, "");
+            UpdateStep();
         }
     }
 }
