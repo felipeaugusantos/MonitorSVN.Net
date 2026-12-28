@@ -158,6 +158,19 @@ Como a Consulta SVN, abre **sem bloquear a janela principal**, uma por vez; fech
 se fecha tudo e cancela a varredura em andamento. A leitura da estrutura do banco usa consultas simples ao
 `information_schema` (tempo de até 10 minutos cada); se uma falhar, o aviso diz qual.
 
+**Fluxo guiado.** Uma faixa mostra as etapas *Versões → Banco → Varrer → Revisar → Gerar .sql* e um botão de próximo
+passo (Varrer, **Gerar .sql único (N)**, Marcar como rodados). A lista de versões vem da mais nova para a mais antiga,
+com filtro, contador, **Só as novas** e **Inverter**. O cartão **A rodar** mostra "N scripts · M comandos" e gera o
+.sql direto. A tabela tem as colunas ⚠, Banco e A rodar, seleção múltipla (copiar comandos e **Marcar selecionados
+como rodados**) e agrupamento opcional por versão. O detalhe tem as abas **Comandos a rodar** (destrutivos em
+vermelho, Copiar por comando), **Conferência** (esperado × encontrado) e **Script completo**.
+
+**Gerar .sql** mostra antes uma **prévia por banco** (comandos e destrutivos) e só então pede onde gravar; depois
+oferece Abrir pasta, Copiar caminho e Marcar como rodados (**Desfazer** por 15 s). Nada é executado em banco algum:
+a prévia só mostra o texto, e "marcar como rodados" é um registro local do app. Avisos (tabelas ausentes, arquivos
+não lidos, pasta sem .sql) aparecem em faixa com ação; a varredura mostra o tempo decorrido e o Cancelar.
+Atalhos: **F5** varrer, **Ctrl+G** gerar .sql, **Ctrl+Shift+C** copiar comandos, **Enter** abrir, **F1** ajuda.
+
 - **Pasta das versões.** Informe (ou use **Procurar…**) a pasta que tem **uma subpasta por versão**, por exemplo
   `\\servidor\Modem\VERSOES\379_Versoes\379.48.02\379.48.2.30`. As subpastas aparecem com caixa de seleção;
   marque as versões que entram. Pastas que não são versão (como `_Dlls`) ficam desmarcadas. **Marcar todas** e

@@ -25,6 +25,10 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
     public bool NeedsRun(bool includeUnverifiable = true) => !Duplicate && RunMark is null && (Check?.NeedsRun(includeUnverifiable) ?? true);
     public string Summary => Duplicate ? "" : RunMark is not null ? $"marcado como rodado em {RunMark.At:dd/MM/yyyy HH:mm}" : Check?.Summary ?? "";
     public string SizeText => Size.ToString("N0");
+    /// <summary>Comandos que ainda faltam rodar neste script (coluna da tabela).</summary>
+    public int PendingCommands => ScriptsView.PendingCommands(this);
+    /// <summary>Aviso visual (junto de texto) de que ainda ha comando destrutivo.</summary>
+    public string DangerMark => HasDanger ? "⚠" : "";
 
     /// <summary>Le o script como texto na codificacao certa (UTF-8 ou ANSI), para conferir com o banco e regravar igual.</summary>
     public string ReadText()
