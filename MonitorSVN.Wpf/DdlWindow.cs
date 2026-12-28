@@ -24,6 +24,8 @@ public sealed class DdlWindow : Window
     private readonly Button _explain = new() { Content = "Explicar", Width = 100, Height = 32, IsDefault = true, Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _generate = new() { Content = "Gerar script", Width = 110, Height = 32, Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Gera o arquivo .sql dos comandos pendentes do requisito (por banco). Só lê; não executa nada." };
+    private readonly Button _generateAll = new() { Content = "Gerar todos pendentes", Width = 160, Height = 32, Margin = new Thickness(8, 0, 0, 0),
+        ToolTip = "Gera de uma vez o script de todos os requisitos ainda não aplicados (um .sql por banco, na ordem do commit). Só lê; não executa nada." };
     private readonly Button _tracking = new() { Content = "Acompanhamento", Width = 130, Height = 32, Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Lista o que ainda não foi aplicado e o que já foi aplicado" };
     private string? _lastFolder;
@@ -58,7 +60,8 @@ public sealed class DdlWindow : Window
             await ExplainAsync();
         };
         _ignore.Click += async (_, _) => await IgnoreAsync();
-        _generate.Click += async (_, _) => await GenerateAsync();
+        _generate.Click += async (_, _) => await GenerateAsync(false);
+        _generateAll.Click += async (_, _) => await GenerateAsync(true);
         _tracking.Click += async (_, _) => await ShowTrackingAsync();
         _remove.Click += async (_, _) => await UnignoreAsync();
         _ignored.SelectionChanged += (_, _) => _remove.IsEnabled = _ignored.SelectedIndex >= 0;
@@ -84,6 +87,7 @@ public sealed class DdlWindow : Window
         _ignore.Margin = new Thickness(8, 0, 0, 0);
         buttons.Children.Add(_explain);
         buttons.Children.Add(_generate);
+        buttons.Children.Add(_generateAll);
         buttons.Children.Add(_ignore);
         buttons.Children.Add(_tracking);
         var l1 = FieldLabel("Requisito"); var l2 = FieldLabel("Pasta de versão (para Ignorar)"); var l3 = FieldLabel("Motivo (opcional)");
@@ -204,22 +208,26 @@ public sealed class DdlWindow : Window
         }
     }
 
-    private async Task GenerateAsync()
+    private async Task GenerateAsync(bool all)
     {
-        if (!TryReq(out var req)) return;
+        var req = 0;
+        if (!all && !TryReq(out req)) return;
         if (!DdlWatch.IsReady(_settings)) { SetStatus("Configure o SVN e o MySQL e deixe a conferência de DDL ligada."); return; }
         _generate.IsEnabled = false;
+        _generateAll.IsEnabled = false;
         SetStatus("Conferindo o requisito e gerando o script…");
         Mouse.OverrideCursor = Cursors.Wait;
         try
         {
-            var (message, folder) = await DdlWatch.GenerateScriptAsync(_settings, _dataFolder, req, CancellationToken.None);
+            var (message, folder) = all
+                ? await DdlWatch.GenerateAllPendingAsync(_settings, _dataFolder, CancellationToken.None)
+                : await DdlWatch.GenerateScriptAsync(_settings, _dataFolder, req, CancellationToken.None);
             _output.Text = message;
             _lastFolder = folder;
             SetStatus(folder is null ? "Nada a gerar." : "Script gerado. Abrindo a pasta…");
             if (folder is not null)
             {
-                AppLog.Info($"DDL: script do req {req} gerado em {folder}.");
+                AppLog.Info($"DDL: script {(all ? "de todos os pendentes" : "do req " + req)} gerado em {folder}.");
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = folder, UseShellExecute = true }); }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { SetStatus("Script gerado em " + folder); }
             }
@@ -229,7 +237,7 @@ public sealed class DdlWindow : Window
             AppLog.Warn("Gerar script falhou.", ex);
             SetStatus("Não foi possível gerar: " + ex.Message);
         }
-        finally { Mouse.OverrideCursor = null; _generate.IsEnabled = true; }
+        finally { Mouse.OverrideCursor = null; _generate.IsEnabled = true; _generateAll.IsEnabled = true; }
     }
 
     private async Task ShowTrackingAsync()

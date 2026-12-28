@@ -166,42 +166,70 @@ public static class DdlWatch
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Confere o req na hora (so leitura) e grava o .sql dos comandos pendentes por banco em reports/manual. Devolve a mensagem para a
-    /// tela e a pasta criada (nula se nao ha nada pendente). Nunca executa o script.
-    /// </summary>
-    public static async Task<(string Message, string? Folder)> GenerateScriptAsync(AppSettings s, string dataFolder, int req, CancellationToken ct)
+    private static async Task<(DdlCore.Analysis.ReqExplainer? Explainer, DdlCore.Configuration.DdlMonitorOptions Options, string? Error)>
+        CreateExplainerAsync(AppSettings s, string dataFolder, CancellationToken ct)
     {
         var o = BuildOptions(s, dataFolder);
         DdlCore.Scripts.ScriptFolderInitializer.EnsureFolder(o.ScriptsFolder);
         List<string> available;
         try { available = await ListDatabasesCachedAsync(o.Mysql, ct); }
-        catch (MySqlConnector.MySqlException ex) { return ($"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}", null); }
+        catch (MySqlConnector.MySqlException ex) { return (null, o, $"Não foi possível listar os bancos do MySQL {o.Mysql.Host}:{o.Mysql.Port}: {ex.Message}"); }
 
         var folderSource = new DdlCore.Scripts.FolderDdlSource(o.ScriptsFolder);
         DdlCore.Scripts.IDdlSource source = o.Diario.Enabled
             ? new DdlCore.Scripts.CompositeDdlSource(folderSource, new DdlCore.Scripts.DiarioDdlSource(o.Diario))
             : folderSource;
-        var explainer = new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner()), source,
+        return (new DdlCore.Analysis.ReqExplainer(o, new DdlCore.Svn.SvnCliClient(o.Svn, new DdlCore.Svn.ProcessRunner()), source,
             new DdlCore.Database.MySqlSchemaInspector(o.Mysql),
             new DdlCore.Database.ConventionDatabaseResolver(new DdlCore.Database.VersionDatabaseMapper([]), available),
-            new DdlCore.State.JsonStateStore(o.StatePath));
+            new DdlCore.State.JsonStateStore(o.StatePath)), o, null);
+    }
+
+    /// <summary>
+    /// Confere o req na hora (so leitura) e grava o .sql dos comandos pendentes por banco em reports/manual. Devolve a mensagem para a
+    /// tela e a pasta criada (nula se nao ha nada pendente). Nunca executa o script.
+    /// </summary>
+    public static Task<(string Message, string? Folder)> GenerateScriptAsync(AppSettings s, string dataFolder, int req, CancellationToken ct) =>
+        GenerateCoreAsync(s, dataFolder, [req], false, ct);
+
+    /// <summary>Gera de uma vez o script de todos os reqs que o monitor tem como nao aplicados (um .sql por banco, reqs na ordem do commit).</summary>
+    public static async Task<(string Message, string? Folder)> GenerateAllPendingAsync(AppSettings s, string dataFolder, CancellationToken ct)
+    {
+        var t = await TrackingAsync(dataFolder, ct);
+        var reqs = t.Pending.Select(w => w.Req).Distinct().OrderBy(r => r).ToList();
+        if (reqs.Count == 0) return ("Nenhum script pendente em acompanhamento. Nada a gerar.", null);
+        return await GenerateCoreAsync(s, dataFolder, reqs, true, ct);
+    }
+
+    private static async Task<(string Message, string? Folder)> GenerateCoreAsync(AppSettings s, string dataFolder, IReadOnlyList<int> reqs, bool all, CancellationToken ct)
+    {
+        var (explainer, o, error) = await CreateExplainerAsync(s, dataFolder, ct);
+        if (explainer is null) return (error!, null);
         await Gate.WaitAsync(ct);
         try
         {
-            var (result, notes) = await explainer.GenerateAsync(req, DateTimeOffset.Now, ct);
+            var now = DateTimeOffset.Now;
+            var merged = new DdlCore.Analysis.RunResult { At = now };
             var sb = new System.Text.StringBuilder();
-            foreach (var n in notes) sb.AppendLine(n);
-            var pending = result.Rows.Count(r => r.Result.Status == DdlCore.Analysis.ObjectStatus.Pending);
-            if (pending == 0)
+            foreach (var req in reqs)
             {
-                sb.Insert(0, $"Req {req}: nenhum objeto pendente. Nada a gerar." + Environment.NewLine);
+                var (result, notes) = await explainer.GenerateAsync(req, now, ct);
+                merged.Rows.AddRange(result.Rows);
+                foreach (var n in notes) sb.AppendLine(reqs.Count > 1 ? $"Req {req}: {n}" : n);
+            }
+            var pendingReqs = merged.Rows.Where(r => r.Result.Status == DdlCore.Analysis.ObjectStatus.Pending).Select(r => r.Req).Distinct().OrderBy(r => r).ToList();
+            if (pendingReqs.Count == 0)
+            {
+                sb.Insert(0, (reqs.Count == 1 ? $"Req {reqs[0]}: nenhum objeto pendente." : $"{reqs.Count} req(s) conferido(s): nenhum objeto pendente.") + " Nada a gerar." + Environment.NewLine);
                 return (sb.ToString().TrimEnd(), null);
             }
-            var folder = Path.Combine(o.ReportsFolder, "manual", $"{result.At:yyyy-MM-dd_HHmm}_req{req}_scripts");
-            var files = DdlCore.Reporting.ScriptFileWriter.Write(folder, result);
-            sb.Insert(0, $"Req {req}: {pending} objeto(s) pendente(s). Arquivo(s) gerado(s) em:{Environment.NewLine}{folder}{Environment.NewLine}" +
+            var pending = merged.Rows.Count(r => r.Result.Status == DdlCore.Analysis.ObjectStatus.Pending);
+            var tag = all ? "pendentes" : $"req{reqs[0]}";
+            var folder = Path.Combine(o.ReportsFolder, "manual", $"{now:yyyy-MM-dd_HHmm}_{tag}_scripts");
+            var files = DdlCore.Reporting.ScriptFileWriter.Write(folder, merged);
+            sb.Insert(0, $"{pending} objeto(s) pendente(s) em {pendingReqs.Count} req(s) ({string.Join(", ", pendingReqs)}). Arquivo(s) gerado(s) em:{Environment.NewLine}{folder}{Environment.NewLine}" +
                          string.Join(Environment.NewLine, files.Select(f => "  " + Path.GetFileName(f))) + Environment.NewLine +
+                         "Os reqs ficam na ordem do commit. Comandos que o monitor não confere vêm comentados (conferir à mão)." + Environment.NewLine +
                          "Revise e rode no Workbench; o app não executa o arquivo." + Environment.NewLine);
             return (sb.ToString().TrimEnd(), folder);
         }

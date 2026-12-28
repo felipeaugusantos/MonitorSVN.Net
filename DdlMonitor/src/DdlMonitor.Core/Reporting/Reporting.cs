@@ -153,19 +153,33 @@ public static class ScriptFileWriter
             sb.Append($"-- Um comando pode ter partes ja aplicadas: confira o resultado de cada bloco.{nl}{nl}");
             sb.Append($"USE `{db.Replace("`", "")}`;{nl}");
 
-            foreach (var req in r.Rows.Where(x => x.Database.Equals(db, StringComparison.OrdinalIgnoreCase) && x.Result.Status == ObjectStatus.Pending)
-                         .GroupBy(x => x.Req).OrderBy(g => g.Key))
+            // ordem do commit (revisao): se um req depende de outro, o mais antigo roda antes; empate pelo numero do req
+            foreach (var req in r.Rows.Where(x => x.Database.Equals(db, StringComparison.OrdinalIgnoreCase) && x.Result.Status != ObjectStatus.Applied)
+                         .GroupBy(x => x.Req).OrderBy(g => g.Min(x => x.Revision)).ThenBy(g => g.Key))
             {
                 var first = req.First();
                 sb.Append($"{nl}-- >>> REQ {req.Key} | versao {string.Join(", ", req.Select(x => x.Version).Distinct())} | r{first.Revision} {first.Author}");
                 if (first.Date != default) sb.Append($" | {first.Date:yyyy-MM-dd HH:mm}");
                 sb.Append(nl);
-                foreach (var x in req) sb.Append($"-- Pendente: {x.Result.TypeName} {x.Result.DisplayName} ({x.Result.Detail}){nl}");
+                foreach (var x in req.Where(x => x.Result.Status == ObjectStatus.Pending))
+                    sb.Append($"-- Pendente: {x.Result.TypeName} {x.Result.DisplayName} ({x.Result.Detail}){nl}");
                 if (first.AlterationStatus is { Length: > 0 } st)
                     sb.Append($"-- Atencao: a alteracao no Diario esta {st}; o DDL pode mudar.{nl}");
 
-                foreach (var cmd in req.Select(x => (x.Result.Object.Command ?? x.Result.Object.Source).Trim()).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal))
-                    sb.Append(cmd.EndsWith(';') ? cmd : cmd + ";").Append(nl);
+                // na ordem do script do req (antes do DDL, DDL, depois do DDL); o que o monitor nao consegue conferir vai comentado
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var x in req)
+                {
+                    var cmd = (x.Result.Object.Command ?? x.Result.Object.Source).Trim();
+                    if (cmd.Length == 0 || !seen.Add(cmd)) continue;
+                    var text = cmd.EndsWith(';') ? cmd : cmd + ";";
+                    if (x.Result.Status == ObjectStatus.Pending) sb.Append(text).Append(nl);
+                    else
+                    {
+                        sb.Append($"-- CONFERIR A MAO (o monitor nao verifica este comando; descomente so se ainda nao foi rodado):{nl}");
+                        foreach (var line in text.Split('\n')) sb.Append("-- ").Append(line.TrimEnd('\r')).Append(nl);
+                    }
+                }
                 sb.Append($"-- <<< REQ {req.Key}{nl}");
             }
             files[db] = sb.ToString();

@@ -72,3 +72,36 @@ public class ScriptFileTests
         Assert.Equal(Path.Combine("x", "2026-12-24_1139_scripts"), ScriptFileWriter.FolderFor(Path.Combine("x", "2026-12-24_1139.txt")));
     }
 }
+
+public class ScriptFileMultiReqTests
+{
+    private static ReportRow Row(int req, long rev, string sql, ObjectStatus st) =>
+        new(req, "379.48.2.30.74.150.100", "DB_A", new ObjectResult(DdlParser.Parse(sql)[0], st, st == ObjectStatus.Pending ? "nao existe" : ""),
+            rev, "ana", new DateTimeOffset(2026, 12, 24, 11, 28, 0, TimeSpan.Zero));
+
+    [Fact]
+    public void Two_reqs_share_the_database_file_in_commit_order_with_manual_commands_commented()
+    {
+        var r = new RunResult { At = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero) };
+        r.Rows.Add(Row(900, 514166, "ALTER TABLE A ADD X int;", ObjectStatus.Pending));      // req maior, commit mais novo
+        r.Rows.Add(Row(100, 514133, "ALTER TABLE B ADD Y int;", ObjectStatus.Pending));      // req menor, commit mais antigo
+        r.Rows.Add(Row(100, 514133, "UPDATE B SET Y = 1;", ObjectStatus.NotVerifiable));
+        var sql = ScriptFileWriter.Build(r)["DB_A"];
+
+        Assert.True(sql.IndexOf("REQ 100", StringComparison.Ordinal) < sql.IndexOf("REQ 900", StringComparison.Ordinal));   // por revisao, nao por numero
+        Assert.Contains("-- UPDATE B SET Y = 1;", sql);            // comentado
+        Assert.DoesNotContain("\nUPDATE B SET Y = 1;", sql);
+        Assert.Contains("CONFERIR A MAO", sql);
+        Assert.Single(ScriptFileWriter.Build(r));
+    }
+
+    [Fact]
+    public void Free_script_order_follows_the_req_script()
+    {
+        var r = new RunResult { At = DateTimeOffset.Now };
+        r.Rows.Add(Row(1, 10, "UPDATE T SET A = 1;", ObjectStatus.NotVerifiable));          // antes do DDL
+        r.Rows.Add(Row(1, 10, "ALTER TABLE T ADD A int;", ObjectStatus.Pending));
+        var sql = ScriptFileWriter.Build(r)["DB_A"];
+        Assert.True(sql.IndexOf("-- UPDATE T", StringComparison.Ordinal) < sql.IndexOf("ALTER TABLE T ADD A", StringComparison.Ordinal));
+    }
+}

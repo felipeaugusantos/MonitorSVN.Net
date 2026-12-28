@@ -594,6 +594,7 @@ A cada relatório de DDL com pendência, o monitor grava ao lado dele uma pasta 
 Em **Consultas → Conferência de DDL**:
 
 - **Gerar script**: digite o req e o app confere em cada pasta de versão (só leitura) e grava o `.sql` dos pendentes por banco em `reports\manual\<data>_req<N>_scripts`, abrindo a pasta. Serve para req que já foi avisado e não gera relatório novo.
+- **Gerar todos pendentes**: confere de uma vez todos os reqs que o monitor tem como não aplicados e grava um `.sql` por banco com todos juntos (`reports\manual\<data>_pendentes_scripts`). Os reqs ficam na **ordem do commit** (revisão mais antiga primeiro); dentro de cada req vale a ordem do Diário (Scripts Antes do DDL, DDL, Scripts Após o DDL). Comandos que o monitor não consegue conferir (INSERT, UPDATE etc.) entram **comentados** com "CONFERIR A MAO": descomente só se ainda não foram rodados.
 - **Acompanhamento**: lista o que **ainda não foi aplicado** (req, versão, banco, objetos) e o que **já foi aplicado** nos últimos 90 dias (o monitor registra a data em que percebe que o script pendente foi aplicado).
 
 **Velocidade:** Explicar e Gerar script consultam o SVN em até 4 pastas ao mesmo tempo, leem cada banco modelo uma vez só (todos os bancos em paralelo) e guardam a lista de bancos do MySQL por 5 minutos. O Explicar termina com a linha "Tempo: X s (consulta ao SVN: Y s)".
