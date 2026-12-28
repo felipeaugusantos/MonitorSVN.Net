@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace MonitorSVN.Services;
@@ -27,6 +28,12 @@ public sealed class NoticeItem
 
     public string SeverityText => Severity switch { NoticeSeverity.Error => "Erro", NoticeSeverity.Warning => "Atenção", _ => "Info" };
     public string TimeText => Time.ToString("dd/MM HH:mm");
+
+    /// <summary>Hora do aviso (a data fica no titulo do grupo do dia).</summary>
+    [JsonIgnore] public string HourText => Time.ToString("HH:mm");
+
+    /// <summary>Rotulo do dia para agrupar: Hoje, Ontem ou a data.</summary>
+    [JsonIgnore] public string DayText => NoticeFilter.DayLabel(Time, DateTime.Today);
 
     private static readonly Regex ReqRx = new(@"\bREQ\s+(\d{3,})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -96,6 +103,37 @@ public sealed class NoticeCenter
         Save();
         Changed?.Invoke();
     }
+
+    /// <summary>Tira o aviso do historico e o devolve (para poder desfazer); null se nao existe.</summary>
+    public NoticeItem? Take(Guid id)
+    {
+        NoticeItem? item;
+        lock (_gate) { item = _items.FirstOrDefault(i => i.Id == id); if (item is not null) _items.Remove(item); }
+        if (item is null) return null;
+        Save();
+        Changed?.Invoke();
+        return item;
+    }
+
+    /// <summary>Apaga os lidos e devolve o que foi apagado (para poder desfazer).</summary>
+    public List<NoticeItem> TakeRead()
+    {
+        List<NoticeItem> removed;
+        lock (_gate) { removed = _items.Where(i => i.Read).ToList(); _items.RemoveAll(i => i.Read); }
+        Save();
+        Changed?.Invoke();
+        return removed;
+    }
+
+    /// <summary>Devolve ao historico avisos apagados (desfazer).</summary>
+    public void Restore(IEnumerable<NoticeItem> items)
+    {
+        lock (_gate) foreach (var i in items) if (_items.All(x => x.Id != i.Id)) _items.Add(i);
+        Save();
+        Changed?.Invoke();
+    }
+
+    public int ReadCount { get { lock (_gate) return _items.Count(i => i.Read); } }
 
     public void Remove(Guid id)
     {

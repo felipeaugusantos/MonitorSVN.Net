@@ -364,7 +364,7 @@ Ctrl+C, Ctrl+V e digitar letras continuam normais. Para leitor de tela, botões 
 
 O botão **Sobre** mostra o ícone, a versão, a data de compilação, a máquina, o caminho e o **SHA-256** do executável, os botões **Abrir** das pastas de dados e de logs e **Copiar informações** (para mandar ao suporte). Os avisos por e-mail e Chat levam a versão do app no rodapé.
 
-Para ser avisado de versão nova, preencha **Pasta de atualização** (aba *Configurações*, em *Geração e cópia*) com a pasta de rede onde fica o `MonitorSVN.exe` novo. Ao abrir o app e depois de cada varredura ele lê a versão desse arquivo (só lê; nunca copia nem executa). Se for mais nova, aparece **Nova versão vX** no rodapé (clique abre o *Sobre*) e um aviso na *Central de avisos*. A atualização é manual: feche o app e copie o arquivo.
+Para ser avisado de versão nova, preencha **Pasta de atualização** (aba *Configurações*, cartão *Pastas*) com a pasta de rede onde fica o `MonitorSVN.exe` novo. Ao abrir o app e depois de cada varredura ele lê a versão desse arquivo (só lê; nunca copia nem executa). Se for mais nova, aparece **Nova versão vX** no rodapé (clique abre o *Sobre*) e um aviso na *Central de avisos*. A atualização é manual: feche o app e copie o arquivo.
 
 ### Cancelar, lista vazia e copiar detalhes
 
@@ -392,7 +392,7 @@ O rodapé mostra **Erros sem solução: n**. Um erro é dado como resolvido quan
 
 ### Central de avisos
 
-Menu **Consultas → Central de avisos** (ou clicar em "Avisos: n novo(s)" na barra de status). Guarda por 30 dias (até 300) tudo que o app avisou: build com erro ou demorando, DDL a aplicar, varredura parada, fechamento com erro e avisos da varredura. Avisos novos ficam em negrito; abrir um aviso o marca como lido. O mesmo aviso não se repete em 6 horas. Há filtro "Só não lidos", marcar todos como lidos, limpar lidos, copiar texto e excluir. Nos avisos de DDL, **Explicar req** abre a Conferência de DDL já explicando o requisito. O histórico fica em `%APPDATA%\MonitorSVN\avisos.json`.
+Menu **Consultas → Central de avisos** (ou clicar em "Avisos: n novo(s)" na barra de status). Guarda por 30 dias (até 300) tudo que o app avisou: build com erro ou demorando, DDL a aplicar, varredura parada, fechamento com erro e avisos da varredura. Avisos novos ficam em negrito e com um ponto azul; abrir um aviso o marca como lido. O mesmo aviso não se repete em 6 horas. Cartões no topo filtram por Não lidos, Erros, Build, DDL e Monitor/fechamento, com a contagem de cada um; a lista é agrupada por dia (Hoje, Ontem…) e tem busca no título e no texto (**Ctrl+F**). Há marcar todos como lidos, limpar lidos (mostra quantos), copiar texto e excluir; limpar e excluir têm **Desfazer** por 10 s. Teclado: **Delete** exclui e **Enter** alterna lido/não lido. Nos avisos de DDL, **Explicar req** abre a Conferência de DDL já explicando o requisito. O histórico fica em `%APPDATA%\MonitorSVN\avisos.json`.
 
 ### Conferência dos scripts DDL dos requisitos
 
