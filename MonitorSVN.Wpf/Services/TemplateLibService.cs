@@ -88,6 +88,9 @@ public static class TemplateLibService
         return (versions, skipped);
     }
 
+    /// <summary>Caminho do _FechamentoArquivos.bat do modelo (so leitura), ou nulo se nao houver exatamente um.</summary>
+    public static string? FindBatFile(AppSettings settings, string template) => FindFile(TemplateFolder(settings, template), BatName);
+
     /// <summary>Libs que o modelo ja conhece, lidas do _FechamentoArquivos.bat.</summary>
     public static List<string> ListLibs(AppSettings settings, string template)
     {

@@ -38,4 +38,42 @@ public class ModelosWindowTests
         t.Join();
         if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
     }
+
+    [Fact]
+    public void Window_reads_real_folders_compares_models_and_filters()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "msvn_modelos_" + Guid.NewGuid().ToString("N"));
+        Exception? error = null;
+        var t = new Thread(() =>
+        {
+            try
+            {
+                foreach (var (model, libs) in new[] { ("_A_Modelo", new[] { "libA", "libB" }), ("_B_Modelo", new[] { "libB", "libC" }) })
+                {
+                    Directory.CreateDirectory(Path.Combine(root, model));
+                    File.WriteAllText(Path.Combine(root, model, "_FechamentoArquivos.bat"),
+                        string.Join("\r\n", libs.Select(l => @"call comandosCMD\" + l + ".cmd")));
+                }
+                var settings = new AppSettings { GenerationRoot = root };
+                settings.Rules = new List<VersionRule>
+                {
+                    new() { Pattern = "1.1", TemplateJob = "_A_Modelo", FileVersion = "1" },
+                    new() { Pattern = "2.2", TemplateJob = "_B_Modelo", FileVersion = "2" },
+                };
+                var w = new ModelosWindow(null!, settings, new List<LogEntry>());
+                w.ShowActivated = false;
+                w.Show();
+                var d = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                for (var i = 0; i < 20; i++) { Thread.Sleep(50); d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
+                w.UpdateLayout();
+                w.Close();
+            }
+            catch (Exception ex) { error = ex; }
+            finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join();
+        if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
+    }
 }

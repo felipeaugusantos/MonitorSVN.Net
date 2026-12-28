@@ -94,6 +94,9 @@ public sealed class IncluirLibWindow : Window
     /// <summary>True depois que a lib foi gravada (mesmo que a janela seja fechada pelo X): quem abriu recarrega a lista.</summary>
     public bool Applied { get; private set; }
 
+    /// <summary>Preenche o nome da lib ao abrir (so o texto do campo; nada e gravado).</summary>
+    public string? InitialName { set { if (!string.IsNullOrWhiteSpace(value)) _name.Text = value.Trim(); } }
+
     public IncluirLibWindow(Window owner, AppSettings settings, List<string> templates, string? preselected,
         IEnumerable<LogEntry> entries)
     {
