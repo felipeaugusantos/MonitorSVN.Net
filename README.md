@@ -425,6 +425,15 @@ fechamento em andamento, o app pergunta antes, porque sair cancela os fechamento
 
 ---
 
+## Lista de monitoramentos
+
+- **Filtros rápidos** acima da lista, com contagem: Todos, Em andamento, Erros, DDL pendente e Prontos para copiar. Clique de novo no chip ativo para voltar a Todos. Os filtros olham todos os dias.
+- **Colunas:** Revisão, Autor, Versão, **Status**, **Commit** (dia e hora), **Geração** (início → término e duração; some em janela estreita), DDL, Pastas, Destino, Fechamento e **Ações**.
+- **Ações:** o botão "Ações ⋯" abre o mesmo menu do botão direito; o que não vale naquele momento fica desabilitado, com o motivo no tooltip. O botão **Fechar** aparece quando há pasta aberta (com Local e Cloud abertas, abre o menu para escolher). As confirmações não mudaram.
+- **Legenda** da coluna Pastas em uma linha; o "?" abre a completa.
+- Commits recuados de um grupo aparecem em cinza e com fonte menor.
+- Teclado: Enter ou Espaço na linha selecionada abre o menu de ações. Botões e filtros têm nome para leitor de tela.
+
 ## Fechar uma versão
 
 O fechamento roda o `comandosCMD\_FechamentoArquivos.bat` da pasta da versão. Ele compacta cada `.exe`, `.dll` e

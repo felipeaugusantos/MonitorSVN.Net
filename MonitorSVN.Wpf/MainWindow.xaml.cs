@@ -96,10 +96,10 @@ public partial class MainWindow : Window
         _view.Filter = o =>
         {
             if (o is not LogEntry { Dismissed: false } e) return false;
-            if (_errorsOnly && !(e.Status == BuildStatus.Error && e.ResolvedBy is null)) return false;
+            if (_chip != ListChip.All && !ListFilter.Matches(e, _chip)) return false;
             // pesquisando (revisao, autor ou versao): procura em todos os dias e mostra tambem as linhas recolhidas
             if (_search.IsActive) return _search.Matches(e);
-            if (_errorsOnly) return true;   // todos os dias, sem recolher grupos
+            if (_chip != ListChip.All) return true;   // todos os dias, sem recolher grupos
             return _grouping.IsVisible(e) &&
                    (dtpFilter.SelectedDate is not { } day || e.Timestamp.Date == day.Date);
         };
@@ -1020,6 +1020,7 @@ public partial class MainWindow : Window
             entry.CanCloseLocal = VersionFolders.CanClose(generated, entry.LocalState, localActive, _role.IsMonitor);
             entry.CanCloseCloud = VersionFolders.CanClose(generated, entry.CloudState, cloudActive, _role.IsMonitor);
         }
+        UpdateChips();   // "Prontos para copiar" depende do estado das pastas
     }
 
     /// <summary>
@@ -1055,8 +1056,14 @@ public partial class MainWindow : Window
         {
             var folder = FolderFor(entry, cloud);
             var exists = Directory.Exists(folder);
-            item.IsEnabled = exists;
-            item.ToolTip = exists ? folder : $"Pasta não encontrada: {folder}";
+            var valid = exists;
+            string reason = exists ? folder : $"Pasta não encontrada: {folder}";
+            if (exists && (item == mnuCloseLocal || item == mnuCloseCloud) && !(cloud ? entry.CanCloseCloud : entry.CanCloseLocal))
+            { valid = false; reason = "Já está fechada ou a versão ainda não foi gerada"; }
+            else if (exists && (item == mnuCleanLocal || item == mnuCleanCloud) && !(cloud ? entry.CanCleanCloud : entry.CanCleanLocal))
+            { valid = false; reason = "Nada para limpar, ou a pasta está em uso agora"; }
+            item.IsEnabled = valid;
+            item.ToolTip = reason;
         }
     }
 
@@ -1474,12 +1481,14 @@ public partial class MainWindow : Window
         _grouping.Rebuild(_entries.Where(e => !e.Dismissed));
         _unresolved = ErrorResolution.Apply(_entries);   // antes do filtro: ele usa ResolvedBy
         _view.Refresh();
+        UpdateChips();
         UpdateEmptyText();
         UpdateDetail();
         UpdateStatusBar();
     }
 
-    private bool _errorsOnly;
+    private ListChip _chip = ListChip.All;
+    private bool _errorsOnly => _chip == ListChip.Errors;
     private (int Unresolved, int Resolved) _unresolved;
 
     private void UpdateEmptyText() => lblEmpty.Text = UiText.EmptyList(_errorsOnly, _search.IsActive,
@@ -1487,8 +1496,74 @@ public partial class MainWindow : Window
 
     private void StErrors_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        _errorsOnly = !_errorsOnly;
+        _chip = _chip == ListChip.Errors ? ListChip.All : ListChip.Errors;
         RefreshGrid();
+    }
+
+    /// <summary>Monta os filtros rapidos (Todos, Em andamento, Erros, DDL pendente, Prontos) com a contagem de cada um.</summary>
+    private void UpdateChips()
+    {
+        chipBar.Children.Clear();
+        foreach (var chip in Enum.GetValues<ListChip>())
+        {
+            var n = ListFilter.Count(_entries, chip);
+            var on = chip == _chip;
+            var b = new System.Windows.Controls.Button
+            {
+                Content = $"{ListFilter.Label(chip)}  {n}",
+                Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 4),
+                FontSize = 12, BorderThickness = new Thickness(1),
+                Tag = chip,
+                ToolTip = on ? "Clique para voltar a mostrar tudo" : $"Mostrar só: {ListFilter.Label(chip)}",
+            };
+            System.Windows.Automation.AutomationProperties.SetName(b, $"Filtro {ListFilter.Label(chip)}: {n} {(on ? "(ativo)" : "")}".Trim());
+            b.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, on ? "PrimarySoftBrush" : "SurfaceBrush");
+            b.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, on ? "PrimaryBrush" : "TextMutedBrush");
+            b.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, on ? "PrimaryBrush" : "BorderBrush");
+            if (on) b.FontWeight = FontWeights.SemiBold;
+            b.Click += (_, _) =>
+            {
+                _chip = _chip == chip ? ListChip.All : chip;
+                RefreshGrid();
+            };
+            chipBar.Children.Add(b);
+        }
+    }
+
+    /// <summary>Abre o menu de acoes da linha (o mesmo do botao direito), ancorado no elemento dado.</summary>
+    private void OpenActionsMenu(LogEntry entry, FrameworkElement anchor)
+    {
+        grid.SelectedItem = entry;
+        UpdateVersionMenu(entry);
+        var menu = grid.ContextMenu;
+        if (menu is null) return;
+        menu.PlacementTarget = anchor;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void BtnActions_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LogEntry entry } fe) OpenActionsMenu(entry, fe);
+    }
+
+    /// <summary>Atalho "Fechar": fecha a unica pasta aberta; com Local e Cloud abertas, deixa escolher no menu.</summary>
+    private void BtnCloseShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LogEntry entry } fe) return;
+        if (entry.CanCloseLocal && entry.CanCloseCloud) OpenActionsMenu(entry, fe);
+        else if (entry.CanCloseLocal || entry.CanCloseCloud) CloseVersion(entry, cloud: entry.CanCloseCloud);
+    }
+
+    /// <summary>Enter ou Espaço na linha selecionada abre o menu de ações.</summary>
+    private void Grid_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key is not (System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space)) return;
+        if (e.OriginalSource is System.Windows.Controls.Button) return;   // deixa o botao focado agir
+        if (grid.SelectedItem is not LogEntry entry) return;
+        if (grid.ItemContainerGenerator.ContainerFromItem(entry) is not FrameworkElement row) return;
+        e.Handled = true;
+        OpenActionsMenu(entry, row);
     }
 
     private void Grid_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => UpdateDetail();
@@ -1685,6 +1760,7 @@ public partial class MainWindow : Window
                 }
                 else { e.PendingDdlInherited = false; e.PendingDdlTip = ""; e.PendingDdlReq = 0; }
             }
+            UpdateChips();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -1702,8 +1778,7 @@ public partial class MainWindow : Window
         foreach (var c in grid.Columns)
         {
             var h = c.Header as string;
-            if (h is "Início" or "Término") c.Visibility = w >= 1500 ? Visibility.Visible : Visibility.Collapsed;
-            else if (h == "Hora") c.Visibility = w >= 1350 ? Visibility.Visible : Visibility.Collapsed;
+            if (h == "Geração") c.Visibility = w >= 1250 ? Visibility.Visible : Visibility.Collapsed;
             else if (h == "Destino") c.Visibility = w >= 1100 ? Visibility.Visible : Visibility.Collapsed;
         }
     }

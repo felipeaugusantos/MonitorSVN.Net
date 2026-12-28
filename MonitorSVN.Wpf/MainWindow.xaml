@@ -99,6 +99,10 @@
                 <DataTrigger Binding="{Binding IsPast}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding IsChild}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                    <Setter Property="FontSize" Value="12"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Error">
                     <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}"/>
                 </DataTrigger>
@@ -243,40 +247,37 @@
                     </WrapPanel>
                 </Grid>
 
-                <!-- Legenda da coluna Pastas -->
-                <Border DockPanel.Dock="Bottom" Padding="20,10,20,10" BorderThickness="0,1,0,0"
+                <!-- Filtros rapidos com contagem (montados no codigo) -->
+                <WrapPanel x:Name="chipBar" DockPanel.Dock="Top" Margin="20,0,20,8"/>
+
+                <!-- Legenda compacta da coluna Pastas; o "?" abre a legenda completa -->
+                <Border DockPanel.Dock="Bottom" Padding="20,6,20,6" BorderThickness="0,1,0,0"
                         BorderBrush="{DynamicResource BorderBrush}">
-                    <StackPanel>
-                        <TextBlock Text="Legenda da coluna Pastas (clique em Local ou Cloud para abrir a pasta)" FontSize="12"
-                                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6"/>
-                        <WrapPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,18,2">
-                                <TextBlock Text="Local ✗" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="vermelho: a pasta não existe ou está vazia" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,18,2">
-                                <TextBlock Text="Local ●" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="amarelo: tem os arquivos, ainda não foi fechada" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,18,2">
-                                <TextBlock Text="Local ✓" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="verde: fechada, tudo em ZIP" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                        </WrapPanel>
-                        <WrapPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,18,2">
-                                <TextBlock Text="Cloud ✗" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="vermelho: a pasta não existe ou está vazia" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,18,2">
-                                <TextBlock Text="Cloud ●" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="amarelo: tem os arquivos, ainda não foi fechada" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,18,2">
-                                <TextBlock Text="Cloud ✓" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="verde: fechada, tudo em ZIP" Foreground="{DynamicResource TextMutedBrush}"/>
-                            </StackPanel>
-                        </WrapPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ToggleButton x:Name="btnLegend" Content="?" Width="22" Height="22" MinHeight="0" Padding="0" FontSize="12"
+                                      FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Legenda da coluna Pastas"
+                                      ToolTip="Mostra a legenda completa da coluna Pastas"/>
+                        <TextBlock Text="Pastas:" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock Text="✗" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" Margin="0,0,4,0"/>
+                        <TextBlock Text="não existe" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0"/>
+                        <TextBlock Text="●" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,4,0"/>
+                        <TextBlock Text="aberta" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0"/>
+                        <TextBlock Text="✓" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,0,4,0"/>
+                        <TextBlock Text="fechada (ZIP)" Foreground="{DynamicResource TextMutedBrush}"/>
+                        <Popup IsOpen="{Binding IsChecked, ElementName=btnLegend, Mode=TwoWay}" PlacementTarget="{Binding ElementName=btnLegend}"
+                               Placement="Top" StaysOpen="False" AllowsTransparency="True">
+                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
+                                <StackPanel>
+                                    <TextBlock Text="Coluna Pastas (clique em Local ou Cloud para abrir a pasta)" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" Text="✗ vermelho: a pasta não existe ou está vazia"/>
+                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" Text="● amarelo: tem os arquivos, ainda não foi fechada"/>
+                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" Text="✓ verde: fechada, tudo em ZIP"/>
+                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0" Text="Vale para Local e Cloud."/>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
                     </StackPanel>
                 </Border>
 
@@ -295,7 +296,7 @@
 
                 <Grid>
                     <DataGrid x:Name="grid" SizeChanged="Grid_SizeChanged" SelectionChanged="Grid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              MouseDoubleClick="Grid_MouseDoubleClick"
+                              MouseDoubleClick="Grid_MouseDoubleClick" PreviewKeyDown="Grid_PreviewKeyDown"
                               PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown"
                               CanUserResizeRows="False" HeadersVisibility="Column" SelectionMode="Single"
                               SelectionUnit="FullRow" GridLinesVisibility="Horizontal"
@@ -360,18 +361,14 @@
                             <DataGridTextColumn Header="Versão" Binding="{Binding Version}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
                                                 ElementStyle="{StaticResource CellCenter}" Width="*" MinWidth="165"/>
-                            <DataGridTextColumn Header="Data" Binding="{Binding Timestamp, StringFormat=dd/MM/yyyy}"
+                            <DataGridTemplateColumn Header="Status" Width="150" HeaderStyle="{StaticResource HeaderCenter}"
+                                                    CellTemplate="{StaticResource StatusTemplate}"/>
+                            <DataGridTextColumn Header="Commit" Binding="{Binding CommitText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="92"/>
-                            <DataGridTextColumn Header="Hora" Binding="{Binding Timestamp, StringFormat=HH:mm}"
+                                                ElementStyle="{StaticResource CellCenter}" Width="96"/>
+                            <DataGridTextColumn Header="Geração" Binding="{Binding GenerationText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="56"/>
-                            <DataGridTextColumn Header="Início" Binding="{Binding StartedText}"
-                                                HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="56"/>
-                            <DataGridTextColumn Header="Término" Binding="{Binding FinishedText}"
-                                                HeaderStyle="{StaticResource HeaderCenter}"
-                                                ElementStyle="{StaticResource CellCenter}" Width="70"/>
+                                                ElementStyle="{StaticResource CellCenter}" Width="170"/>
                             <DataGridTemplateColumn Header="DDL" Width="48" HeaderStyle="{StaticResource HeaderCenter}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -495,38 +492,6 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Fechar" Width="124" HeaderStyle="{StaticResource HeaderCenter}">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Button Style="{StaticResource SuccessButton}" Content="Local" Tag="Local"
-                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11" Margin="0,0,4,0"
-                                                    IsEnabled="{Binding CanCloseLocal}" Click="BtnCloseRow_Click"
-                                                    ToolTip="Compacta os arquivos da pasta Local (habilita quando a versão foi gerada e ainda não foi fechada)"/>
-                                            <Button Style="{StaticResource SuccessButton}" Content="Cloud" Tag="Cloud"
-                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11"
-                                                    IsEnabled="{Binding CanCloseCloud}" Click="BtnCloseRow_Click"
-                                                    ToolTip="Compacta os arquivos da pasta Cloud (habilita quando ela tem os arquivos e ainda não foi fechada)"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Limpar" Width="124" HeaderStyle="{StaticResource HeaderCenter}">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Button Style="{StaticResource DangerButton}" Content="Local" Tag="Local"
-                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11" Margin="0,0,4,0"
-                                                    IsEnabled="{Binding CanCleanLocal}" Click="BtnCleanRow_Click"
-                                                    ToolTip="Apaga tudo da pasta Local da versão, menos a pasta comandosCMD (pede confirmação)"/>
-                                            <Button Style="{StaticResource DangerButton}" Content="Cloud" Tag="Cloud"
-                                                    MinHeight="0" Height="26" Padding="8,0" FontSize="11"
-                                                    IsEnabled="{Binding CanCleanCloud}" Click="BtnCleanRow_Click"
-                                                    ToolTip="Apaga tudo da pasta Cloud da versão, menos a pasta comandosCMD (pede confirmação)"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Fechamento" Binding="{Binding ClosingText}"
                                                 HeaderStyle="{StaticResource HeaderCenter}" Width="*" MinWidth="110">
                                 <DataGridTextColumn.ElementStyle>
@@ -539,8 +504,32 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Status" Width="168" HeaderStyle="{StaticResource HeaderCenter}"
-                                                    CellTemplate="{StaticResource StatusTemplate}"/>
+                            <DataGridTemplateColumn Header="Ações" Width="150" HeaderStyle="{StaticResource HeaderCenter}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Button Content="Fechar"
+                                                    MinHeight="0" Height="26" Padding="10,0" FontSize="11" Margin="0,0,4,0"
+                                                    Click="BtnCloseShortcut_Click" AutomationProperties.Name="Fechar versão"
+                                                    ToolTip="Compacta a pasta aberta da versão (se Local e Cloud estiverem abertas, abre o menu para escolher)">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource SuccessButton}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanClose}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="Ações ⋯" MinHeight="0" Height="26" Padding="10,0" FontSize="11"
+                                                    Click="BtnActions_Click" AutomationProperties.Name="Ações da versão"
+                                                    ToolTip="Fechar, copiar, limpar, abrir no Jenkins… (só o que vale para esta versão agora)"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
 

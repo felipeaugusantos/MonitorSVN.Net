@@ -142,7 +142,7 @@ public sealed class LogEntry : INotifyPropertyChanged
     public bool CanCloseLocal
     {
         get => _canCloseLocal;
-        set { if (_canCloseLocal == value) return; _canCloseLocal = value; OnChanged(); }
+        set { if (_canCloseLocal == value) return; _canCloseLocal = value; OnChanged(); OnChanged(nameof(CanClose)); }
     }
 
     private bool _canCleanLocal;
@@ -169,7 +169,7 @@ public sealed class LogEntry : INotifyPropertyChanged
     public bool CanCloseCloud
     {
         get => _canCloseCloud;
-        set { if (_canCloseCloud == value) return; _canCloseCloud = value; OnChanged(); }
+        set { if (_canCloseCloud == value) return; _canCloseCloud = value; OnChanged(); OnChanged(nameof(CanClose)); }
     }
 
     [JsonIgnore]
@@ -196,6 +196,15 @@ public sealed class LogEntry : INotifyPropertyChanged
 
     [JsonIgnore] public bool ZipBelowMax => _zipHint.Length > 0;
 
+    /// <summary>Coluna Commit: dia e hora do commit (24/12 11:36).</summary>
+    [JsonIgnore] public string CommitText => Timestamp.ToString("dd/MM HH:mm");
+
+    /// <summary>Coluna Geração: início → término e duração.</summary>
+    [JsonIgnore] public string GenerationText => MonitorSVN.Services.ListFilter.Generation(StartedAt, FinishedAt, _status);
+
+    /// <summary>Ha algo para fechar (Local ou Cloud): mostra o atalho "Fechar" da linha.</summary>
+    [JsonIgnore] public bool CanClose => _canCloseLocal || _canCloseCloud;
+
     [JsonIgnore] public string StartedText => StartedAt is { } t ? t.ToString("HH:mm") : "—";
 
     /// <summary>Quando a geração terminou (Gerado ou Erro). Nulo enquanto não terminou.</summary>
@@ -215,6 +224,7 @@ public sealed class LogEntry : INotifyPropertyChanged
             _status = value;
             OnChanged();
             OnChanged(nameof(StatusText));
+            OnChanged(nameof(GenerationText));
             OnChanged(nameof(ToolTipText));
         }
     }
