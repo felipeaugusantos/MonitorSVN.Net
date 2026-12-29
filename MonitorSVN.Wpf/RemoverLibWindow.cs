@@ -24,7 +24,7 @@ public sealed class RemoverLibWindow : Window
     private readonly List<string> _templates;
     private readonly Dictionary<string, Button> _chips = new();
     private readonly HashSet<string> _chosen = new();
-    private readonly TextBlock _chosenCount = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _chosenCount = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _search = new() { Width = 200, Margin = new Thickness(0, 0, 8, 0) };
     private readonly CheckBox _days = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly CheckBox _jenkins = new() { IsChecked = true, Margin = new Thickness(0, 12, 0, 0) };
@@ -32,17 +32,31 @@ public sealed class RemoverLibWindow : Window
     private readonly List<string> _daySkipped;
 
     private readonly StackPanel _summaryPanel = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly ListBox _planList = new() { Height = 130, Visibility = Visibility.Collapsed };
-    private readonly TextBlock _skippedText = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly ListBox _planList = new() { Visibility = Visibility.Collapsed, MinWidth = 270, MaxWidth = 340, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly TextBlock _skippedText = new() { FontSize = 13, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly TextBox _detail = new()
     {
-        IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Height = 110, Margin = new Thickness(0, 8, 0, 0),
+        IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
         VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6),
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, AcceptsReturn = true,
-        FontFamily = new FontFamily("Consolas"), FontSize = 12
+        FontFamily = new FontFamily("Consolas"), FontSize = 13
     };
     private readonly Button _copyPreview = new() { Content = "Copiar prévia", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
 
+    private readonly RichTextBox _diffBox = NewDiffBox();
+    private readonly CheckBox _onlyChanged = new() { Content = "Só os que mudam", Margin = new Thickness(0, 0, 0, 6), IsChecked = false, Visibility = Visibility.Collapsed };
+    private readonly Dictionary<TemplatePlan, PlanDiff> _diffs = new();
+    private readonly Dictionary<string, HashSet<string>> _libsByTemplate = new(StringComparer.OrdinalIgnoreCase);
+    private bool _libsLoaded;
+    private ChipView _chipView = new();
+    private readonly TextBlock _where = new() { FontSize = 13, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly Button _markHas = new() { Content = "Marcar onde existe", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0),
+        ToolTip = "Marca os modelos que têm esta lib (lê as pastas dos modelos)" };
+    private readonly TextBlock _check = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _keys = new() { FontSize = 13, Text = "F5 visualiza · Ctrl+Enter remove · Ctrl+A marca todos", TextWrapping = TextWrapping.Wrap };
+    private Border _sec1 = null!, _sec2 = null!, _sec3 = null!;
+    private Action _refreshHistory = () => { };
+    private string _lastReport = "";
     private readonly Border _staleBanner;
     private readonly Border _resultBanner;
     private readonly TextBlock _resultText = new() { TextWrapping = TextWrapping.Wrap };
@@ -50,7 +64,7 @@ public sealed class RemoverLibWindow : Window
 
     private readonly StackPanel _progressPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
     private readonly ProgressBar _progress = new() { Height = 6, Minimum = 0 };
-    private readonly TextBlock _progressText = new() { FontSize = 12, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _progressText = new() { FontSize = 13, Margin = new Thickness(0, 4, 0, 0) };
     private readonly Button _cancel = new() { Content = "Cancelar", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
 
     private readonly TextBlock _step = new();
@@ -77,7 +91,8 @@ public sealed class RemoverLibWindow : Window
         _lib = lib;
         _templates = templates;
         (_dayVersions, _daySkipped) = TemplateLibService.DayVersions(entries, settings, DateTime.Now);
-        UiKit.StyleDialog(this, owner, "Remover lib dos modelos", 700);
+        UiKit.StyleDialog(this, owner, "Remover lib dos modelos", 760);
+        RememberPosition(this);
         MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
 
         _staleBanner = Banner("WarningSoftBrush", "WarningBrush", new TextBlock
@@ -120,7 +135,7 @@ public sealed class RemoverLibWindow : Window
         libRow.Children.Add(copyName);
         libBox.Children.Add(libRow);
 
-        var what = new TextBlock { Text = "O que sai:", FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 2) };
+        var what = new TextBlock { Text = "O que sai:", FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 2) };
         Muted(what);
         libBox.Children.Add(what);
         foreach (var line in new[]
@@ -130,15 +145,18 @@ public sealed class RemoverLibWindow : Window
             "O arquivo .cmd da lib"
         })
         {
-            var t = new TextBlock { Text = "•  " + line, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0) };
+            var t = new TextBlock { Text = "•  " + line, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0) };
             libBox.Children.Add(t);
         }
         var safe = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 10, 0, 0) };
         safe.SetResourceReference(Border.BackgroundProperty, "SuccessSoftBrush");
-        var safeText = new TextBlock { Text = "Não apaga a DLL nem o projeto no SVN.", FontSize = 12, FontWeight = FontWeights.SemiBold };
+        var safeText = new TextBlock { Text = "Não apaga a DLL nem o projeto no SVN.", FontSize = 13, FontWeight = FontWeights.SemiBold };
         safeText.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
         safe.Child = safeText;
         libBox.Children.Add(safe);
+        Muted(_where);
+        _where.Text = "Lendo os modelos para ver onde a lib está…";
+        libBox.Children.Add(_where);
 
         // ---- 2 Onde remover
         var whereBox = new StackPanel();
@@ -155,35 +173,29 @@ public sealed class RemoverLibWindow : Window
         {
             AutomationProperties.SetName(_search, "Buscar modelo");
             _search.ToolTip = "Buscar modelo";
-            _search.TextChanged += (_, _) => FilterChips();
+            _search.TextChanged += (_, _) => ApplyChipFilter(_chipView, _chips, _search.Text);
             topRight.Children.Add(_search);
         }
         var all = new Button { Content = "Marcar todos", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0) };
         var none = new Button { Content = "Limpar", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0) };
         all.Click += (_, _) => { foreach (var t in VisibleTemplates()) _chosen.Add(t); ChipsChanged(); };
         none.Click += (_, _) => { _chosen.Clear(); ChipsChanged(); };
+        topRight.Children.Add(_markHas);
         topRight.Children.Add(all);
         topRight.Children.Add(none);
+        _markHas.Click += (_, _) => MarkWhereExists();
         Grid.SetColumn(topRight, 1);
         top.Children.Add(topLeft);
         top.Children.Add(topRight);
         whereBox.Children.Add(top);
 
-        var wrap = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        foreach (var t in templates)
-        {
-            // TextBlock no lugar de string: o 1o "_" de um texto vira tecla de atalho e some (_74_Modelo)
-            var chip = new Button { Content = new TextBlock { Text = t }, Tag = t, Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 6) };
-            var model = t;
-            chip.Click += (_, _) => { if (!_chosen.Add(model)) _chosen.Remove(model); ChipsChanged(); };
-            _chips[t] = chip;
-            wrap.Children.Add(chip);
-        }
+        _chipView = BuildChips(templates, _chips, _chosen, () => ChipsChanged());
         if (preselected is not null && templates.Contains(preselected)) _chosen.Add(preselected);
-        whereBox.Children.Add(wrap);
+        else foreach (var t in templates.Where(LastChosen.Contains)) _chosen.Add(t);
+        whereBox.Children.Add(_chipView.Panel);
         if (templates.Count == 0)
         {
-            var none0 = new TextBlock { Text = "Nenhum modelo configurado.", FontSize = 12 };
+            var none0 = new TextBlock { Text = "Nenhum modelo configurado. Cadastre os modelos na tela Modelos.", FontSize = 13 };
             Muted(none0);
             whereBox.Children.Add(none0);
         }
@@ -208,11 +220,22 @@ public sealed class RemoverLibWindow : Window
         // ---- 3 Conferir
         var checkBox = new StackPanel();
         checkBox.Children.Add(_summaryPanel);
-        checkBox.Children.Add(_planList);
+        checkBox.Children.Add(_onlyChanged);
         Muted(_skippedText);
         checkBox.Children.Add(_skippedText);
-        checkBox.Children.Add(_detail);
+        var split = new Grid { MinHeight = 270 };
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var right = new Grid();
+        right.Children.Add(_detail);
+        right.Children.Add(_diffBox);
+        Grid.SetColumn(right, 1);
+        split.Children.Add(_planList);
+        split.Children.Add(right);
+        checkBox.Children.Add(split);
         checkBox.Children.Add(_copyPreview);
+        _onlyChanged.Click += (_, _) => RebuildPlanList();
+        _detail.TextChanged += (_, _) => { if (_detail.Visibility != Visibility.Visible) { _diffBox.Visibility = Visibility.Collapsed; _detail.Visibility = Visibility.Visible; } };
         _detail.Text = "Clique em Visualizar (F5) para ver o que será alterado. Nada é gravado antes de Remover.";
         AutomationProperties.SetName(_detail, "Detalhe do que será alterado");
         AutomationProperties.SetName(_planList, "Destinos da remoção");
@@ -226,9 +249,15 @@ public sealed class RemoverLibWindow : Window
         _body.Children.Add(UiKit.Header("Remover lib dos modelos", "Confira a prévia antes de remover. Os originais (inclusive o .cmd) são copiados para a pasta de backups."));
         _body.Children.Add(_resultBanner);
         _body.Children.Add(_staleBanner);
-        _body.Children.Add(Section("1", "Lib a remover", libBox));
-        _body.Children.Add(Section("2", "Onde remover", whereBox));
-        _body.Children.Add(Section("3", "Conferir", checkBox));
+        _sec1 = Section("1", "Lib a remover", libBox);
+        _sec2 = Section("2", "Onde remover", whereBox);
+        _sec3 = Section("3", "Conferir", checkBox);
+        _body.Children.Add(_sec1);
+        _body.Children.Add(_sec2);
+        _body.Children.Add(_sec3);
+        var (histBox, refreshHist) = HistoryBox();
+        _refreshHistory = refreshHist;
+        _body.Children.Add(histBox);
         _scroll.Content = _body;
 
         _apply.SetResourceReference(StyleProperty, "DangerButton");
@@ -241,13 +270,19 @@ public sealed class RemoverLibWindow : Window
         buttons.Children.Add(_apply);
         buttons.Children.Add(_close);
         Muted(_step);
+        Muted(_keys);
+        _check.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        AutomationProperties.SetLiveSetting(_check, AutomationLiveSetting.Polite);
         _step.TextWrapping = TextWrapping.Wrap;
-        _step.VerticalAlignment = VerticalAlignment.Center;
-        _step.Margin = new Thickness(0, 0, 12, 0);
+        _step.FontSize = 13;
+        var stepBox = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        stepBox.Children.Add(_check);
+        stepBox.Children.Add(_step);
+        stepBox.Children.Add(_keys);
         var footer = new Grid { Margin = new Thickness(20, 8, 20, 16) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        footer.Children.Add(_step);
+        footer.Children.Add(stepBox);
         Grid.SetColumn(buttons, 1);
         footer.Children.Add(buttons);
 
@@ -263,13 +298,24 @@ public sealed class RemoverLibWindow : Window
         root.Children.Add(lower);
         Content = root;
 
-        _planList.SelectionChanged += (_, _) => { if (_planList.SelectedItem is ListBoxItem { Tag: TemplatePlan p }) _detail.Text = p.Summary; };
+        _planList.SelectionChanged += (_, _) =>
+        {
+            if (_planList.SelectedItem is not ListBoxItem { Tag: TemplatePlan p }) return;
+            _detail.Text = p.Summary;
+            if (p.Ok && _diffs.TryGetValue(p, out var d))
+            {
+                FillDiff(_diffBox, d);
+                _diffBox.Visibility = Visibility.Visible;
+                _detail.Visibility = Visibility.Collapsed;
+            }
+        };
         _copyPreview.Click += (_, _) => CopyPreview();
         _previewBtn.Click += async (_, _) => await PreviewAsync();
         _apply.Click += async (_, _) => await ApplyAsync();
         _cancel.Click += (_, _) => _cts?.Cancel();
         PreviewKeyDown += OnKey;
-        Closing += (_, e) => { if (_applying) e.Cancel = true; };
+        Closing += (_, e) => { if (_applying) e.Cancel = true; else LastChosen = new HashSet<string>(_chosen, StringComparer.OrdinalIgnoreCase); };
+        Loaded += (_, _) => { _previewBtn.Focus(); _ = LoadLibsAsync(); };
         Closed += (_, _) => _cts?.Cancel();
 
         ChipsChanged(invalidate: false);
@@ -278,15 +324,31 @@ public sealed class RemoverLibWindow : Window
 
     // ------------------------------------------------------------ escolhas
 
+    private async Task LoadLibsAsync()
+    {
+        try
+        {
+            var found = await Task.Run(() => _templates.Select(t => (t, libs: TemplateLibService.ListLibs(_settings, t))).ToList());
+            foreach (var (t, libs) in found) _libsByTemplate[t] = new HashSet<string>(libs, StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        _libsLoaded = true;
+        var n = _libsByTemplate.Count(kv => kv.Value.Contains(_lib));
+        _where.Text = n == 0 ? "A lib não foi encontrada em nenhum dos modelos configurados."
+            : $"Está em {n:N0} de {_templates.Count:N0} modelo(s). Use “Marcar onde existe” para escolher só esses.";
+    }
+
+    private void MarkWhereExists()
+    {
+        if (!_libsLoaded) { _chosenCount.Text = "Lendo os modelos…"; return; }
+        foreach (var t in VisibleTemplates())
+            if (_libsByTemplate.TryGetValue(t, out var libs) && libs.Contains(_lib)) _chosen.Add(t); else _chosen.Remove(t);
+        ChipsChanged();
+    }
+
     private IEnumerable<string> VisibleTemplates() =>
         _templates.Where(t => _chips[t].Visibility == Visibility.Visible);
 
-    private void FilterChips()
-    {
-        var q = _search.Text.Trim();
-        foreach (var (t, chip) in _chips)
-            chip.Visibility = q.Length == 0 || t.Contains(q, StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
-    }
 
     private void ChipsChanged(bool invalidate = true)
     {
@@ -315,8 +377,20 @@ public sealed class RemoverLibWindow : Window
         UpdateStep();
     }
 
+    private int TargetCount() => _chosen.Count + (_days.IsChecked == true ? _dayVersions.Count : 0);
+
+    private void UpdateChecklist()
+    {
+        var items = LibPlan.Checklist(null, null, TargetCount(), _hasPreview, _staleBanner.Visibility == Visibility.Visible, _plans.Count(p => p.Ok));
+        _check.Text = LibPlan.ChecklistText(items);
+        if (!_apply.IsEnabled) _apply.ToolTip = LibPlan.WhyDisabled(items, "Remover") is { Length: > 0 } why ? why : "Visualize primeiro.";
+        SetDone(_sec2, TargetCount() > 0);
+        SetDone(_sec3, _hasPreview && _staleBanner.Visibility != Visibility.Visible && _plans.Any(p => p.Ok));
+    }
+
     private void UpdateStep()
     {
+        UpdateChecklist();
         _step.Text = _applying ? "Gravando…"
             : Applied && !_hasPreview ? "Lib removida."
             : !_hasPreview ? "Passo 1 de 2: visualize o que vai mudar."
@@ -358,6 +432,12 @@ public sealed class RemoverLibWindow : Window
             copy.Click += (_, _) => { try { Clipboard.SetText(backup); copy.Content = "✓ Copiado"; } catch (System.Runtime.InteropServices.COMException) { copy.Content = "Não foi possível copiar"; } };
             _resultActions.Children.Add(open);
             _resultActions.Children.Add(copy);
+            var rep = new Button { Content = "Copiar relatório", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+            var how = new Button { Content = "Como restaurar", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+            rep.Click += (_, _) => { try { Clipboard.SetText(_lastReport.Length > 0 ? _lastReport : text); rep.Content = "✓ Copiado"; } catch (System.Runtime.InteropServices.COMException) { rep.Content = "Não foi possível copiar"; } };
+            how.Click += (_, _) => MessageBox.Show(this, LibPlan.RestoreText(backup), "Como restaurar os originais", MessageBoxButton.OK, MessageBoxImage.Information);
+            _resultActions.Children.Add(rep);
+            _resultActions.Children.Add(how);
         }
         _resultActions.Visibility = backup is null ? Visibility.Collapsed : Visibility.Visible;
         _resultBanner.Visibility = Visibility.Visible;
@@ -381,6 +461,12 @@ public sealed class RemoverLibWindow : Window
     {
         if (e.Key == Key.F5 && _previewBtn.IsEnabled && !_busy) { e.Handled = true; _ = PreviewAsync(); }
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && _apply.IsEnabled && !_busy) { e.Handled = true; _ = ApplyAsync(); }
+        else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && !_busy && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)
+        {
+            e.Handled = true;
+            foreach (var t in VisibleTemplates()) _chosen.Add(t);
+            ChipsChanged();
+        }
         else if (e.Key == Key.Escape && _busy && _cancel.Visibility == Visibility.Visible) { e.Handled = true; _cts?.Cancel(); }
         else if (e.Key == Key.Escape && _busy) e.Handled = true;   // gravando: nao fecha
     }
@@ -424,21 +510,10 @@ public sealed class RemoverLibWindow : Window
         AddCount(notFound, "não tem a lib", "não têm a lib", "NeutralSoftBrush", "NeutralBrush");
         AddCount(errors, "com erro", "com erro", "DangerSoftBrush", "DangerBrush");
 
-        _planList.Items.Clear();
-        foreach (var p in plans)
-        {
-            var (label, bg, fg) = p.Error is not null ? ("Erro", "DangerSoftBrush", "DangerBrush")
-                : p.NotFound ? ("Não tem a lib", "NeutralSoftBrush", "NeutralBrush")
-                : ("Será alterado", "WarningSoftBrush", "WarningBrush");
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.Children.Add(Pill(label, bg, fg));
-            var name = new TextBlock { Text = p.Template, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            Grid.SetColumn(name, 1);
-            row.Children.Add(name);
-            _planList.Items.Add(new ListBoxItem { Content = row, Tag = p, Padding = new Thickness(6, 4, 6, 4) });
-        }
+        _diffs.Clear();
+        foreach (var p in plans) _diffs[p] = LibPlan.DiffFor(p);
+        _onlyChanged.Visibility = plans.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        RebuildPlanList();
         _planList.Visibility = Visibility.Visible;
         _copyPreview.Visibility = Visibility.Visible;
         _copyPreview.Content = "Copiar prévia";
@@ -446,14 +521,43 @@ public sealed class RemoverLibWindow : Window
         var skipped = _days.IsChecked == true ? _daySkipped : new List<string>();
         _skippedText.Text = string.Join(Environment.NewLine, skipped);
         _skippedText.Visibility = skipped.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var bad = plans.FindIndex(p => !p.Ok);
-        _planList.SelectedIndex = plans.Count == 0 ? -1 : bad >= 0 ? bad : 0;
         if (plans.Count == 0) _detail.Text = "Nada a mostrar.";
+        else _planList.Focus();
         if (ok == 0 && plans.Count > 0 && plans.All(p => p.NotFound))
             ShowResult($"A lib {_lib} não aparece em nenhum dos destinos marcados: não há o que remover.", "warn");
         _apply.IsEnabled = ok > 0;
         _apply.ToolTip = ok > 0 ? "Remove a lib dos destinos marcados como “Será alterado”." : "Nenhum destino pode ser alterado: veja os motivos na lista.";
         UpdateStep();
+    }
+
+    private void RebuildPlanList()
+    {
+        _planList.Items.Clear();
+        var shown = _onlyChanged.IsChecked == true ? _plans.Where(p => p.Ok).ToList() : _plans;
+        foreach (var p in shown)
+        {
+            var (label, bg, fg) = p.Error is not null ? ("Erro", "DangerSoftBrush", "DangerBrush")
+                : p.NotFound ? ("Não tem a lib", "NeutralSoftBrush", "NeutralBrush")
+                : ("Será alterado", "WarningSoftBrush", "WarningBrush");
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(124) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(Pill(label, bg, fg));
+            var name = new TextBlock { Text = p.Template, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            Grid.SetColumn(name, 1);
+            row.Children.Add(name);
+            if (p.Ok && _diffs.TryGetValue(p, out var d))
+            {
+                var cnt = new TextBlock { Text = d.CountText, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                Muted(cnt);
+                Grid.SetColumn(cnt, 2);
+                row.Children.Add(cnt);
+            }
+            _planList.Items.Add(new ListBoxItem { Content = row, Tag = p, Padding = new Thickness(6, 4, 6, 4) });
+        }
+        var bad = _planList.Items.Cast<ListBoxItem>().ToList().FindIndex(i => i.Tag is TemplatePlan { Ok: false });
+        _planList.SelectedIndex = _planList.Items.Count == 0 ? -1 : bad >= 0 ? bad : 0;
     }
 
     private void AddCount(int n, string one, string many, string bg, string fg)
@@ -479,6 +583,8 @@ public sealed class RemoverLibWindow : Window
         _hasPreview = false;
         _plans = new();
         _planList.Items.Clear();
+        _diffs.Clear();
+        _onlyChanged.Visibility = Visibility.Collapsed;
         _planList.Visibility = Visibility.Collapsed;
         _copyPreview.Visibility = Visibility.Collapsed;
         _skippedText.Visibility = Visibility.Collapsed;
@@ -557,18 +663,20 @@ public sealed class RemoverLibWindow : Window
             }
 
             var skipped = plans.Count - ok.Count;
-            var question = $"Remover a lib {_lib} de {ok.Count} pasta(s)/job(s) (modelos e versões)?" +
-                           (skipped > 0 ? $"\n{skipped} serão ignorados (veja o resumo)." : "") +
-                           "\nOs arquivos originais (inclusive o .cmd) serão copiados para a pasta de backups.";
-            if (!MessageDialog.Confirm(this, "Confirmar remoção", question))
+            var backupRoot = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MonitorSVN", "backups");
+            var question = LibPlan.ConfirmText(_lib, true, ok.Count, skipped, _jenkins.IsChecked == true, _days.IsChecked == true, backupRoot) +
+                           "\n(O arquivo .cmd da lib também é copiado para o backup.)";
+            var confirmed = MessageDialog.Confirm(this, "Confirmar remoção", question);
+            // com o Jenkins no meio, pede para digitar o nome da lib: o job nao volta sozinho
+            if (confirmed && _jenkins.IsChecked == true)
+                confirmed = LibPlan.NameConfirmed(InputDialog.Prompt(this, "Confirmar remoção no Jenkins", $"O job-modelo do Jenkins também será alterado.\nDigite o nome da lib ({_lib}) para confirmar:") ?? "", _lib);
+            if (!confirmed)
             {
                 SetBusy(false, false, "");
                 ShowPlans(plans);
                 return;
             }
-
-            var backupRoot = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MonitorSVN", "backups");
 
             SetBusy(true, false, $"Gravando em {ok.Count} destino(s)…");
             using var jenkins = NewJenkins();
@@ -578,6 +686,9 @@ public sealed class RemoverLibWindow : Window
             ClearPreview();
             _detail.Text = "Remoção gravada. Para conferir, visualize de novo (a lib deve aparecer como “Não tem a lib”).";
             _close.Content = "Concluir";
+            _lastReport = LibPlan.Report(_lib, true, ok.Select(p => p.Template), backup, DateTime.Now);
+            History.Add(LibPlan.HistoryLine(_lib, true, ok.Count, DateTime.Now));
+            _refreshHistory();
             ShowResult($"Lib {_lib} removida de {ok.Count} pasta(s)/job(s).\nCópia dos originais: {backup}", "ok", backup);
         }
         catch (LibEditException ex)

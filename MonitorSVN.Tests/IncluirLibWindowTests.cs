@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using MonitorSVN.Models;
 using Xunit;
 
@@ -70,6 +70,64 @@ public class RemoverLibWindowTests
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
         t.Join();
+        if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
+    }
+}
+
+public class LibWindowsPreviewTests
+{
+    [Fact]
+    public void Grouped_models_and_the_side_by_side_preview_work()
+    {
+        Exception? error = null;
+        var dir = Path.Combine(Path.GetTempPath(), "msvn_lw_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var t = new Thread(() =>
+        {
+            try
+            {
+                var settings = new AppSettings { GenerationRoot = Path.Combine(dir, "nada") };
+                var names = new List<string> { "_74_Modelo", "_75_Modelo", "_74_Boleto", "_75_Boleto" };
+                var bat = Path.Combine(dir, "a.bat");
+                File.WriteAllText(bat, "um\r\ndois");
+                foreach (var kind in new[] { "inc", "rem" })
+                {
+                    Window w = kind == "inc"
+                        ? new IncluirLibWindow(null!, settings, names, null, new List<LogEntry>())
+                        : new RemoverLibWindow(null!, settings, "libX", names, null, new List<LogEntry>());
+                    w.Measure(new Size(760, 900));
+                    w.Arrange(new Rect(0, 0, 760, 900));
+                    w.UpdateLayout();
+                    w.ShowActivated = false;
+                    w.Show();
+                    const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                    var type = w.GetType();
+                    var plans = new List<MonitorSVN.Services.TemplatePlan>
+                    {
+                        new() { Template = "_74_Modelo", BatPath = bat, NewBat = "um\r\ndois\r\ntres", IsRemoval = kind == "rem" },
+                        new() { Template = "_75_Modelo", AlreadyExists = kind == "inc", NotFound = kind == "rem" }
+                    };
+                    type.GetMethod("ShowPlans", F)!.Invoke(w, new object[] { plans });
+                    var list = (System.Windows.Controls.ListBox)type.GetField("_planList", F)!.GetValue(w)!;
+                    var diff = (System.Windows.Controls.RichTextBox)type.GetField("_diffBox", F)!.GetValue(w)!;
+                    Assert.Equal(2, list.Items.Count);
+                    list.SelectedIndex = 0;
+                    Assert.Equal(System.Windows.Visibility.Visible, diff.Visibility);
+                    var only = (System.Windows.Controls.CheckBox)type.GetField("_onlyChanged", F)!.GetValue(w)!;
+                    only.IsChecked = true;
+                    type.GetMethod("RebuildPlanList", F)!.Invoke(w, null);
+                    Assert.Single(list.Items);
+                    var check = (System.Windows.Controls.TextBlock)type.GetField("_check", F)!.GetValue(w)!;
+                    Assert.Contains("1 a alterar", check.Text);
+                    w.Close();
+                }
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join();
+        try { Directory.Delete(dir, true); } catch (IOException) { }
         if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
     }
 }
