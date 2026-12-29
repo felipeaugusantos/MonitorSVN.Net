@@ -8,6 +8,8 @@ namespace MonitorSVN.Services;
 public sealed class TemplatePlan
 {
     public required string Template { get; init; }
+    /// <summary>Nome da lib deste plano (varias libs de uma vez).</summary>
+    public string Lib { get; set; } = "";
     public string? Error { get; set; }
     public bool AlreadyExists { get; set; }
 

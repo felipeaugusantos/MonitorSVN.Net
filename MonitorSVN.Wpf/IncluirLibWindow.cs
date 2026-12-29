@@ -23,7 +23,9 @@ public sealed class IncluirLibWindow : Window
     private const int SearchFromModels = 8;
 
     private readonly AppSettings _settings;
-    private readonly TextBox _name = new() { MaxLength = 80 };
+    private readonly TextBox _name = new() { AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, MinHeight = 34, MaxHeight = 110, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top,
+        ToolTip = "Uma lib por linha. Dá para colar uma lista (também aceita vírgula ou espaço entre os nomes)." };
+    private bool _multi;
     private readonly TextBlock _nameError = new() { FontSize = 13, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _namePath = new() { FontSize = 13, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly List<Button> _kindButtons = new();
@@ -132,7 +134,7 @@ public sealed class IncluirLibWindow : Window
 
         // ---- 1 Lib
         var libBox = new StackPanel();
-        libBox.Children.Add(UiKit.FieldLabel("Nome da lib"));
+        libBox.Children.Add(UiKit.FieldLabel("Nome da lib (uma por linha, para incluir várias de uma vez)"));
         libBox.Children.Add(_name);
         Muted(_namePath);
         libBox.Children.Add(_namePath);
@@ -386,9 +388,12 @@ public sealed class IncluirLibWindow : Window
         _lockHint.Text = IsCustom
             ? "Informe as duas pastas (ou use Procurar…)."
             : "🔒 Pastas calculadas pelo tipo e pelo nome. Escolha “Outro” para informar à mão.";
-        var typed = _name.Text.Trim();
-        _namePath.Text = typed.Length == 0 ? "Exemplo: libCartoesNovo. Use só letras, números e _." : "Nome da lib: " + typed;
+        var names = Names();
+        _namePath.Text = names.Count == 0 ? "Exemplo: libCartoesNovo. Uma lib por linha; use só letras, números e _."
+            : names.Count == 1 ? "Nome da lib: " + names[0] : $"{names.Count} libs: {string.Join(", ", names)}";
         if (IsCustom) return;
+        if (names.Count > 1) _lockHint.Text = "🔒 Pastas calculadas para cada lib pelo tipo e pelo nome.";
+        var typed = names.Count == 1 ? names[0] : "";
 
         // sem nome ainda, mostra o marcador <nome> em vez de deixar "\\" no meio do caminho
         var name = typed.Length == 0 ? "<nome>" : typed;
@@ -426,18 +431,19 @@ public sealed class IncluirLibWindow : Window
 
     private void UpdateNameInfo()
     {
-        var text = _libsLoaded && _name.Text.Trim().Length >= 3 ? LibPlan.NameInfoText(LibPlan.CheckName(_name.Text, _libsByTemplate), _templates.Count) : "";
+        var nm = Names();
+        var text = _libsLoaded && nm.Count > 0 && nm.All(n => n.Length >= 3) ? LibPlan.MultiNameInfoText(nm, _libsByTemplate, _templates.Count) : "";
         _nameInfo.Text = text;
         _nameInfo.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void MarkWhereMissing()
     {
-        var name = _name.Text.Trim();
+        var names = Names();
         if (!_libsLoaded) { _chosenCount.Text = "Lendo os modelos…"; return; }
-        if (name.Length == 0) { _chosenCount.Text = "Informe o nome da lib primeiro."; return; }
+        if (names.Count == 0) { _chosenCount.Text = "Informe o nome da lib primeiro."; return; }
         foreach (var t in VisibleTemplates())
-            if (_libsByTemplate.TryGetValue(t, out var libs) && !libs.Contains(name)) _chosen.Add(t); else _chosen.Remove(t);
+            if (_libsByTemplate.TryGetValue(t, out var libs) && names.Any(n => !libs.Contains(n))) _chosen.Add(t); else _chosen.Remove(t);
         ChipsChanged();
     }
 
@@ -456,14 +462,16 @@ public sealed class IncluirLibWindow : Window
 
     private bool ValidateName(bool focus)
     {
-        var text = _name.Text.Trim();
+        var names = Names();
         string? error = null;
-        if (text.Length == 0) error = "Informe o nome da lib.";
+        if (names.Count == 0) error = "Informe o nome da lib.";
+        else if (IsCustom && names.Count > 1) error = "No tipo “Outro”, informe uma lib por vez: as pastas valem só para uma.";
         else
-        {
-            try { LibTemplateEditor.ValidateName(text); }
-            catch (LibEditException ex) { error = ex.Message; }
-        }
+            foreach (var n in names)
+            {
+                try { LibTemplateEditor.ValidateName(n); }
+                catch (LibEditException ex) { error = names.Count > 1 ? $"{n}: {ex.Message}" : ex.Message; break; }
+            }
         _nameError.Text = error ?? "";
         _nameError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         if (error is not null && focus) _name.Focus();
@@ -486,7 +494,9 @@ public sealed class IncluirLibWindow : Window
 
     private bool NameIsValid()
     {
-        try { LibTemplateEditor.ValidateName(_name.Text.Trim()); return true; }
+        var names = Names();
+        if (names.Count == 0 || (IsCustom && names.Count > 1)) return false;
+        try { foreach (var n in names) LibTemplateEditor.ValidateName(n); return true; }
         catch (LibEditException) { return false; }
     }
 
@@ -589,17 +599,22 @@ public sealed class IncluirLibWindow : Window
 
     // ------------------------------------------------------------ previa
 
-    private LibSpec Spec() => new(_name.Text.Trim(), _source.Text.Trim(), _output.Text.Trim());
+    private List<string> Names() => LibPlan.ParseNames(_name.Text);
+
+    private LibSpec SpecFor(string name) => Names().Count == 1 || IsCustom
+        ? new(name, _source.Text.Trim(), _output.Text.Trim())
+        : _kindIndex switch { 0 => LibSpec.Cartoes(name), 1 => LibSpec.Boletos(name), _ => LibSpec.Tintas(name) };
 
     private List<string> ChosenTemplates() => _templates.Where(_chosen.Contains).ToList();
 
     private JenkinsClient? NewJenkins() =>
         _jenkins.IsChecked == true ? new JenkinsClient(_settings.JenkinsUrl, _settings.JenkinsUser, _settings.Password) : null;
 
-    private async Task<List<TemplatePlan>> BuildPlansAsync(Action<int, int, string>? report, CancellationToken ct)
+    private async Task<List<TemplatePlan>> BuildPlansAsync(Action<int, int, string>? report, CancellationToken ct, IReadOnlyList<string>? only = null)
     {
-        var spec = Spec();
-        LibTemplateEditor.ValidateName(spec.Name);
+        var libs = only ?? Names();
+        if (libs.Count == 0) throw new LibEditException("Informe o nome da lib.");
+        foreach (var n in libs) LibTemplateEditor.ValidateName(n);
 
         var chosen = ChosenTemplates();
         var versions = _days.IsChecked == true ? _dayVersions : new List<string>();
@@ -609,11 +624,20 @@ public sealed class IncluirLibWindow : Window
         using var jenkins = NewJenkins();
         var plans = new List<TemplatePlan>();
         var targets = chosen.Concat(versions).ToList();
-        for (var i = 0; i < targets.Count; i++)
+        var steps = targets.Count * libs.Count;
+        var step = 0;
+        foreach (var lib in libs)
         {
-            ct.ThrowIfCancellationRequested();
-            report?.Invoke(i + 1, targets.Count, targets[i]);
-            plans.Add(await TemplateLibService.PlanAsync(targets[i], spec, _settings, jenkins, ct));
+            var spec = SpecFor(lib);
+            foreach (var target in targets)
+            {
+                ct.ThrowIfCancellationRequested();
+                step++;
+                report?.Invoke(step, steps, libs.Count > 1 ? $"{target} · {lib}" : target);
+                var plan = await TemplateLibService.PlanAsync(target, spec, _settings, jenkins, ct);
+                plan.Lib = lib;
+                plans.Add(plan);
+            }
         }
         return plans;
     }
@@ -634,6 +658,7 @@ public sealed class IncluirLibWindow : Window
         AddCount(errors, "com erro", "com erro", "DangerSoftBrush", "DangerBrush");
 
         _diffs.Clear();
+        _multi = plans.Select(p => p.Lib).Distinct().Count() > 1;
         foreach (var p in plans) _diffs[p] = LibPlan.DiffFor(p);
         _onlyChanged.Visibility = plans.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         RebuildPlanList();
@@ -665,7 +690,7 @@ public sealed class IncluirLibWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.Children.Add(Pill(label, bg, fg));
-            var name = new TextBlock { Text = p.Template, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var name = new TextBlock { Text = _multi ? $"{p.Template} · {p.Lib}" : p.Template, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);
             row.Children.Add(name);
             if (p.Ok && _diffs.TryGetValue(p, out var d))
@@ -692,7 +717,7 @@ public sealed class IncluirLibWindow : Window
     private void ShowSelectedPlan()
     {
         if (_planList.SelectedItem is not ListBoxItem { Tag: TemplatePlan p }) return;
-        _detail.Text = p.Summary;
+        _detail.Text = (_multi ? $"Lib {p.Lib}\n" : "") + p.Summary;
         if (p.Ok && _diffs.TryGetValue(p, out var d))
         {
             FillDiff(_diffBox, d);
@@ -789,7 +814,6 @@ public sealed class IncluirLibWindow : Window
         _applying = true;
         SetBusy(true, false, "Conferindo os arquivos antes de gravar…");
         UpdateStep();
-        var wrote = false;
         try
         {
             var plans = await BuildPlansAsync(null, CancellationToken.None);   // recalcula a partir do que esta em disco agora
@@ -803,9 +827,11 @@ public sealed class IncluirLibWindow : Window
             }
 
             var skipped = plans.Count - ok.Count;
+            var names = Names();
             var backupRoot = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MonitorSVN", "backups");
-            var question = LibPlan.ConfirmText(Spec().Name, false, ok.Count, skipped, _jenkins.IsChecked == true, _days.IsChecked == true, backupRoot);
+            var question = LibPlan.ConfirmText(string.Join(", ", names), false, ok.Count, skipped, _jenkins.IsChecked == true, _days.IsChecked == true, backupRoot) +
+                           (names.Count > 1 ? $"\nSão {names.Count} libs, gravadas uma de cada vez; se uma falhar, as outras continuam." : "");
             if (!MessageDialog.Confirm(this, "Confirmar alteração", question))
             {
                 SetBusy(false, false, "");
@@ -813,19 +839,45 @@ public sealed class IncluirLibWindow : Window
                 return;
             }
 
-            SetBusy(true, false, $"Gravando em {ok.Count} destino(s)…");
-            using var jenkins = NewJenkins();
-            var backup = await TemplateLibService.ApplyAsync(plans, Spec().Name, jenkins, backupRoot, CancellationToken.None);
-            wrote = true;
-            Applied = true;
+            var done = new List<(string Lib, List<string> Targets, string Backup)>();
+            var failed = new List<(string Lib, string Error)>();
+            foreach (var lib in names)
+            {
+                SetBusy(true, false, names.Count > 1 ? $"Gravando {lib} ({done.Count + failed.Count + 1} de {names.Count})…" : $"Gravando em {ok.Count} destino(s)…");
+                try
+                {
+                    // relê do disco: o que a lib anterior gravou ja conta
+                    var own = (await BuildPlansAsync(null, CancellationToken.None, new[] { lib })).Where(p => p.Ok).ToList();
+                    if (own.Count == 0) { failed.Add((lib, "nada a gravar (já existe ou não pode ser alterada)")); continue; }
+                    using var jenkins = NewJenkins();
+                    var backup = await TemplateLibService.ApplyAsync(own, lib, jenkins, backupRoot, CancellationToken.None);
+                    done.Add((lib, own.Select(p => p.Template).ToList(), backup));
+                }
+                catch (LibEditException ex) { failed.Add((lib, ex.Message)); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or ArgumentException)
+                {
+                    failed.Add((lib, "Jenkins: " + (ex is TaskCanceledException ? "tempo esgotado aguardando resposta" : ex.Message) + " (nenhum arquivo local foi alterado)"));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    failed.Add((lib, ex.Message + " (alguns arquivos podem ter sido alterados: veja os backups)"));
+                }
+            }
             SetBusy(false, false, "");
-            ClearPreview();
-            _detail.Text = "Alteração gravada. Para conferir, visualize de novo (a lib deve aparecer como “Já tem a lib”).";
-            _close.Content = "Concluir";
-            _lastReport = LibPlan.Report(Spec().Name, false, ok.Select(p => p.Template), backup, DateTime.Now);
-            History.Add(LibPlan.HistoryLine(Spec().Name, false, ok.Count, DateTime.Now));
-            _refreshHistory();
-            ShowResult($"Lib {Spec().Name} incluída em {ok.Count} pasta(s)/job(s).\nCópia dos originais: {backup}", "ok", backup);
+            if (done.Count > 0)
+            {
+                Applied = true;
+                ClearPreview();
+                _detail.Text = "Alteração gravada. Para conferir, visualize de novo (a lib deve aparecer como “Já tem a lib”).";
+                _close.Content = "Concluir";
+                _lastReport = string.Join("\r\n\r\n", done.Select(d => LibPlan.Report(d.Lib, false, d.Targets, d.Backup, DateTime.Now)));
+                foreach (var d in done) History.Add(LibPlan.HistoryLine(d.Lib, false, d.Targets.Count, DateTime.Now));
+                _refreshHistory();
+            }
+            var text = LibPlan.ApplySummary(done.Select(d => (d.Lib, d.Targets.Count)).ToList(), failed);
+            if (done.Count == 1 && failed.Count == 0) text += "\nCópia dos originais: " + done[0].Backup;
+            else if (done.Count > 0) text += "\nCópias dos originais em: " + backupRoot;
+            ShowResult(text, failed.Count == 0 ? "ok" : done.Count > 0 ? "warn" : "error", done.Count == 0 ? null : done.Count == 1 ? done[0].Backup : backupRoot);
         }
         catch (LibEditException ex)
         {

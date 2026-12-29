@@ -169,6 +169,7 @@ public static class AboutView
     [
         new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Incluir lib: várias libs de uma vez (uma por linha), gravadas uma a uma; as que falharem são listadas.",
             "Incluir/Remover lib: grupos de modelos, prévia com diff lado a lado, pendências no rodapé, confirmação com resumo e relatório.",
             "Conferência de DDL: frase-resumo, idade dos pendentes, agrupar, atalhos Hoje/Meus/Atrasados, busca com operadores, gerar scripts em lote e detalhe lado a lado.",
             "Rodar em ordem: assistente que mostra um script por vez para copiar e marcar como rodado (o app não roda nada no banco).",

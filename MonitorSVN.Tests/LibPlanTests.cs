@@ -105,4 +105,17 @@ public class LibPlanTests
         Assert.Equal("10:05 · removida libX (1 destino)", LibPlan.HistoryLine("libX", true, 1, new DateTime(2026, 12, 29, 10, 5, 0)));
         Assert.Contains("não restaura sozinho", LibPlan.RestoreText(@"C:\b"));
     }
+    [Fact]
+    public void Multiple_names_are_parsed_checked_and_summarized()
+    {
+        Assert.Equal(new[] { "libA", "libB", "libC" }, LibPlan.ParseNames("libA\r\nlibB, liba ;libC  \n"));
+        Assert.Empty(LibPlan.ParseNames("  \n "));
+        var libs = new Dictionary<string, HashSet<string>> { ["M1"] = new() { "libA" }, ["M2"] = new() };
+        var info = LibPlan.MultiNameInfoText(new[] { "libA", "libNova" }, libs, 2);
+        Assert.Contains("libA (1 de 2)", info);
+        Assert.Contains("1 de 2 libs incluídas", LibPlan.ApplySummary(new[] { ("libA", 3) }, new[] { ("libB", "erro x") }));
+        Assert.Contains("libB: erro x", LibPlan.ApplySummary(new[] { ("libA", 3) }, new[] { ("libB", "erro x") }));
+        Assert.Equal("2 libs incluídas: libA (3), libB (2).", LibPlan.ApplySummary(new[] { ("libA", 3), ("libB", 2) }, Array.Empty<(string, string)>()));
+        Assert.StartsWith("Lib libA incluída em 3", LibPlan.ApplySummary(new[] { ("libA", 3) }, Array.Empty<(string, string)>()));
+    }
 }

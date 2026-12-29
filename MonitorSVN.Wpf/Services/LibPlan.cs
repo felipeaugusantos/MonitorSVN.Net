@@ -60,6 +60,43 @@ public static class LibPlan
     public static string WhyDisabled(IEnumerable<LibCheckItem> items, string action) =>
         items.FirstOrDefault(i => !i.Ok) is { } bad ? $"{action} ainda não: {bad.Text}." : "";
 
+    // ------------------------------------------------------------ varias libs
+    /// <summary>Nomes de lib de um texto (um por linha; aceita tambem virgula, ponto e virgula e espaco), sem repetir.</summary>
+    public static List<string> ParseNames(string? text) =>
+        Regex.Split(text ?? "", @"[\s,;]+").Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Aviso do nome para varias libs: quais ja existem nos modelos e quais lembram uma lib existente.</summary>
+    public static string MultiNameInfoText(IReadOnlyList<string> names, IReadOnlyDictionary<string, HashSet<string>> libsByTemplate, int totalTemplates)
+    {
+        if (names.Count == 1) return NameInfoText(CheckName(names[0], libsByTemplate), totalTemplates);
+        var infos = names.Select(n => (n, i: CheckName(n, libsByTemplate))).ToList();
+        var parts = new List<string>();
+        var exist = infos.Where(x => x.i.ExistsIn.Count > 0).ToList();
+        if (exist.Count > 0) parts.Add("Já existe(m) nos modelos: " + string.Join(", ", exist.Select(x => $"{x.n} ({x.i.ExistsIn.Count:N0} de {totalTemplates:N0})")) + ".");
+        var sim = infos.Where(x => x.i.Similar is not null).ToList();
+        if (sim.Count > 0) parts.Add("Parecida(s): " + string.Join(", ", sim.Select(x => $"{x.n} ~ {x.i.Similar}")) + ".");
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>Texto do resultado ao gravar varias libs: as que entraram e as que falharam (cada uma e gravada separada).</summary>
+    public static string ApplySummary(IReadOnlyList<(string Lib, int Destinations)> done, IReadOnlyList<(string Lib, string Error)> failed)
+    {
+        var total = done.Count + failed.Count;
+        var sb = new StringBuilder();
+        if (failed.Count == 0)
+            sb.Append(total == 1 ? $"Lib {done[0].Lib} incluída em {done[0].Destinations:N0} pasta(s)/job(s)."
+                                 : $"{done.Count:N0} libs incluídas: " + string.Join(", ", done.Select(d => $"{d.Lib} ({d.Destinations:N0})")) + ".");
+        else
+        {
+            sb.Append($"{done.Count:N0} de {total:N0} libs incluídas");
+            if (done.Count > 0) sb.Append(": " + string.Join(", ", done.Select(d => $"{d.Lib} ({d.Destinations:N0})")));
+            sb.Append(".\nNão entraram:");
+            foreach (var f in failed) sb.Append($"\n  - {f.Lib}: {f.Error}");
+            sb.Append("\nCorrija e tente de novo só as que faltaram.");
+        }
+        return sb.ToString();
+    }
+
     // ------------------------------------------------------------ nome
     private static int Distance(string a, string b)
     {
