@@ -143,6 +143,36 @@ public class SvnQueryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_revision_range_asks_svn_newest_first_with_a_limit_and_keeps_the_search_text()
+    {
+        var steps = new List<string>();
+        var progress = new SyncProgress<(int Done, int Total, string Dir)>(p => steps.Add($"{p.Done}/{p.Total} {p.Dir}"));
+        await SvnQuery.RunAsync(new SvnClient(FakeSvn()), Settings(Dir), "frete", 30, 200, CancellationToken.None, null, null, null, 510000, 510500, progress);
+
+        var call = ArgLines().First(l => l.StartsWith("log"));
+        Assert.Contains("-r 510500:510000", call);
+        Assert.Contains("-l 200", call);
+        Assert.Contains("--search=frete", call);
+        Assert.DoesNotContain("HEAD", call);
+        Assert.Single(steps);
+        Assert.StartsWith("1/1 ", steps[0]);
+    }
+
+    [Fact]
+    public async Task A_single_revision_operator_asks_for_exactly_that_revision()
+    {
+        await SvnQuery.RunAsync(new SvnClient(FakeSvn()), Settings(Dir), "", 30, 200, CancellationToken.None, null, null, null, 507110, 507110);
+        var call = ArgLines().First(l => l.StartsWith("log"));
+        Assert.Contains("-r 507110", call);
+        Assert.DoesNotContain("-l ", call);
+    }
+
+    private sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
+
+    [Fact]
     public async Task An_empty_query_lists_the_newest_commits_without_a_search()
     {
         await SvnQuery.RunAsync(new SvnClient(FakeSvn()), Settings(Dir), "", 7, 200, CancellationToken.None);

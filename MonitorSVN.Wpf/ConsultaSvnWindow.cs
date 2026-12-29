@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Threading;
 using MonitorSVN.Models;
 using MonitorSVN.Services;
@@ -23,21 +25,24 @@ public sealed class ConsultaSvnWindow : Window
     // buscas recentes e tamanho da janela: so durante a sessao (nada e gravado)
     private static readonly List<string> s_recent = new();
     private static Size? s_lastSize;
+    private static (string Path, ListSortDirection Direction)? s_sort;   // ordem escolhida na tabela, lembrada na sessao
+    private static int s_group;                                            // 0 sem grupos, 1 por dia, 2 por versao
+    private static bool s_detailOpen = true;
 
     private readonly AppSettings _settings;
     private readonly Func<IEnumerable<LogEntry>>? _monitorEntries;
     private readonly Func<string, string?>? _goToMonitor;
     private readonly TextBox _query = new() { Height = 32, VerticalContentAlignment = VerticalAlignment.Center,
-        ToolTip = "Número da revisão (507109 ou r507109) ou um texto: procura na mensagem do commit, no autor e nos caminhos. Vazio = os commits mais novos. (Ctrl+L)" };
+        ToolTip = "Número da revisão (507109 ou r507109) ou um texto: procura na mensagem do commit, no autor e nos caminhos. Vazio = os commits mais novos. Operadores: autor:felipe versão:379.48 arquivo:.dpk msg:ddl rev:510000-510500. (Ctrl+L)" };
     private readonly Button _search = new() { Content = "Consultar", Width = 110, Height = 32, IsDefault = true, Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 32, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel _periodRow = new() { Orientation = Orientation.Horizontal };
     private readonly Dictionary<int, Button> _periodButtons = new();
-    private readonly Button _custom = new() { Content = "Escolher…", Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 12,
+    private readonly Button _custom = new() { Content = "Escolher…", Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 13,
         ToolTip = "Escolher um intervalo de datas (de / até)" };
-    private readonly Button _dirsButton = new() { Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), FontSize = 12,
+    private readonly Button _dirsButton = new() { Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), FontSize = 13,
         ToolTip = "Escolher em quais diretórios monitorados procurar" };
-    private readonly Button _help = new() { Content = "?", Width = 26, Height = 26, MinHeight = 0, Padding = new Thickness(0), FontSize = 12, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Como usar esta janela" };
+    private readonly Button _help = new() { Content = "?", Width = 26, Height = 26, MinHeight = 0, Padding = new Thickness(0), FontSize = 13, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Como usar esta janela" };
     private readonly WrapPanel _recentRow = new() { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly ProgressBar _progress = new() { Height = 3, IsIndeterminate = true, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
@@ -53,19 +58,19 @@ public sealed class ConsultaSvnWindow : Window
     private readonly TextBlock _problemText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Border _limitBanner;
     private readonly Border _problemBanner;
-    private readonly Button _loadMore = new() { Content = "Carregar mais", Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(12, 0, 0, 0), FontSize = 12 };
+    private readonly Button _loadMore = new() { Content = "Carregar mais", Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(12, 0, 0, 0), FontSize = 13 };
     private readonly TextBlock _empty = new() { HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 460 };
     private readonly Button _retry = new() { Content = "Tentar de novo", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly StackPanel _emptyPanel = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _detailTitle = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock _detailMeta = new() { FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _detailMeta = new() { FontSize = 13, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox _message = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6) };
-    private readonly TextBlock _filesLabel = new() { Text = "Arquivos alterados", FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _filesSummary = new() { FontSize = 12, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _filesLabel = new() { Text = "Arquivos alterados", FontWeight = FontWeights.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _filesSummary = new() { FontSize = 13, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox _fileSearch = new() { Height = 24, Width = 150, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Filtra os arquivos do commit pelo caminho" };
-    private readonly Button _copyFiles = new() { Content = "Copiar arquivos", Height = 24, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(6, 0, 0, 0), FontSize = 12, IsEnabled = false };
-    private readonly ListBox _fileList = new() { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12, BorderThickness = new Thickness(1), SelectionMode = SelectionMode.Extended };
+    private readonly Button _copyFiles = new() { Content = "Copiar arquivos", Height = 24, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(6, 0, 0, 0), FontSize = 13, IsEnabled = false };
+    private readonly ListBox _fileList = new() { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13, BorderThickness = new Thickness(1), SelectionMode = SelectionMode.Extended };
     private readonly TextBlock _filesNote = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 6), Visibility = Visibility.Collapsed };
     private readonly Button _diff = new() { Content = "Ver alterações", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private readonly Button _goMonitor = new() { Content = "Ver no monitor", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
@@ -91,12 +96,40 @@ public sealed class ConsultaSvnWindow : Window
     private ListCollectionView? _view;
     private DateTime _startedAt;
     private bool _busy;
+    private readonly string? _dataFolder;
+    private ConsultaPrefs _prefs = new();
+    private SearchSpec _lastSpec = SearchSpec.Empty;
+    private string? _kindFilter;
+    private string? _pendingKind;
+    private bool _hasSearched;
+    private int _progressIndex, _progressTotal;
+    private string _progressDir = "";
+    private readonly TextBlock _headline = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly WrapPanel _highlights = new() { Margin = new Thickness(0, 6, 0, 0) };
+    private readonly WrapPanel _statusChips = new() { Margin = new Thickness(0, 2, 0, 0) };
+    private readonly ComboBox _group = new() { Height = 28, MinWidth = 120, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Agrupar a tabela por dia ou por versão; clique na seta do grupo para recolher" };
+    private readonly WrapPanel _specRow = new() { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly WrapPanel _quickRow = new() { Margin = new Thickness(0, 8, 0, 0) };
+    private readonly StackPanel _extraRows = new();
+    private readonly Button _prev = new() { Content = "◀ Anterior da versão", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly Button _next = new() { Content = "Próximo da versão ▶", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly Button _copyChat = new() { Content = "Copiar linha de chat", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly Button _range = new() { Content = "Alterações entre as 2", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+    private readonly CheckBox _byFolder = new() { Content = "Por pasta", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) };
+    private readonly Button _detailToggle = new() { Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly GridSplitter _splitter = new() { Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
+        ResizeDirection = GridResizeDirection.Rows, ResizeBehavior = GridResizeBehavior.PreviousAndNext, Background = System.Windows.Media.Brushes.Transparent, Cursor = Cursors.SizeNS,
+        ToolTip = "Arraste para dar mais espaço à tabela ou ao detalhe" };
+    private readonly RowDefinition _detailRow = new() { Height = new GridLength(2, GridUnitType.Star), MinHeight = 170 };
+    private FrameworkElement? _detailBox;
 
     /// <param name="monitorEntries">Lista atual do monitor (para mostrar a situacao de cada commit); nulo = sem a coluna.</param>
     /// <param name="goToMonitor">Seleciona a revisao na lista principal; devolve uma mensagem de aviso, ou nulo se deu certo.</param>
-    public ConsultaSvnWindow(Window owner, AppSettings settings, Func<IEnumerable<LogEntry>>? monitorEntries = null, Func<string, string?>? goToMonitor = null)
+    public ConsultaSvnWindow(Window owner, AppSettings settings, Func<IEnumerable<LogEntry>>? monitorEntries = null, Func<string, string?>? goToMonitor = null, string? dataFolder = null)
     {
         _settings = settings;
+        _dataFolder = dataFolder;
+        _prefs = ConsultaView.LoadPrefs(dataFolder);
         _monitorEntries = monitorEntries;
         _goToMonitor = goToMonitor;
         _limitBanner = Banner("WarningSoftBrush", "WarningBrush", _limitText);
@@ -132,7 +165,7 @@ public sealed class ConsultaSvnWindow : Window
         _periodRow.Children.Add(periodLabel);
         foreach (var (text, days) in Periods)
         {
-            var b = new Button { Content = text, Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 12,
+            var b = new Button { Content = text, Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 13,
                 ToolTip = "Até onde olhar para trás na busca por texto e na lista dos mais novos. Não vale para o número da revisão." };
             var d = days;
             b.Click += (_, _) => { _days = d; _from = _until = null; UpdatePeriodButtons(); };
@@ -147,12 +180,12 @@ public sealed class ConsultaSvnWindow : Window
         UpdatePeriodButtons();
         UpdateDirsButton();
         var examples = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var exLabel = new TextBlock { Text = "Exemplos", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), FontSize = 12 };
+        var exLabel = new TextBlock { Text = "Exemplos", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), FontSize = 13 };
         exLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         examples.Children.Add(exLabel);
         foreach (var ex in new[] { "507109", "DDL", "fechamento" })
         {
-            var chip = new Button { Content = ex, Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 12,
+            var chip = new Button { Content = ex, Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 13,
                 FontFamily = new System.Windows.Media.FontFamily("Consolas"), ToolTip = "Preenche a busca com este exemplo" };
             var text = ex;
             chip.Click += (_, _) => { _query.Text = text; _query.Focus(); _query.CaretIndex = text.Length; };
@@ -165,7 +198,7 @@ public sealed class ConsultaSvnWindow : Window
 
         // ---- resumo, filtros, chips de versao e grafico de atividade
         _summary.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var filterLabel = new TextBlock { Text = "Filtrar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), FontSize = 12 };
+        var filterLabel = new TextBlock { Text = "Filtrar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), FontSize = 13 };
         filterLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var filterBar = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = false };
         DockPanel.SetDock(_export, Dock.Right);
@@ -173,11 +206,16 @@ public sealed class ConsultaSvnWindow : Window
         filterBar.Children.Add(filterLabel);
         filterBar.Children.Add(_filter);
         filterBar.Children.Add(_authors);
+        filterBar.Children.Add(_group);
         filterBar.Children.Add(_clearFilters);
         var summaryBox = new StackPanel { Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed };
+        _headline.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         summaryBox.Children.Add(_summary);
+        summaryBox.Children.Add(_headline);
+        summaryBox.Children.Add(_highlights);
         summaryBox.Children.Add(filterBar);
         summaryBox.Children.Add(_chips);
+        summaryBox.Children.Add(_statusChips);
         summaryBox.Children.Add(_activity);
         _summaryBox = summaryBox;
 
@@ -187,8 +225,15 @@ public sealed class ConsultaSvnWindow : Window
         revStyle.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
         _grid.SelectionMode = DataGridSelectionMode.Extended;
         _grid.Columns.Add(new DataGridTextColumn { Header = "Revisão", Binding = new Binding(nameof(SvnCommitRow.Revision)), Width = 90, ElementStyle = revStyle });
-        _grid.Columns.Add(new DataGridTextColumn { Header = "Data", Binding = new Binding(nameof(SvnCommitRow.WhenText)), Width = 120, SortMemberPath = nameof(SvnCommitRow.Timestamp) });
+        var todayStyle = new Style(typeof(TextBlock));
+        var today = new DataTrigger { Binding = new Binding(nameof(SvnCommitRow.IsToday)), Value = true };
+        today.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
+        todayStyle.Triggers.Add(today);
+        _grid.Columns.Add(new DataGridTextColumn { Header = "Data", Binding = new Binding(nameof(SvnCommitRow.WhenText)), Width = 120, SortMemberPath = nameof(SvnCommitRow.Timestamp), ElementStyle = todayStyle });
         ResumoWindow.AddColumn(_grid, "Autor", nameof(SvnCommitRow.Author), 140);
+        var countStyle = new Style(typeof(TextBlock));
+        countStyle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right));
+        _grid.Columns.Add(new DataGridTextColumn { Header = "Arq.", Binding = new Binding(nameof(SvnCommitRow.FileCount)), Width = 60, ElementStyle = countStyle });
         _grid.Columns.Add(new DataGridTemplateColumn { Header = "Versão", CellTemplate = VersionTemplate(), Width = 190, SortMemberPath = nameof(SvnCommitRow.Versions) });
         _grid.Columns.Add(new DataGridTemplateColumn { Header = "No monitor", CellTemplate = MonitorTemplate(), Width = 150, SortMemberPath = nameof(SvnCommitRow.MonitorText),
             Visibility = monitorEntries is null ? Visibility.Collapsed : Visibility.Visible });
@@ -197,6 +242,12 @@ public sealed class ConsultaSvnWindow : Window
         _grid.MinRowHeight = 32;
         _grid.VerticalAlignment = VerticalAlignment.Stretch;
         _grid.SelectionChanged += (_, _) => OnSelected();
+        _grid.GroupStyle.Add(BuildGroupStyle());
+        // a ordem escolhida no cabecalho vale para as proximas consultas da sessao
+        _grid.Sorting += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+        {
+            s_sort = _view is { SortDescriptions.Count: > 0 } v ? (v.SortDescriptions[0].PropertyName, v.SortDescriptions[0].Direction) : null;
+        }), DispatcherPriority.Background);
         _grid.MouseDoubleClick += (_, _) => CopyRevision();
         _grid.PreviewKeyDown += (_, e) =>
         {
@@ -221,6 +272,10 @@ public sealed class ConsultaSvnWindow : Window
         actions.Children.Add(_jenkins);
         actions.Children.Add(_copyRev);
         actions.Children.Add(_copyMsg);
+        actions.Children.Add(_copyChat);
+        actions.Children.Add(_range);
+        actions.Children.Add(_prev);
+        actions.Children.Add(_next);
         var detailHead = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
         detailHead.Children.Add(_detailTitle);
         detailHead.Children.Add(_detailMeta);
@@ -231,17 +286,22 @@ public sealed class ConsultaSvnWindow : Window
         _fileList.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
         _fileList.ItemTemplate = FileTemplate();
         _fileList.Height = double.NaN;
+        _fileList.ToolTip = "Duplo clique (ou Enter) abre só as alterações deste arquivo";
+        _fileList.GroupStyle.Add(new GroupStyle { HeaderTemplate = Template(
+            @"<TextBlock FontWeight=""SemiBold"" Margin=""0,6,0,2"" Foreground=""{DynamicResource TextMutedBrush}"" FontFamily=""Segoe UI""><Run Text=""{Binding Name, Mode=OneWay}""/><Run Text="" (""/><Run Text=""{Binding ItemCount, Mode=OneWay}""/><Run Text="")""/></TextBlock>") });
         _filesNote.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var msgLabel = new TextBlock { Text = "Mensagem", FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) };
+        var msgLabel = new TextBlock { Text = "Mensagem", FontWeight = FontWeights.SemiBold, FontSize = 13, Margin = new Thickness(0, 0, 0, 4) };
         msgLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filesLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filesSummary.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var filesHead = new DockPanel { Margin = new Thickness(0, 0, 0, 4), LastChildFill = true };
         DockPanel.SetDock(_copyFiles, Dock.Right);
         DockPanel.SetDock(_fileSearch, Dock.Right);
+        DockPanel.SetDock(_byFolder, Dock.Right);
         DockPanel.SetDock(_filesLabel, Dock.Left);
         filesHead.Children.Add(_copyFiles);
         filesHead.Children.Add(_fileSearch);
+        filesHead.Children.Add(_byFolder);
         filesHead.Children.Add(_filesLabel);
         filesHead.Children.Add(_filesSummary);
         var filesBox = new Grid();
@@ -268,9 +328,12 @@ public sealed class ConsultaSvnWindow : Window
         var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        Grid.SetColumn(close, 1);
+        Grid.SetColumn(_detailToggle, 1);
+        Grid.SetColumn(close, 2);
         footer.Children.Add(_status);
+        footer.Children.Add(_detailToggle);
         footer.Children.Add(close);
 
         var root = new Grid { Margin = new Thickness(20) };
@@ -282,21 +345,27 @@ public sealed class ConsultaSvnWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                       // 5 resumo, filtros e grafico
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                       // 6 avisos
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star), MinHeight = 120 }); // 7 tabela
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 170 }); // 8 detalhe
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                       // 9 rodape
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                       // 8 divisor
+        root.RowDefinitions.Add(_detailRow);                                                                           // 9 detalhe
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                       // 10 rodape
         var banners = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         banners.Children.Add(_limitBanner);
         banners.Children.Add(_problemBanner);
         Place(root, label, 0, 0);
         Place(root, bar, 0, 1);
         Place(root, options, 0, 2);
-        Place(root, _recentRow, 0, 3);
+        _extraRows.Children.Add(_specRow);
+        _extraRows.Children.Add(_quickRow);
+        _extraRows.Children.Add(_recentRow);
+        Place(root, _extraRows, 0, 3);
         Place(root, _progress, 0, 4);
         Place(root, summaryBox, 0, 5);
         Place(root, banners, 0, 6);
         Place(root, listArea, 0, 7);
-        Place(root, detail, 0, 8);
-        Place(root, footer, 0, 9);
+        Place(root, _splitter, 0, 8);
+        Place(root, detail, 0, 9);
+        Place(root, footer, 0, 10);
+        _detailBox = detail;
         // cabecalho padrao no topo; o restante ocupa o espaco que sobra
         var page = new DockPanel { LastChildFill = true };
         var head = Header("Consulta SVN", "Procura commits nos diretórios monitorados, ao vivo, por revisão ou por texto. Só lê o SVN.");
@@ -321,6 +390,21 @@ public sealed class ConsultaSvnWindow : Window
         _help.Click += (_, _) => ShowHelp();
         _copyFiles.Click += (_, _) => CopyFiles();
         _clearFilters.Click += (_, _) => ClearFilters();
+        _prev.Click += (_, _) => GoNeighbor(older: true);
+        _next.Click += (_, _) => GoNeighbor(older: false);
+        _copyChat.Click += (_, _) => CopyChat();
+        _range.Click += (_, _) => OpenRangeDiff();
+        _byFolder.Click += (_, _) => ShowFiles();
+        _detailToggle.Click += (_, _) => ToggleDetail();
+        _query.TextChanged += (_, _) => RebuildSpecChips();
+        foreach (var g in new[] { "Sem grupos", "Agrupar por dia", "Agrupar por versão" }) _group.Items.Add(g);
+        _group.SelectedIndex = Math.Clamp(s_group, 0, 2);
+        _group.SelectionChanged += (_, _) => { s_group = _group.SelectedIndex; ApplyGrouping(); };
+        _fileList.MouseDoubleClick += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(_fileList, d) is ListBoxItem) OpenFileDiff();
+        };
+        _fileList.KeyDown += (_, e) => { if (e.Key == Key.Enter && _fileList.SelectedItem is FileChange) { e.Handled = true; OpenFileDiff(); } };
         _filter.TextChanged += (_, _) => ApplyView();
         _fileSearch.TextChanged += (_, _) => ShowFiles();
         _authors.SelectionChanged += (_, _) =>
@@ -341,7 +425,15 @@ public sealed class ConsultaSvnWindow : Window
         };
         PreviewKeyDown += async (_, e) =>
         {
-            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.Alt) { e.Handled = true; GoNeighbor(older: key == Key.Left); }
+            else if (key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && Keyboard.FocusedElement is not TextBox && TryPasteRevision())
+            {
+                e.Handled = true;
+                if (!_busy) await SearchAsync();
+            }
+            else if (key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; ToggleDetail(); }
+            else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 var target = _summaryBox.Visibility == Visibility.Visible ? _filter : _query;
                 target.Focus(); target.SelectAll(); e.Handled = true;
@@ -359,6 +451,9 @@ public sealed class ConsultaSvnWindow : Window
             (_diff, "Ver as alterações do commit"), (_goMonitor, "Ver o commit na lista do monitor"), (_help, "Ajuda da Consulta SVN"),
             (_fileSearch, "Filtrar os arquivos do commit"), (_copyFiles, "Copiar a lista de arquivos"), (_custom, "Escolher um intervalo de datas"),
             (_dirsButton, "Escolher os diretórios da consulta"), (_loadMore, "Carregar mais commits"), (_clearFilters, "Limpar os filtros"),
+            (_prev, "Ir para o commit anterior da mesma versão"), (_next, "Ir para o próximo commit da mesma versão"), (_copyChat, "Copiar o commit como linha de chat"),
+            (_range, "Ver as alterações entre os dois commits selecionados"), (_byFolder, "Agrupar os arquivos por pasta"), (_group, "Agrupar a tabela"),
+            (_detailToggle, "Mostrar ou esconder o detalhe do commit"),
         })
             System.Windows.Automation.AutomationProperties.SetName(el, name);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
@@ -367,6 +462,9 @@ public sealed class ConsultaSvnWindow : Window
         ShowInitial();
         OnSelected();
         RebuildRecent();
+        RebuildQuick();
+        RebuildSpecChips();
+        ApplyDetailOpen();
         Loaded += (_, _) => _query.Focus();
         Closed += (_, _) =>
         {
@@ -594,19 +692,19 @@ public sealed class ConsultaSvnWindow : Window
         _recentRow.Children.Clear();
         _recentRow.Visibility = s_recent.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (s_recent.Count == 0) return;
-        var lbl = new TextBlock { Text = "Recentes", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), FontSize = 12 };
+        var lbl = new TextBlock { Text = "Recentes", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), FontSize = 13 };
         lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _recentRow.Children.Add(lbl);
         foreach (var t in s_recent)
         {
             var text = t;
-            var chip = new Button { Content = t.Length > 28 ? t[..27] + "…" : t, Height = 24, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 12,
+            var chip = new Button { Content = t.Length > 28 ? t[..27] + "…" : t, Height = 24, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 13,
                 ToolTip = $"Consultar de novo: {t}" };
             System.Windows.Automation.AutomationProperties.SetName(chip, "Busca recente " + t);
             chip.Click += async (_, _) => { if (_busy) return; _query.Text = text; await SearchAsync(); };
             _recentRow.Children.Add(chip);
         }
-        var clear = new Button { Content = "limpar histórico", Height = 24, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(2, 0, 0, 4), FontSize = 12,
+        var clear = new Button { Content = "limpar histórico", Height = 24, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(2, 0, 0, 4), FontSize = 13,
             BorderThickness = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent, ToolTip = "Esquece as buscas recentes desta sessão" };
         clear.SetResourceReference(Control.ForegroundProperty, "TextMutedBrush");
         clear.Click += (_, _) => { s_recent.Clear(); RebuildRecent(); };
@@ -618,11 +716,14 @@ public sealed class ConsultaSvnWindow : Window
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Text =
             "• Número (507109 ou r507109): mostra aquela revisão.\n" +
             "• Texto: procura na mensagem, no autor e nos caminhos; vazio = os commits mais novos.\n" +
+            "• Operadores: autor:felipe · versão:379.48 · arquivo:.dpk · msg:ddl · rev:510000-510500 (use aspas para várias palavras: msg:\"novo frete\"). Cada um vira um chip com ✕.\n" +
+            "• Atalhos de busca: Hoje, Meus commits, Com erro no monitor e ☆ Salvar busca (favoritos).\n" +
             "• Período, Escolher… e Diretórios limitam o que o SVN procura.\n" +
             "• Filtrar, autor, versão e o gráfico refinam o que já foi carregado (sem consultar de novo).\n" +
             "• Ver alterações abre o diff do commit; Ver no monitor seleciona a revisão na lista principal.\n" +
             "• Ctrl+clique / Shift+clique seleciona vários commits para copiar ou exportar.\n" +
-            "• Atalhos: Ctrl+L busca · Ctrl+F filtrar · F5 consultar de novo · Esc cancela ou fecha.\n" +
+            "• Duplo clique num arquivo abre só o diff dele; com 2 commits selecionados, \"Alterações entre as 2\" mostra o diff acumulado.\n" +
+            "• Atalhos: Ctrl+L busca · Ctrl+F filtrar · F5 consultar de novo · Alt+← → commit anterior/próximo da versão · Ctrl+D detalhe · Ctrl+V cola uma revisão e consulta · Esc cancela ou fecha.\n" +
             "A janela só lê o SVN: nada é gravado." };
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         var box = new Border { Child = text, Padding = new Thickness(14), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
@@ -645,14 +746,14 @@ public sealed class ConsultaSvnWindow : Window
     private void ShowInitial()
     {
         _summaryBox.Visibility = Visibility.Collapsed;
-        ShowEmpty("Digite um número de revisão (507109 ou r507109) ou um texto e clique em Consultar.\nDeixe vazio para ver os commits mais novos.");
+        ShowEmpty("Digite um número de revisão (507109 ou r507109) ou um texto e clique em Consultar.\nDeixe vazio para ver os commits mais novos.\nOperadores: autor:felipe  versão:379.48  arquivo:.dpk  msg:ddl  rev:510000-510500");
         SetStatus("");
     }
 
     private void UpdateElapsed()
     {
         var s = (int)(DateTime.Now - _startedAt).TotalSeconds;
-        SetStatus($"Consultando o SVN… {s} s");
+        SetStatus(_progressTotal > 1 ? ConsultaView.NowText(_progressIndex, _progressTotal, _progressDir, s) : $"Consultando o SVN… {s} s");
     }
 
     private string PeriodDescription() =>
@@ -671,7 +772,9 @@ public sealed class ConsultaSvnWindow : Window
         var days = _days;
         var from = _from; var until = _until;
         var dirs = _dirs?.ToList();
-        if (!more) { _lastText = text; _lastPeriodText = PeriodDescription(); }
+        if (!more) { _lastText = text; _lastSpec = SearchSpec.Parse(text); _lastPeriodText = PeriodDescription(); }
+        var spec = _lastSpec;
+        _progressTotal = 0;
         _search.IsEnabled = false;
         _cancel.Visibility = Visibility.Visible;
         _progress.Visibility = Visibility.Visible;
@@ -679,7 +782,7 @@ public sealed class ConsultaSvnWindow : Window
         _grid.ItemsSource = null;
         _rows = new();
         _view = null;
-        _versionFilter = _authorFilter = null;
+        _versionFilter = _authorFilter = _kindFilter = null;
         _bucket = null;
         _filter.Clear();
         _emptyPanel.Visibility = Visibility.Collapsed;
@@ -689,9 +792,13 @@ public sealed class ConsultaSvnWindow : Window
         UpdateElapsed();
         try
         {
-            var result = await SvnQuery.RunAsync(new SvnClient(_settings.SvnExecutable), _settings, text, days, limit, ct, dirs, from, until);
+            var progress = new Progress<(int Done, int Total, string Dir)>(p => { _progressIndex = p.Done; _progressTotal = p.Total; _progressDir = p.Dir; UpdateElapsed(); });
+            var result = await SvnQuery.RunAsync(new SvnClient(_settings.SvnExecutable), _settings, spec.ServerText ?? "", days, limit, ct, dirs, from, until,
+                spec.RevFrom, spec.RevTo, progress);
             _limit = limit;
-            _rows = _monitorEntries is null ? result.Rows : SvnView.WithMonitor(result.Rows, _monitorEntries());
+            _hasSearched = true;
+            var monitored = _monitorEntries is null ? result.Rows : SvnView.WithMonitor(result.Rows, _monitorEntries());
+            _rows = monitored.Where(r => ConsultaView.Matches(r, spec)).ToList();   // autor:, versão:, arquivo:, msg:, rev:
             ShowResult(text, result);
             RememberSearch(text);
             AppLog.Info($"Consulta SVN: '{text}' ({_lastPeriodText}, limite {limit}) -> {result.Rows.Count} commit(s), {result.Problems.Count} problema(s).");
@@ -737,8 +844,10 @@ public sealed class ConsultaSvnWindow : Window
         if (rows.Count == 0)
         {
             _summaryBox.Visibility = Visibility.Collapsed;
-            ShowEmpty(SvnQuery.TryParseRevision(text, out var r)
-                ? $"A revisão {r} não alterou nenhum dos diretórios monitorados."
+            ShowEmpty(_lastSpec.RevFrom is { } a && _lastSpec.RevTo is { } b
+                    ? (a == b ? $"A revisão {a} não alterou nenhum dos diretórios monitorados." : $"Nenhum commit nas revisões {a} a {b}.")
+                : SvnQuery.TryParseRevision(text, out var r) ? $"A revisão {r} não alterou nenhum dos diretórios monitorados."
+                : _lastSpec.HasOperators ? $"Nenhum commit encontrado {_lastPeriodText} com {string.Join(", ", _lastSpec.Tokens.Select(t => t.Label))}.\nTente tirar algum filtro (clique no ✕ do chip)."
                 : $"Nenhum commit encontrado {_lastPeriodText}.\nTente um período maior ou outro texto.");
             SetStatus(result.Problems.Count > 0 ? "A consulta falhou em algum diretório." : "Nenhum commit encontrado.");
             return;
@@ -747,8 +856,14 @@ public sealed class ConsultaSvnWindow : Window
         BuildChips(rows);
         BuildAuthors(rows);
         BuildActivity(rows);
+        BuildStatusChips(rows);
+        BuildHighlights(rows);
         _view = new ListCollectionView(_rows) { Filter = Passes };
+        ApplyGrouping();
+        ApplySort();
         _grid.ItemsSource = _view;
+        _kindFilter = _pendingKind;
+        _pendingKind = null;
         ApplyView();
         _grid.SelectedIndex = 0;
         SetStatus($"Consultado às {DateTime.Now:HH:mm} em {(int)(DateTime.Now - _startedAt).TotalSeconds} s.");
@@ -761,15 +876,16 @@ public sealed class ConsultaSvnWindow : Window
         if (o is not SvnCommitRow r) return false;
         if (_versionFilter is { } v && !r.VersionList.Contains(v)) return false;
         if (_authorFilter is { } a && !string.Equals(r.Author, a, StringComparison.OrdinalIgnoreCase)) return false;
+        if (_kindFilter is { } k && r.MonitorKind != k) return false;
         if (_bucket is { } b && (r.Timestamp.Date < b.Start || r.Timestamp.Date > b.End)) return false;
         return SvnView.Matches(r, _filter.Text);
     }
 
-    private bool AnyFilter => _versionFilter is not null || _authorFilter is not null || _bucket is not null || _filter.Text.Trim().Length > 0;
+    private bool AnyFilter => _versionFilter is not null || _authorFilter is not null || _kindFilter is not null || _bucket is not null || _filter.Text.Trim().Length > 0;
 
     private void ClearFilters()
     {
-        _versionFilter = _authorFilter = null;
+        _versionFilter = _authorFilter = _kindFilter = null;
         _bucket = null;
         _filter.Clear();
         _loadingAuthors = true;
@@ -785,7 +901,7 @@ public sealed class ConsultaSvnWindow : Window
         foreach (var (version, count) in counts.Take(10))
         {
             var v = version;
-            var chip = new Button { Content = $"{version} · {count}", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 12,
+            var chip = new Button { Content = $"{version} · {count}", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 13,
                 ToolTip = "Mostrar só os commits desta versão (clique de novo para ver todos)" };
             System.Windows.Automation.AutomationProperties.SetName(chip, $"Filtrar versão {version}: {count} commits");
             chip.Click += (_, _) => { _versionFilter = _versionFilter == v ? null : v; ApplyView(); };
@@ -794,7 +910,7 @@ public sealed class ConsultaSvnWindow : Window
         }
         if (counts.Count > 10)
         {
-            var more = new TextBlock { Text = $"+{counts.Count - 10} versões", VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Margin = new Thickness(2, 0, 0, 4) };
+            var more = new TextBlock { Text = $"+{counts.Count - 10} versões", VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(2, 0, 0, 4) };
             more.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             _chips.Children.Add(more);
         }
@@ -862,6 +978,7 @@ public sealed class ConsultaSvnWindow : Window
         var parts = new List<string>();
         if (_versionFilter is not null) parts.Add($"versão {_versionFilter}");
         if (_authorFilter is not null) parts.Add(_authorFilter);
+        if (_kindFilter is not null) parts.Add("monitor: " + ConsultaView.KindLabel(_kindFilter));
         if (_bucket is { } b) parts.Add(b.Label);
         if (_filter.Text.Trim().Length > 0) parts.Add($"“{_filter.Text.Trim()}”");
         _summary.Text = !AnyFilter
@@ -873,6 +990,14 @@ public sealed class ConsultaSvnWindow : Window
             var on = (string?)c.Tag == _versionFilter;
             if (on) c.SetResourceReference(StyleProperty, "PrimaryButton"); else c.ClearValue(StyleProperty);
         }
+        foreach (var c in _statusChips.Children.OfType<Button>())
+        {
+            if (c.Tag is not string kind) continue;
+            if (kind == _kindFilter) c.SetResourceReference(StyleProperty, "PrimaryButton"); else c.ClearValue(StyleProperty);
+        }
+        var current = _view.Cast<SvnCommitRow>().ToList();
+        _headline.Text = ConsultaView.Headline(current);
+        _headline.Visibility = _headline.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshActivity();
         if (shown == 0 && _rows.Count > 0) { ShowEmpty("Nenhum commit combina com os filtros."); _retry.Visibility = Visibility.Collapsed; }
         else if (_rows.Count > 0) _emptyPanel.Visibility = Visibility.Collapsed;
@@ -902,6 +1027,16 @@ public sealed class ConsultaSvnWindow : Window
         _copyRev.ToolTip = sel.Count == 0 ? "Selecione um commit na tabela" : sel.Count > 1 ? "Copia as revisões selecionadas, separadas por vírgula" : "Copia o número da revisão (duplo clique ou Ctrl+C)";
         _copyMsg.ToolTip = row is null ? "Selecione um commit na tabela" : "Copia a mensagem completa do commit";
         _diff.ToolTip = row is null ? "Selecione um commit na tabela" : "Mostra o que este commit mudou (svn diff), só para leitura";
+        var older = row is null ? null : ConsultaView.Neighbor(_rows, row, older: true);
+        var newer = row is null ? null : ConsultaView.Neighbor(_rows, row, older: false);
+        _prev.IsEnabled = older is not null;
+        _next.IsEnabled = newer is not null;
+        _prev.ToolTip = older is not null ? $"Vai para a r{older.Revision}, o commit anterior desta versão (Alt+←)" : row is null ? "Selecione um commit na tabela" : "Não há commit anterior desta versão neste resultado";
+        _next.ToolTip = newer is not null ? $"Vai para a r{newer.Revision}, o próximo commit desta versão (Alt+→)" : row is null ? "Selecione um commit na tabela" : "Não há commit mais novo desta versão neste resultado";
+        _copyChat.IsEnabled = sel.Count > 0;
+        _copyChat.ToolTip = "Copia uma linha por commit (revisão · versão · autor · hora · mensagem) para colar no chat ou e-mail";
+        _range.IsEnabled = sel.Count == 2;
+        _range.ToolTip = sel.Count == 2 ? "Mostra tudo o que mudou depois do commit mais antigo até o mais novo, inclusive (svn diff, só leitura)" : "Selecione 2 commits (Ctrl+clique) para ver o que mudou entre eles";
         _allFiles = new();
         if (sel.Count > 1)
         {
@@ -940,7 +1075,13 @@ public sealed class ConsultaSvnWindow : Window
         _filesNote.Text = note ?? "";
         _filesNote.Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
         var shown = SvnView.FilterFiles(_allFiles, _fileSearch.Text);
-        _fileList.ItemsSource = shown;
+        if (_byFolder.IsChecked == true && shown.Count > 0)
+        {
+            var cv = new ListCollectionView(shown);
+            cv.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FileChange.Folder)));
+            _fileList.ItemsSource = cv;
+        }
+        else _fileList.ItemsSource = shown;
         _fileList.Visibility = string.IsNullOrEmpty(note) ? Visibility.Visible : Visibility.Hidden;
         _copyFiles.IsEnabled = shown.Count > 0;
         _fileSearch.IsEnabled = _allFiles.Count > 0;
@@ -999,6 +1140,273 @@ public sealed class ConsultaSvnWindow : Window
         SetStatus(message ?? $"A revisão {row.Revision} foi selecionada na lista do monitor.");
     }
 
+    // ------------------------------------------------------------ busca: operadores, atalhos e favoritos
+
+    /// <summary>Os operadores digitados viram chips ("autor: felipe ✕"); o ✕ tira o operador do campo e consulta de novo.</summary>
+    private void RebuildSpecChips()
+    {
+        var spec = SearchSpec.Parse(_query.Text);
+        _specRow.Children.Clear();
+        _specRow.Visibility = spec.HasOperators ? Visibility.Visible : Visibility.Collapsed;
+        if (!spec.HasOperators) return;
+        var lbl = new TextBlock { Text = "Entendi", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
+        lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _specRow.Children.Add(lbl);
+        foreach (var t in spec.Tokens)
+        {
+            var token = t;
+            var chip = new Button { Content = token.Label + "  ✕", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4),
+                ToolTip = "Tirar este filtro da busca" };
+            chip.SetResourceReference(StyleProperty, "PrimaryButton");
+            System.Windows.Automation.AutomationProperties.SetName(chip, "Tirar o filtro " + token.Label);
+            chip.Click += async (_, _) =>
+            {
+                _query.Text = SearchSpec.Without(_query.Text, token);
+                if (_hasSearched && !_busy) await SearchAsync();
+            };
+            _specRow.Children.Add(chip);
+        }
+    }
+
+    private void RebuildQuick()
+    {
+        _quickRow.Children.Clear();
+        var lbl = new TextBlock { Text = "Atalhos", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
+        lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _quickRow.Children.Add(lbl);
+        Button Add(string text, string tip, Func<Task> act, string? name = null)
+        {
+            var b = new Button { Content = text, Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = tip };
+            System.Windows.Automation.AutomationProperties.SetName(b, name ?? text);
+            b.Click += async (_, _) => { if (!_busy) await act(); };
+            _quickRow.Children.Add(b);
+            return b;
+        }
+        Add("Hoje", "Os commits de hoje (com o texto do campo, se houver)", TodayAsync);
+        var mine = Add("Meus commits", _prefs.Me.Length > 0 ? $"Seus commits ({_prefs.Me}). Botão direito: trocar o usuário." : "Pergunta seu usuário do SVN uma vez e procura os seus commits", MineAsync);
+        var meMenu = new ContextMenu();
+        var change = new MenuItem { Header = "Trocar o usuário do SVN…" };
+        change.Click += (_, _) => { if (AskMe()) RebuildQuick(); };
+        meMenu.Items.Add(change);
+        mine.ContextMenu = meMenu;
+        if (_monitorEntries is not null) Add("Com erro no monitor", "Mostra só os commits que deram erro na lista do monitor", ErrorsAsync);
+        Add("☆ Salvar busca", "Guarda a busca do campo nos favoritos (arquivo " + ConsultaView.PrefsFile + " na pasta de dados do app)", () => { SaveFavorite(); return Task.CompletedTask; }, "Salvar a busca nos favoritos");
+        foreach (var f in _prefs.Favorites)
+        {
+            var text = f;
+            var fav = Add("★ " + (f.Length > 26 ? f[..25] + "…" : f), $"Consultar: {f}\nBotão direito: remover dos favoritos", () => { _query.Text = text; return SearchAsync(); }, "Favorito " + f);
+            var menu = new ContextMenu();
+            var remove = new MenuItem { Header = "Remover dos favoritos" };
+            remove.Click += (_, _) =>
+            {
+                _prefs.Favorites.RemoveAll(x => x == text);
+                if (!ConsultaView.SavePrefs(_dataFolder, _prefs)) SetStatus("Não foi possível gravar os favoritos.");
+                RebuildQuick();
+            };
+            menu.Items.Add(remove);
+            fav.ContextMenu = menu;
+        }
+    }
+
+    private async Task TodayAsync()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        _from = _until = today;
+        UpdatePeriodButtons();
+        await SearchAsync();
+    }
+
+    private bool AskMe()
+    {
+        var name = InputDialog.Prompt(this, "Meus commits", "Seu usuário no SVN (como aparece na coluna Autor, ex.: felipe.santos):", _prefs.Me);
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        _prefs.Me = name.Trim();
+        if (!ConsultaView.SavePrefs(_dataFolder, _prefs)) SetStatus("Não foi possível gravar o usuário; vale só até fechar o app.");
+        return true;
+    }
+
+    private async Task MineAsync()
+    {
+        if (_prefs.Me.Length == 0 && !AskMe()) return;
+        RebuildQuick();
+        _query.Text = SearchSpec.With(_query.Text, "autor", _prefs.Me);
+        await SearchAsync();
+    }
+
+    private async Task ErrorsAsync()
+    {
+        if (_hasSearched && _rows.Count > 0 && _view is not null)
+        {
+            _kindFilter = _kindFilter == "err" ? null : "err";
+            ApplyView();
+            return;
+        }
+        _pendingKind = "err";
+        await SearchAsync();
+    }
+
+    private void SaveFavorite()
+    {
+        var text = _query.Text.Trim();
+        if (text.Length == 0) { SetStatus("Digite uma busca no campo para salvar nos favoritos."); return; }
+        ConsultaView.AddFavorite(_prefs, text);
+        SetStatus(ConsultaView.SavePrefs(_dataFolder, _prefs) ? $"Busca salva nos favoritos: {text}" : "Favorito só até fechar o app: não foi possível gravar na pasta de dados.");
+        RebuildQuick();
+    }
+
+    private bool TryPasteRevision()
+    {
+        try
+        {
+            if (!Clipboard.ContainsText()) return false;
+            var text = Clipboard.GetText().Trim();
+            if (!SvnQuery.TryParseRevision(text, out _)) return false;
+            _query.Text = text;
+            return true;
+        }
+        catch (System.Runtime.InteropServices.COMException) { return false; }
+    }
+
+    // ------------------------------------------------------------ resumo: situacao no monitor e pontos de atencao
+
+    private void BuildStatusChips(List<SvnCommitRow> rows)
+    {
+        _statusChips.Children.Clear();
+        var counts = ConsultaView.StatusCounts(rows);
+        if (counts.Count == 0) return;
+        var lbl = new TextBlock { Text = "No monitor", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
+        lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _statusChips.Children.Add(lbl);
+        foreach (var c in counts)
+        {
+            var kind = c.Kind;
+            var chip = new Button { Content = $"{c.Label} · {c.Count}", Tag = kind, Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4),
+                ToolTip = "Mostrar só os commits nesta situação (clique de novo para ver todos)" };
+            System.Windows.Automation.AutomationProperties.SetName(chip, $"Filtrar situação no monitor {c.Label}: {c.Count} commits");
+            chip.Click += (_, _) => { _kindFilter = _kindFilter == kind ? null : kind; ApplyView(); };
+            _statusChips.Children.Add(chip);
+        }
+    }
+
+    private void BuildHighlights(List<SvnCommitRow> rows)
+    {
+        _highlights.Children.Clear();
+        foreach (var h in ConsultaView.Highlights(rows))
+        {
+            var item = h;
+            var b = new Button { Content = h.Text, Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = "Clique para filtrar por isto" };
+            System.Windows.Automation.AutomationProperties.SetName(b, "Ponto de atenção: " + h.Text);
+            b.Click += (_, _) =>
+            {
+                switch (item.Type)
+                {
+                    case "author": _authorFilter = item.Value; SyncAuthors(item.Value); break;
+                    case "version": _versionFilter = item.Value; break;
+                    case "kind": _kindFilter = item.Value; break;
+                }
+                ApplyView();
+            };
+            _highlights.Children.Add(b);
+        }
+        _highlights.Visibility = _highlights.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SyncAuthors(string? author)
+    {
+        _loadingAuthors = true;
+        foreach (var i in _authors.Items.OfType<ComboBoxItem>().Where(i => Equals(i.Tag, author))) _authors.SelectedItem = i;
+        _loadingAuthors = false;
+    }
+
+    // ------------------------------------------------------------ tabela: grupos, ordem e detalhe
+
+    private void ApplyGrouping()
+    {
+        if (_view is null) return;
+        _view.GroupDescriptions.Clear();
+        if (s_group == 1) _view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(SvnCommitRow.DayText)));
+        else if (s_group == 2) _view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(SvnCommitRow.FirstVersion)));
+    }
+
+    private void ApplySort()
+    {
+        if (_view is null || s_sort is not { } sort) return;
+        _view.SortDescriptions.Clear();
+        _view.SortDescriptions.Add(new SortDescription(sort.Path, sort.Direction));
+        foreach (var c in _grid.Columns) c.SortDirection = c.SortMemberPath == sort.Path ? sort.Direction : null;
+    }
+
+    private static GroupStyle BuildGroupStyle()
+    {
+        var exp = new FrameworkElementFactory(typeof(Expander));
+        exp.SetBinding(HeaderedContentControl.HeaderProperty, new Binding());
+        exp.SetValue(Expander.IsExpandedProperty, true);
+        exp.SetValue(HeaderedContentControl.HeaderTemplateProperty, Template(
+            @"<TextBlock FontWeight=""SemiBold"" Foreground=""{DynamicResource TextMutedBrush}"" VerticalAlignment=""Center"" Margin=""4,2""><Run Text=""{Binding Name, Mode=OneWay}""/><Run Text="" · ""/><Run Text=""{Binding ItemCount, Mode=OneWay}""/><Run Text="" commits""/></TextBlock>"));
+        exp.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+        var style = new Style(typeof(GroupItem));
+        style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(GroupItem)) { VisualTree = exp }));
+        return new GroupStyle { ContainerStyle = style };
+    }
+
+    private static DataTemplate Template(string inner) =>
+        (DataTemplate)XamlReader.Parse(
+            @"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">" + inner + "</DataTemplate>");
+
+    private void ToggleDetail()
+    {
+        s_detailOpen = !s_detailOpen;
+        ApplyDetailOpen();
+    }
+
+    private void ApplyDetailOpen()
+    {
+        var open = s_detailOpen;
+        if (_detailBox is not null) _detailBox.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        _splitter.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        _detailRow.MinHeight = open ? 170 : 0;
+        _detailRow.Height = open ? new GridLength(2, GridUnitType.Star) : GridLength.Auto;
+        _detailToggle.Content = open ? "▾ Esconder detalhe" : "▸ Mostrar detalhe";
+        _detailToggle.ToolTip = "Esconde ou mostra o painel com a mensagem e os arquivos do commit (Ctrl+D)";
+    }
+
+    private void SelectRow(SvnCommitRow row)
+    {
+        if (_view is null) return;
+        if (!_view.Contains(row)) ClearFilters();
+        _grid.SelectedItem = row;
+        _grid.ScrollIntoView(row);
+    }
+
+    private void GoNeighbor(bool older)
+    {
+        if (Current is not { } row) return;
+        var target = ConsultaView.Neighbor(_rows, row, older);
+        if (target is null) { SetStatus(older ? "Não há commit anterior desta versão neste resultado." : "Não há commit mais novo desta versão neste resultado."); return; }
+        SelectRow(target);
+        SetStatus($"r{target.Revision}: {(older ? "anterior" : "próximo")} da versão {target.Versions}.");
+    }
+
+    private void CopyChat()
+    {
+        var sel = Selected;
+        if (sel.Count == 0) return;
+        CopyText(ConsultaView.ChatText(sel), sel.Count == 1 ? "Linha de chat copiada." : $"{sel.Count} linhas de chat copiadas.");
+    }
+
+    private void OpenFileDiff()
+    {
+        if (Current is not { } row || _fileList.SelectedItem is not FileChange file) return;
+        DiffWindow.ForFile(this, _settings, row, file).Show();
+    }
+
+    private void OpenRangeDiff()
+    {
+        var sel = Selected;
+        if (sel.Count != 2) return;
+        DiffWindow.ForRange(this, _settings, sel[0], sel[1]).Show();
+    }
+
     private IReadOnlyList<SvnCommitRow> ExportRows()
     {
         var sel = Selected;
@@ -1018,6 +1426,7 @@ public sealed class ConsultaSvnWindow : Window
         }
         menu.Items.Add(Item($"Copiar revisões ({what})", () => CopyText(SvnView.RevisionsText(rows), $"{rows.Count:N0} revisões copiadas.")));
         menu.Items.Add(Item($"Copiar linhas ({what})", () => CopyText(SvnView.RowsText(rows), $"{rows.Count:N0} commits copiados.")));
+        menu.Items.Add(Item($"Copiar como linhas de chat ({what})", () => CopyText(ConsultaView.ChatText(rows), $"{rows.Count:N0} linhas de chat copiadas.")));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item($"Exportar CSV… ({what})", () => ExportCsv(rows)));
         menu.IsOpen = true;

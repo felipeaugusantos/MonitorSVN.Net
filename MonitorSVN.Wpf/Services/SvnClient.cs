@@ -61,13 +61,16 @@ public sealed class SvnClient
     /// (--search: mensagem, autor e caminhos). Traz a mensagem do commit (sem -q) e os caminhos (-v).
     /// </summary>
     public async Task<string> QueryLogAsync(string baseUrl, string dir, long? revision, string? search, DateOnly since,
-        int limit, CancellationToken ct, DateOnly? until = null)
+        int limit, CancellationToken ct, DateOnly? until = null, long? revisionTo = null)
     {
         var url = baseUrl.Trim().TrimEnd('/') + dir;
         var args = new List<string> { "log" };
         if (revision is { } r)
         {
-            args.Add("-r"); args.Add(r.ToString());
+            // faixa de revisoes (rev:A-B): do mais novo para o mais antigo, com limite; uma so: aquela revisao
+            if (revisionTo is { } t && t != r) { args.Add("-r"); args.Add($"{t}:{r}"); args.Add("-l"); args.Add(limit.ToString()); }
+            else { args.Add("-r"); args.Add(r.ToString()); }
+            if (!string.IsNullOrWhiteSpace(search)) args.Add("--search=" + search.Trim());
         }
         else
         {
@@ -85,9 +88,20 @@ public sealed class SvnClient
     }
 
     /// <summary>svn diff -c REVISAO URL: o que o commit mudou (so leitura). A URL e a base configurada, que cobre os diretorios monitorados.</summary>
-    public async Task<string> DiffAsync(string baseUrl, long revision, CancellationToken ct)
+    public Task<string> DiffAsync(string baseUrl, long revision, CancellationToken ct) =>
+        RunDiffAsync(new[] { "diff", "-c", revision.ToString(), "--non-interactive", baseUrl.Trim().TrimEnd('/') }, ct);
+
+    /// <summary>svn diff -r DE:ATE URL: tudo o que mudou depois da revisao DE ate a ATE, inclusive (so leitura).</summary>
+    public Task<string> DiffRangeAsync(string baseUrl, long from, long to, CancellationToken ct) =>
+        RunDiffAsync(new[] { "diff", "-r", $"{Math.Min(from, to)}:{Math.Max(from, to)}", "--non-interactive", baseUrl.Trim().TrimEnd('/') }, ct);
+
+    /// <summary>svn diff -c REVISAO de um arquivo so (so leitura). Arquivo apagado: olha a revisao anterior, onde ele ainda existia.</summary>
+    public Task<string> DiffFileAsync(string baseUrl, long revision, string path, string action, CancellationToken ct) =>
+        RunDiffAsync(new[] { "diff", "-c", revision.ToString(), "--non-interactive",
+            ConsultaView.RepoUrl(baseUrl, path) + "@" + (action == "D" ? revision - 1 : revision) }, ct);
+
+    private async Task<string> RunDiffAsync(string[] args, CancellationToken ct)
     {
-        var args = new[] { "diff", "-c", revision.ToString(), "--non-interactive", baseUrl.Trim().TrimEnd('/') };
         var (code, output, error) = await ProcessRunner.RunAsync(_exe, args, _timeout, ct);
         if (code != 0)
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"svn terminou com codigo {code}." : error.Trim());

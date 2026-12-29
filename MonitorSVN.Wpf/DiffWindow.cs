@@ -12,7 +12,8 @@ namespace MonitorSVN;
 public sealed class DiffWindow : Window
 {
     private readonly AppSettings _settings;
-    private readonly long _revision;
+    private readonly string _label;
+    private readonly Func<SvnClient, CancellationToken, Task<string>> _loader;
     private readonly TextBlock _stats = new() { FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
     private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly ProgressBar _progress = new() { Height = 3, IsIndeterminate = true, Margin = new Thickness(0, 8, 0, 0) };
@@ -23,13 +24,32 @@ public sealed class DiffWindow : Window
     private string _raw = "";
 
     public DiffWindow(Window owner, AppSettings settings, SvnCommitRow row)
+        : this(owner, settings, $"Alterações da r{row.Revision}", $"{row.Author} · {row.TimestampText} · {row.MessageFirstLine}",
+            (svn, ct) => svn.DiffAsync(settings.SvnUrl, row.Revision, ct), "r" + row.Revision) { }
+
+    /// <summary>O diff de um arquivo só do commit (clique duplo no arquivo, na Consulta SVN).</summary>
+    public static DiffWindow ForFile(Window owner, AppSettings settings, SvnCommitRow row, FileChange file) =>
+        new(owner, settings, $"Alterações da r{row.Revision}: {System.IO.Path.GetFileName(file.Path)}", $"{file.Path} · {row.Author} · {row.TimestampText}",
+            (svn, ct) => svn.DiffFileAsync(settings.SvnUrl, row.Revision, file.Path, file.Action, ct), $"r{row.Revision} {file.Path}");
+
+    /// <summary>Tudo o que mudou depois da revisão menor até a maior, inclusive (diff acumulado entre dois commits).</summary>
+    public static DiffWindow ForRange(Window owner, AppSettings settings, SvnCommitRow a, SvnCommitRow b)
+    {
+        var (low, high) = a.Revision <= b.Revision ? (a, b) : (b, a);
+        return new(owner, settings, $"Alterações de r{low.Revision} a r{high.Revision}",
+            $"Tudo o que mudou depois da r{low.Revision} até a r{high.Revision}, inclusive · {low.Author} → {high.Author}",
+            (svn, ct) => svn.DiffRangeAsync(settings.SvnUrl, low.Revision, high.Revision, ct), $"r{low.Revision}:r{high.Revision}");
+    }
+
+    private DiffWindow(Window owner, AppSettings settings, string title, string subtitle, Func<SvnClient, CancellationToken, Task<string>> loader, string label)
     {
         _settings = settings;
-        _revision = row.Revision;
-        StyleTool(this, $"Alterações da r{row.Revision}", 1000, 680, 640, 400);
+        _loader = loader;
+        _label = label;
+        StyleTool(this, title, 1000, 680, 640, 400);
         if (owner is not null) Owner = owner;
 
-        var head = Header($"Alterações da r{row.Revision}", $"{row.Author} · {row.TimestampText} · {row.MessageFirstLine}");
+        var head = Header(title, subtitle);
         _stats.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
@@ -106,7 +126,7 @@ public sealed class DiffWindow : Window
         _stats.Text = "Lendo as alterações no SVN…";
         try
         {
-            _raw = await new SvnClient(_settings.SvnExecutable).DiffAsync(_settings.SvnUrl, _revision, _cts.Token);
+            _raw = await _loader(new SvnClient(_settings.SvnExecutable), _cts.Token);
             var d = SvnView.ParseDiff(_raw);
             _progress.Visibility = Visibility.Collapsed;
             if (d.TotalLines == 0)
@@ -128,7 +148,7 @@ public sealed class DiffWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            AppLog.Warn($"svn diff da r{_revision} falhou.", ex);
+            AppLog.Warn($"svn diff de {_label} falhou.", ex);
             _progress.Visibility = Visibility.Collapsed;
             _stats.Text = "Não foi possível ler as alterações";
             _note.Text = ex.Message;

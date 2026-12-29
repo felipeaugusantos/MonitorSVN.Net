@@ -15,6 +15,17 @@ public sealed record SvnCommitRow(long Revision, DateTime Timestamp, string Auth
 
     public string TimestampText => Timestamp.ToString("dd/MM/yyyy HH:mm");
 
+    /// <summary>Quantos arquivos o commit alterou (coluna "Arq.").</summary>
+    public int FileCount => Paths?.Count ?? 0;
+
+    public bool IsToday => Timestamp.Date == DateTime.Today;
+
+    /// <summary>Titulo do grupo quando a lista esta agrupada por dia.</summary>
+    public string DayText => ConsultaView.DayLabel(Timestamp, DateTime.Today);
+
+    /// <summary>Titulo do grupo quando a lista esta agrupada por versao (a primeira do commit).</summary>
+    public string FirstVersion => VersionList.Count > 0 ? VersionList[0] : "Sem versão reconhecida";
+
     /// <summary>Data para a tabela: "hoje 14:32", "ontem 09:10" ou "23/12 14:32".</summary>
     public string WhenText => When(Timestamp, DateTime.Today);
 
@@ -112,23 +123,28 @@ public static class SvnQuery
     /// <param name="onlyDirectories">So estes diretorios (como estao nas configuracoes); nulo = todos.</param>
     /// <param name="from">Primeiro dia (substitui "dias para tras"); <paramref name="until"/> = ultimo dia (nulo = ate agora).</param>
     public static async Task<SvnQueryResult> RunAsync(SvnClient svn, AppSettings settings, string? text, int days,
-        int limit, CancellationToken ct, IReadOnlyCollection<string>? onlyDirectories = null, DateOnly? from = null, DateOnly? until = null)
+        int limit, CancellationToken ct, IReadOnlyCollection<string>? onlyDirectories = null, DateOnly? from = null, DateOnly? until = null,
+        long? revisionFrom = null, long? revisionTo = null, IProgress<(int Done, int Total, string Dir)>? progress = null)
     {
         var chosen = onlyDirectories is null ? settings.Directories : settings.Directories.Where(onlyDirectories.Contains).ToList();
         var dirs = chosen.Select(d => SvnLogParser.NormalizeDir(d, settings.SvnUrl)).Distinct().ToList();
         if (dirs.Count == 0) throw new InvalidOperationException("Nenhum diretório configurado para consultar.");
         if (string.IsNullOrWhiteSpace(settings.SvnUrl)) throw new InvalidOperationException("Informe a URL do SVN.");
 
-        long? revision = TryParseRevision(text, out var r) ? r : null;
+        // faixa de revisoes (rev:510000-510500) ou uma revisao so (numero no campo); o texto, se houver, vira --search
+        long? revision = revisionFrom ?? (TryParseRevision(text, out var r) ? r : null);
+        string? search = revisionFrom is not null ? text : (revision is null ? text : null);
         var since = from ?? DateOnly.FromDateTime(DateTime.Now).AddDays(-Math.Max(1, days));
         var perDir = new List<List<SvnCommitRow>>();
         var problems = new List<string>();
 
+        var index = 0;
         foreach (var dir in dirs)
         {
+            progress?.Report((++index, dirs.Count, dir));
             try
             {
-                var xml = await svn.QueryLogAsync(settings.SvnUrl, dir, revision, revision is null ? text : null, since, limit, ct, until);
+                var xml = await svn.QueryLogAsync(settings.SvnUrl, dir, revision, search, since, limit, ct, until, revisionTo);
                 string repoPath;
                 try { repoPath = await svn.RepoPathAsync(settings.SvnUrl, dir, ct); }
                 catch (InvalidOperationException) { repoPath = dir; }

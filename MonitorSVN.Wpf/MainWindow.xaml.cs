@@ -336,7 +336,7 @@ public partial class MainWindow : Window
     private void MnuConsultaSvn_Click(object sender, RoutedEventArgs e)
     {
         CollectSettings();   // usa o que esta na tela agora (URL do SVN e diretorios), mesmo sem ter sido salvo
-        OpenSingle(ref _consultaWin, () => new ConsultaSvnWindow(this, _settings, () => _entries.ToList(), SelectRevisionInList));
+        OpenSingle(ref _consultaWin, () => new ConsultaSvnWindow(this, _settings, () => _entries.ToList(), SelectRevisionInList, _store.Folder));
     }
 
     /// <summary>Seleciona na lista principal a revisao pedida pela Consulta SVN. Devolve um aviso se nao deu (filtro, grupo fechado); nulo se selecionou.</summary>

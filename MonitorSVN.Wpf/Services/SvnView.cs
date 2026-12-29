@@ -7,6 +7,9 @@ namespace MonitorSVN.Services;
 public sealed record FileChange(string Action, string Path)
 {
     public string ActionText => Action switch { "A" => "Adicionado", "M" => "Modificado", "D" => "Apagado", "R" => "Substituído", _ => Action };
+
+    /// <summary>Pasta do arquivo, para agrupar a lista.</summary>
+    public string Folder => ConsultaView.FolderOf(Path);
 }
 
 /// <summary>Uma linha do "svn diff": o texto e que tipo de linha e (para colorir).</summary>
