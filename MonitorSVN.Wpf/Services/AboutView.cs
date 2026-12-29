@@ -167,8 +167,11 @@ public static class AboutView
     /// <summary>Do mais novo para o mais antigo. A chave e a data da publicacao (AAAAMMDD), igual ao terceiro numero da versao.</summary>
     public static readonly ReleaseNote[] Notes =
     [
-        new("20261229", "Janela Sobre e Central de avisos", new[]
+        new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Rodar em ordem: assistente que mostra um script por vez para copiar e marcar como rodado (o app não roda nada no banco).",
+            "Aviso de ordem quando um script usa tabela criada por outro, comparação com a última varredura e conjuntos de versões.",
+            "Agrupar por situação, banco ou tabela, colunas opcionais, busca por tabela/situação/banco/texto e prévia do .sql por script.",
             "Sobre: resumo de saúde no Diagnóstico, verificação de conexões, salvar diagnóstico em arquivo e ver o fim do log.",
             "Sobre: dados do arquivo novo (versão, data, tamanho e SHA-256) antes de copiar a atualização.",
             "Central de avisos: texto legível no tema escuro.",

@@ -114,7 +114,7 @@ public sealed class ScriptsWindow : Window
     private string _scanServer = "";
 
     private readonly ComboBox _filter = new() { Width = 230, Height = 30, ToolTip = "Filtra a tabela e o CSV por situação. O .sql único não usa o filtro: sempre leva tudo que falta." };
-    private readonly TextBox _find = new() { Width = 260, Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Procura no nome do script (ex.: 2856), na versão e no resumo dos comandos." };
+    private readonly TextBox _find = new() { Width = 320, Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Procura no nome do script (ex.: 2856), na versão e no resumo dos comandos. Operadores: tabela:PEDIDO · situação:divergente · banco:AUTCOM · versão:48.2 · texto:DROP (Enter lê o conteúdo dos .sql)." };
     private readonly TextBlock _shown = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly ProgressBar _progress = new() { Height = 6, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 34, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
@@ -142,7 +142,8 @@ public sealed class ScriptsWindow : Window
     // memoria so da sessao (nada disso vai para as configuracoes)
     private static double s_w, s_h;
     private static int s_detailTab;
-    private static bool s_group;
+    private static int s_groupMode;
+    private static readonly HashSet<string> s_hiddenCols = new();
 
     private readonly List<FolderItem> _allFolders = new();
     private HashSet<string> _knownFolders = new(StringComparer.OrdinalIgnoreCase);
@@ -161,8 +162,22 @@ public sealed class ScriptsWindow : Window
     private readonly TextBox _full = new() { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Padding = new Thickness(8, 6, 8, 6) };
-    private readonly CheckBox _groupBox = new() { Content = "Agrupar por versão", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0),
-        ToolTip = "Agrupa a tabela por versão, com cabeçalho que recolhe." };
+    private readonly ComboBox _groupCombo = new() { Width = 170, Height = 30, Margin = new Thickness(6, 0, 0, 0),
+        ToolTip = "Agrupa a tabela com cabeçalhos que recolhem: por versão, situação, banco ou tabela principal." };
+    private readonly Button _colsBtn = new() { Content = "Colunas ▾", Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Mostra ou esconde colunas da tabela (vale até fechar o app)." };
+    private readonly Button _wizard = new() { Content = "Rodar em ordem…", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+        ToolTip = "Assistente: mostra um script por vez, na ordem certa, para copiar e rodar no Workbench. O app não roda nada no banco." };
+    private readonly Button _setSave = new() { Content = "Salvar seleção como…", Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Guarda as versões marcadas (e o banco de cada uma) com um nome. Sem senhas." };
+    private readonly Button _setMenu = new() { Content = "Conjuntos ▾", Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Aplica ou exclui um conjunto de versões salvo." };
+    private readonly TextBlock _emptyMsg = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center, MaxWidth = 520, FontSize = 14, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private Dictionary<string, string>? _prevSnap;
+    private DateTime _prevAt;
+    private string _prevKey = "";
+    private string _deltaText = "";
+    private Dictionary<string, List<ScriptDependency>> _deps = new();
+    private ScriptSearchSpec _spec = ScriptsPlan.ParseSearch("");
+    private readonly Dictionary<string, string> _texts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Button _markSel = new() { Content = "Marcar selecionados como rodados", IsEnabled = false,
         ToolTip = "Marca só os scripts selecionados na tabela como já rodados. É um registro do app: nada é executado no banco." };
     private readonly Button _helpBtn = new() { Content = "?", Width = 34, Height = 34, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Atalhos e ajuda (F1)" };
@@ -271,7 +286,7 @@ public sealed class ScriptsWindow : Window
         pillBorder.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
         var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
         pillText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ScriptRow.Status)));
-        pillText.SetValue(TextBlock.FontSizeProperty, 11.5);
+        pillText.SetValue(TextBlock.FontSizeProperty, 12.5);
         pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         pillBorder.AppendChild(pillText);
@@ -303,11 +318,25 @@ public sealed class ScriptsWindow : Window
         _grid.Columns.Insert(1, new DataGridTextColumn { Header = "⚠", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.DangerMark)), Width = 38, ElementStyle = warnStyle, SortMemberPath = nameof(ScriptRow.DangerMark) });
         _grid.Columns.Insert(4, new DataGridTextColumn { Header = "Banco", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Database)), Width = 190, SortMemberPath = nameof(ScriptRow.Database) });
         _grid.Columns.Insert(5, new DataGridTextColumn { Header = "A rodar", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.PendingCommands)), Width = 74, SortMemberPath = nameof(ScriptRow.PendingCommands) });
+        _grid.Columns.Insert(2, new DataGridTextColumn { Header = "Ordem", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.OrderMark)), Width = 86, SortMemberPath = nameof(ScriptRow.OrderMark),
+            HeaderStyle = null });
+        ApplyColumns();
         _grid.SelectionMode = DataGridSelectionMode.Extended;
         _grid.SelectionUnit = DataGridSelectionUnit.FullRow;
-        _grid.GroupStyle.Add(BuildGroupStyle());
-        _groupBox.IsChecked = s_group;
-        _groupBox.Click += (_, _) => { s_group = _groupBox.IsChecked == true; ApplyGrouping(); };
+        _grid.GroupStyle.Add(BuildGroupStyle(s_groupMode));
+        _groupCombo.ItemsSource = new[] { "Sem grupo", "Por versão", "Por situação", "Por banco", "Por tabela principal" };
+        _groupCombo.SelectedIndex = Math.Clamp(s_groupMode, 0, 4);
+        _groupCombo.SelectionChanged += (_, _) => { s_groupMode = Math.Max(0, _groupCombo.SelectedIndex); ApplyGrouping(); };
+        _colsBtn.Click += (_, _) => ShowColumnsMenu();
+        _wizard.Click += (_, _) => RunWizard();
+        _setSave.Click += (_, _) => SaveSet();
+        _setMenu.Click += (_, _) => ShowSetsMenu();
+        _find.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;   // Enter na busca nao dispara o Varrer (botao padrao)
+            if (_spec.NeedsText) _ = LoadTextsAsync();
+        };
         _vFind.TextChanged += (_, _) => _folders.Items.Refresh();
         _folders.Items.Filter = o => o is FolderItem f && ScriptsView.VersionMatches(f.Name, _vFind.Text);
         _markSel.Click += (_, _) => MarkRows(Selected());
@@ -362,6 +391,7 @@ public sealed class ScriptsWindow : Window
         _scan.ToolTip = "Varre as versões marcadas (F5)";
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         // lote: o que fazer com o resultado da varredura; o principal (Gerar .sql) por ultimo, antes de Fechar
+        right.Children.Add(_wizard);
         right.Children.Add(_markRun);
         right.Children.Add(_export);
         right.Children.Add(_sqlOpts);
@@ -378,6 +408,7 @@ public sealed class ScriptsWindow : Window
         buttons.Children.Add(right);
         ExplainDisabled(_sql, "faça uma varredura primeiro");
         ExplainDisabled(_markRun, "faça uma varredura com scripts a rodar");
+        ExplainDisabled(_wizard, "faça uma varredura com scripts a rodar");
         ExplainDisabled(_open, "selecione um script na tabela");
         ExplainDisabled(_copy, "selecione um script que ainda tenha comando a rodar");
         ExplainDisabled(_unmark, "selecione um script já marcado como rodado");
@@ -421,7 +452,7 @@ public sealed class ScriptsWindow : Window
         var vLbl = new TextBlock { Text = "Filtrar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         vLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _vCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        vBar.Children.Add(vLbl); vBar.Children.Add(_vFind); vBar.Children.Add(_vCount); vBar.Children.Add(onlyNew); vBar.Children.Add(invert);
+        vBar.Children.Add(vLbl); vBar.Children.Add(_vFind); vBar.Children.Add(_vCount); vBar.Children.Add(onlyNew); vBar.Children.Add(invert); vBar.Children.Add(_setSave); vBar.Children.Add(_setMenu);
         System.Windows.Automation.AutomationProperties.SetName(onlyNew, "Marcar só as versões novas");
         System.Windows.Automation.AutomationProperties.SetName(invert, "Inverter a marcação das versões");
         pageVersions.Children.Add(vBar);
@@ -498,7 +529,11 @@ public sealed class ScriptsWindow : Window
         filterBar.Children.Add(_find);
         filterBar.Children.Add(_shown);
         filterBar.Children.Add(_absentBtn);
-        filterBar.Children.Add(_groupBox);
+        var groupLbl = new TextBlock { Text = "Agrupar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        groupLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        filterBar.Children.Add(groupLbl);
+        filterBar.Children.Add(_groupCombo);
+        filterBar.Children.Add(_colsBtn);
         var showLbl = new TextBlock { Text = "Situação", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         showLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filterRow.Children.Add(showLbl);
@@ -556,7 +591,7 @@ public sealed class ScriptsWindow : Window
         var stepsPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         for (var i = 0; i < ScriptsView.Steps.Length; i++)
         {
-            var st = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold };
+            var st = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold };
             var sb = new Border { Child = st, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 6, 0) };
             _stepBoxes.Add((sb, st));
             stepsPanel.Children.Add(sb);
@@ -608,6 +643,9 @@ public sealed class ScriptsWindow : Window
         root.Children.Add(head);
         root.Children.Add(filterArea);
         root.Children.Add(_grid);
+        Grid.SetRow(_emptyMsg, 3);
+        _emptyMsg.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        root.Children.Add(_emptyMsg);
         root.Children.Add(splitter);
         root.Children.Add(detailBar);
         root.Children.Add(_detailTabs);
@@ -616,6 +654,7 @@ public sealed class ScriptsWindow : Window
         Content = root;
 
         SetConfigVisible(true);
+        UpdateEmpty();
         UpdateMySqlBadge();
         SetDiarioState(string.IsNullOrWhiteSpace(_dHost.Text) ? "Sem servidor" : "Não conectado", "none");
         _grid.PreviewKeyDown += (_, e) =>
@@ -646,7 +685,7 @@ public sealed class ScriptsWindow : Window
             System.Windows.Automation.AutomationProperties.SetName(el, name);
         foreach (var (el, name) in new (DependencyObject, string)[]
         {
-            (_vFind, "Filtrar versões"), (_next, "Próximo passo"), (_groupBox, "Agrupar por versão"), (_markSel, "Marcar selecionados como rodados"),
+            (_vFind, "Filtrar versões"), (_next, "Próximo passo"), (_groupCombo, "Agrupar a tabela por"), (_colsBtn, "Colunas da tabela"), (_wizard, "Rodar em ordem"), (_setSave, "Salvar seleção de versões"), (_setMenu, "Conjuntos de versões"), (_markSel, "Marcar selecionados como rodados"),
             (_helpBtn, "Atalhos e ajuda"), (_detailTabs, "Detalhe do script"), (_full, "Conteúdo completo do script"), (_cmdList, "Comandos a rodar do script"),
             (_banner, "Aviso"), (_elapsed, "Tempo da varredura"),
         })
@@ -709,7 +748,7 @@ public sealed class ScriptsWindow : Window
     {
         control.Width = double.NaN;
         control.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var l = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 8, 0, 4) };
+        var l = new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 8, 0, 4) };
         l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var sp = new StackPanel();
         sp.Children.Add(l);
@@ -814,6 +853,7 @@ public sealed class ScriptsWindow : Window
 
     private void UpdateCards()
     {
+        UpdateEmpty();
         _cards.Visibility = _rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (key, (box, count)) in _cardMap)
         {
@@ -1161,6 +1201,18 @@ public sealed class ScriptsWindow : Window
         {
             _detail.Text = ScriptsView.ConferenceText(check);
             FillCommands(check);
+            var depText = ScriptsPlan.DependencyText(ScriptsPlan.DependenciesOf(_deps, row));
+            if (depText.Length > 0)
+            {
+                var d = Muted("⛓ " + depText + ". Sem isso, estes comandos dão erro por faltar a tabela.");
+                d.FontWeight = FontWeights.SemiBold;
+                d.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+                _cmdList.Children.Insert(0, d);
+                _detail.Text = depText + "\r\n\r\n" + _detail.Text;
+            }
+            if (_spec.Texts.Count > 0 && _texts.TryGetValue(row.Path, out var found))
+                foreach (var term in _spec.Texts)
+                    if (ScriptsPlan.Snippet(found, term) is { Length: > 0 } sn) _cmdList.Children.Insert(0, Muted($"Achado no texto ({term}): {sn}"));
         }
         else
         {
@@ -1191,9 +1243,9 @@ public sealed class ScriptsWindow : Window
             try { Clipboard.SetText(c.Cmd.Text.Trim()); SetStatus("Comando copiado."); }
             catch (System.Runtime.InteropServices.ExternalException) { SetStatus("Não foi possível copiar o comando."); }
         };
-        var tag = new TextBlock { Text = c.StateText, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
+        var tag = new TextBlock { Text = c.StateText, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
         tag.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
-        var text = new TextBlock { Text = c.Cmd.Preview, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+        var text = new TextBlock { Text = c.Cmd.Preview, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13, TextWrapping = TextWrapping.Wrap };
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         var inner = new StackPanel();
         inner.Children.Add(tag);
@@ -1225,12 +1277,12 @@ public sealed class ScriptsWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _full.Text = "Não foi possível ler o script: " + ex.Message; }
     }
 
-    private static GroupStyle BuildGroupStyle()
+    private static GroupStyle BuildGroupStyle(int mode)
     {
         var exp = new FrameworkElementFactory(typeof(Expander));
         exp.SetValue(Expander.IsExpandedProperty, true);
         exp.SetValue(Control.FontWeightProperty, FontWeights.SemiBold);
-        var mb = new System.Windows.Data.MultiBinding { StringFormat = "Versão {0} — {1} script(s)" };
+        var mb = new System.Windows.Data.MultiBinding { StringFormat = mode == 1 ? "Versão {0} — {1} script(s)" : "{0} — {1} script(s)" };
         mb.Bindings.Add(new System.Windows.Data.Binding("Name"));
         mb.Bindings.Add(new System.Windows.Data.Binding("ItemCount"));
         exp.SetBinding(Expander.HeaderProperty, mb);
@@ -1244,7 +1296,9 @@ public sealed class ScriptsWindow : Window
     {
         if (_view is null) return;
         _view.GroupDescriptions.Clear();
-        if (_groupBox.IsChecked == true) _view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(ScriptRow.Version)));
+        _grid.GroupStyle.Clear();
+        _grid.GroupStyle.Add(BuildGroupStyle(s_groupMode));
+        if (ScriptsPlan.GroupProperty(s_groupMode) is { } prop) _view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(prop));
     }
 
     // ---------------------------------------------------------------- etapas, avisos e tempo
@@ -1351,6 +1405,11 @@ public sealed class ScriptsWindow : Window
             if (kind != "bad") kind = "warn";
             acts.Add(("Ver problemas", () => ShowTextWindow("Problemas da varredura", string.Join("\r\n", problems), "problemas.txt")));
         }
+        if (_deltaText.Length > 0)
+        {
+            lines.Insert(0, _deltaText);
+            if (lines.Count == 1 && compared && toRun == 0) lines.Add("Nada a rodar: os scripts já estão aplicados, marcados como rodados ou não dependem do banco.");
+        }
         if (lines.Count == 0)
         {
             if (compared && toRun == 0) ShowBanner("Nada a rodar: os scripts já estão aplicados no banco, marcados como rodados ou não dependem dele.", "ok");
@@ -1408,6 +1467,7 @@ public sealed class ScriptsWindow : Window
             _grid.Items.Refresh();
             BuildFilter(keep: true);
             _sql.IsEnabled = _rows.Any(r => r.NeedsRun() || r.HasSuggestions);
+            RefreshWizard();
             HideBanner();
             SetStatus($"Marcação desfeita: {list.Count:N0} script(s) voltaram para a lista.");
         }
@@ -1424,6 +1484,254 @@ public sealed class ScriptsWindow : Window
     }
 
     /// <summary>Mostra, por banco, o texto que sera gravado (e quantos comandos e destrutivos). So texto: nada e executado.</summary>
+    // ---------------------------------------------------------------- colunas, conjuntos, busca no conteudo e assistente
+
+    private void ApplyColumns()
+    {
+        foreach (var c in _grid.Columns)
+            if (c.Header is string h && ScriptsPlan.OptionalColumns.Contains(h))
+                c.Visibility = s_hiddenCols.Contains(h) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ShowColumnsMenu()
+    {
+        var menu = new ContextMenu { PlacementTarget = _colsBtn };
+        foreach (var name in ScriptsPlan.OptionalColumns)
+        {
+            var item = new MenuItem { Header = name, IsCheckable = true, IsChecked = !s_hiddenCols.Contains(name), StaysOpenOnClick = true };
+            item.Click += (_, _) =>
+            {
+                if (item.IsChecked) s_hiddenCols.Remove(name); else s_hiddenCols.Add(name);
+                ApplyColumns();
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void SaveSet()
+    {
+        var picked = Items.Where(i => i.Checked).ToList();
+        if (picked.Count == 0) { SetStatus("Marque as versões que formam o conjunto antes de salvar."); return; }
+        var name = InputDialog.Prompt(this, "Salvar conjunto de versões", "Nome do conjunto (ex.: Fechamento 379.48):");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        ScriptsPlan.SaveSet(_settings.ScriptsSets, name, picked.Select(i => (i.Name, i.Database)));
+        _save();
+        SetStatus($"Conjunto \"{name.Trim()}\" salvo com {picked.Count:N0} versão(ões). Guarda só os nomes das versões e o banco de cada uma, sem senhas.");
+    }
+
+    private void ShowSetsMenu()
+    {
+        var menu = new ContextMenu { PlacementTarget = _setMenu };
+        if (_settings.ScriptsSets.Count == 0)
+            menu.Items.Add(new MenuItem { Header = "Nenhum conjunto salvo: marque versões e use Salvar seleção como…", IsEnabled = false });
+        foreach (var (name, set) in _settings.ScriptsSets.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            var item = new MenuItem { Header = ScriptsPlan.SetLabel(name, set.Count) };
+            var apply = new MenuItem { Header = "Aplicar (marca essas versões)" };
+            apply.Click += (_, _) => ApplySet(name, set);
+            var del = new MenuItem { Header = "Excluir este conjunto" };
+            del.Click += (_, _) => { _settings.ScriptsSets.Remove(name); _save(); SetStatus($"Conjunto \"{name}\" excluído."); };
+            item.Items.Add(apply);
+            item.Items.Add(del);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void ApplySet(string name, Dictionary<string, string> set)
+    {
+        var missing = set.Keys.Where(v => !_allFolders.Any(f => f.Name.Equals(v, StringComparison.OrdinalIgnoreCase))).ToList();
+        foreach (var f in _allFolders)
+        {
+            var hit = set.TryGetValue(f.Name, out var db);
+            f.Checked = hit;
+            if (hit) f.Database = db ?? "";
+        }
+        _folders.Items.Refresh();
+        UpdateVersionCounter();
+        UpdateSteps();
+        SetStatus($"Conjunto \"{name}\" aplicado: {set.Count - missing.Count:N0} versão(ões) marcada(s)" + (missing.Count > 0 ? $"; não existem nesta pasta: {string.Join(", ", missing)}." : "."));
+    }
+
+    private void UpdateEmpty()
+    {
+        var shown = _view is null ? 0 : _view.Cast<object>().Count();
+        var t = ScriptsPlan.EmptyText(_scanned, _rows.Count, shown, !_scan.IsEnabled);
+        _emptyMsg.Text = t;
+        _emptyMsg.Visibility = t.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async Task LoadTextsAsync()
+    {
+        if (!_scan.IsEnabled || _rows.Count == 0) return;
+        var todo = _rows.Where(r => !r.Duplicate && !_texts.ContainsKey(r.Path)).ToList();
+        if (todo.Count == 0) { ApplyFilter(); return; }
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        _progress.Visibility = Visibility.Visible;
+        _progress.IsIndeterminate = false;
+        _progress.Maximum = todo.Count;
+        _progress.Value = 0;
+        _cancel.Visibility = Visibility.Visible;
+        var got = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+        var done = 0;
+        IProgress<int> progress = new Progress<int>(n => { _progress.Value = n; SetStatus($"Lendo o conteúdo dos .sql: {n:N0} de {todo.Count:N0}…"); });
+        try
+        {
+            await Task.Run(() => Parallel.ForEach(todo, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, r =>
+            {
+                try { var t = r.ReadText(); got[r.Path] = t.Length > 200000 ? t[..200000] : t; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { got[r.Path] = ""; }
+                var n = Interlocked.Increment(ref done);
+                if (n % 25 == 0 || n == todo.Count) progress.Report(n);
+            }), ct);
+            foreach (var kv in got) _texts[kv.Key] = kv.Value;
+            SetStatus($"Conteúdo de {todo.Count:N0} script(s) lido: a busca texto: já vale para todos.");
+        }
+        catch (OperationCanceledException)
+        {
+            foreach (var kv in got) _texts[kv.Key] = kv.Value;
+            SetStatus("Leitura cancelada: a busca texto: usa só o que já foi lido.");
+        }
+        finally
+        {
+            _progress.Visibility = Visibility.Collapsed;
+            _cancel.Visibility = Visibility.Collapsed;
+            ApplyFilter();
+        }
+    }
+
+    private void RefreshWizard() =>
+        _wizard.IsEnabled = _scanned && _scanDatabases.Count > 0 && ScriptsPlan.RunQueue(_rows, _incUnverif.IsChecked == true).Count > 0;
+
+    /// <summary>Marca um script como rodado (so o registro do app); devolve false se nao deu.</summary>
+    private bool MarkOne(ScriptRow r)
+    {
+        if (r.Database is not { } db || r.RunMark is not null || r.Duplicate) return false;
+        try
+        {
+            _runStore.Mark(_scanServer, db, new[] { r }, DateTime.Now);
+            var rows = RowsOf(db);
+            _runStore.Apply(_scanServer, db, rows);
+            ScriptChecker.MarkRepeated(rows);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetStatus("Não foi possível gravar o registro: " + ex.Message);
+            return false;
+        }
+        AppLog.Info($"Script marcado como rodado em {_scanServer} / {db}: {r.Name}.");
+        _grid.Items.Refresh();
+        BuildFilter(keep: true);
+        _sql.IsEnabled = _rows.Any(x => x.NeedsRun() || x.HasSuggestions);
+        RefreshWizard();
+        UpdateRowButtons();
+        UpdateSteps();
+        return true;
+    }
+
+    private static string CommandText(SqlCommand c)
+    {
+        var t = c.Text.Trim();
+        return c.Delimiter is null ? (t.EndsWith(';') ? t : t + ";") : $"DELIMITER {c.Delimiter}\r\n{t}\r\n{c.Delimiter}\r\nDELIMITER ;";
+    }
+
+    /// <summary>Assistente "Rodar em ordem": um script por vez; o app so copia o texto e guarda o registro, nada vai ao banco.</summary>
+    private void RunWizard()
+    {
+        var include = _incUnverif.IsChecked == true;
+        var queue = ScriptsPlan.RunQueue(_rows, include);
+        if (queue.Count == 0) { SetStatus("Nada na fila: nenhum script tem comando a rodar."); return; }
+        var total = queue.Count;
+        var at = 0;
+        var marked = 0;
+        var win = new Window
+        {
+            Title = "Rodar em ordem", Owner = this, Width = 880, Height = 640, ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = FontFamily, FontSize = 13
+        };
+        win.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        win.SetResourceReference(ForegroundProperty, "TextBrush");
+        ThemeManager.Attach(win);
+        var head = new TextBlock { FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var meta = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+        meta.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var dep = new TextBlock { Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
+        dep.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        var bar = new ProgressBar { Height = 8, Margin = new Thickness(0, 10, 0, 10), Maximum = total };
+        var box = new TextBox
+        {
+            IsReadOnly = true, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6)
+        };
+        System.Windows.Automation.AutomationProperties.SetName(box, "Comandos do script atual");
+        var note = new TextBlock { Text = "Copie os comandos, cole no Workbench e rode lá. Depois marque como rodado para ir ao próximo. O app não roda nada no banco: a marca é só um registro neste computador.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+        note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var copy = new Button { Content = "Copiar comandos", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+        var markNext = new Button { Content = "Marcar como rodado e ir para o próximo", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        markNext.SetResourceReference(StyleProperty, "PrimaryButton");
+        var skip = new Button { Content = "Pular", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+        var closeBtn = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true };
+        ExplainDisabled(markNext, "este script não tem banco definido");
+
+        void Show()
+        {
+            _deps = ScriptsPlan.Dependencies(_rows);
+            if (at >= queue.Count)
+            {
+                head.Text = "Fila concluída";
+                meta.Text = $"{marked:N0} script(s) marcado(s) como rodados. Varra de novo para conferir com o banco.";
+                dep.Text = "";
+                box.Text = "";
+                bar.Value = total;
+                copy.IsEnabled = markNext.IsEnabled = skip.IsEnabled = false;
+                return;
+            }
+            var r = queue[at];
+            bar.Value = at;
+            head.Text = $"{ScriptsPlan.QueueProgress(at + 1, total)} · {r.Name}";
+            meta.Text = $"Versão {r.Version} · banco {r.Database ?? "(sem banco)"} · {ScriptsView.PendingCommands(r):N0} comando(s) a rodar";
+            dep.Text = ScriptsPlan.DependencyText(ScriptsPlan.DependenciesOf(_deps, r));
+            var cmds = r.Check is null ? new List<CheckedCommand>() : ScriptsView.ToRun(r.Check, include);
+            var text = string.Join("\r\n\r\n", cmds.Select(c => (c.Danger is not null ? "-- ATENCAO: " + ScriptScanner.Ascii(c.Danger) + "\r\n" : "") + CommandText(c.Cmd)));
+            if (r.Check is not null && r.Check.Commands.Any(c => c.PendingTableAbsent))
+                text += (text.Length > 0 ? "\r\n\r\n" : "") + "-- Estes comandos usam tabela que ainda não existe (rode antes o script indicado acima):\r\n" +
+                        string.Join("\r\n", r.Check.Commands.Where(c => c.PendingTableAbsent).Select(c => "-- " + c.Cmd.Preview));
+            box.Text = text;
+            copy.IsEnabled = cmds.Count > 0;
+            markNext.IsEnabled = r.Database is not null;
+            skip.IsEnabled = true;
+        }
+
+        copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(box.Text); copy.Content = "Copiado"; }
+            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "Não copiou"; }
+        };
+        markNext.Click += (_, _) => { if (MarkOne(queue[at])) marked++; at++; copy.Content = "Copiar comandos"; Show(); };
+        skip.Click += (_, _) => { at++; copy.Content = "Copiar comandos"; Show(); };
+        var top = new StackPanel();
+        top.Children.Add(head); top.Children.Add(meta); top.Children.Add(dep); top.Children.Add(bar);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+        buttons.Children.Add(copy); buttons.Children.Add(markNext); buttons.Children.Add(skip); buttons.Children.Add(closeBtn);
+        var lower = new StackPanel();
+        lower.Children.Add(note); lower.Children.Add(buttons);
+        var grid = new Grid { Margin = new Thickness(16) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(box, 1); Grid.SetRow(lower, 2);
+        grid.Children.Add(top); grid.Children.Add(box); grid.Children.Add(lower);
+        win.Content = grid;
+        Show();
+        win.ShowDialog();
+        SetStatus($"Assistente: {marked:N0} de {total:N0} script(s) marcado(s) como rodados (só o registro; nada foi executado no banco).");
+        RefreshWizard();
+    }
+
     private bool ConfirmSqlPreview(List<(string? Db, byte[] Data)> outputs)
     {
         var win = new Window
@@ -1438,6 +1746,7 @@ public sealed class ScriptsWindow : Window
         tabs.SetResourceReference(StyleProperty, "PageTabs");
         tabs.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "PageTab");
         var texts = new List<string>();
+        var sectionText = new List<Func<string>>();
         foreach (var (db, data) in outputs)
         {
             var text = DecodeSql(data).TrimStart('\uFEFF');
@@ -1451,13 +1760,60 @@ public sealed class ScriptsWindow : Window
                 Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Padding = new Thickness(8, 6, 8, 6)
             };
             System.Windows.Automation.AutomationProperties.SetName(box, "Prévia do .sql de " + (db ?? "sem banco"));
-            tabs.Items.Add(new TabItem { Header = ScriptsView.PreviewTitle(db, cmds, danger), Content = box });
+            var sections = ScriptsPlan.PreviewSections(text);
+            var list = new ListBox { Width = 290, Margin = new Thickness(0, 0, 8, 0) };
+            System.Windows.Automation.AutomationProperties.SetName(list, "Scripts do .sql");
+            var onlyBad = new CheckBox { Content = "Só destrutivos (DROP, TRUNCATE, DELETE)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
+            var info = new TextBlock { Text = ScriptsPlan.VerbText(ScriptsPlan.VerbCounts(text)), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            info.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            var texts2 = new List<string>();
+            void Fill()
+            {
+                var only = onlyBad.IsChecked == true;
+                list.Items.Clear();
+                texts2.Clear();
+                void Add(string label, string body, bool bad)
+                {
+                    var li = new ListBoxItem { Content = label };
+                    if (bad) li.SetResourceReference(ForegroundProperty, "DangerBrush");
+                    list.Items.Add(li);
+                    texts2.Add(body);
+                }
+                Add($"Tudo · {cmds:N0} comando(s)" + (danger > 0 ? $" · ⚠ {danger:N0}" : ""), only ? ScriptsPlan.OnlyDestructive(text) : shown, danger > 0);
+                foreach (var s in sections)
+                {
+                    if (only && s.Destructive == 0) continue;
+                    Add($"{s.Title} · {s.Commands:N0} cmd" + (s.Destructive > 0 ? $" · ⚠ {s.Destructive:N0}" : ""), only ? ScriptsPlan.OnlyDestructive(s.Text) : s.Text, s.Destructive > 0);
+                }
+                list.SelectedIndex = 0;
+            }
+            list.SelectionChanged += (_, _) => { if (list.SelectedIndex >= 0 && list.SelectedIndex < texts2.Count) box.Text = texts2[list.SelectedIndex]; };
+            onlyBad.Click += (_, _) => Fill();
+            Fill();
+            var topBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
+            DockPanel.SetDock(onlyBad, Dock.Right);
+            topBar.Children.Add(onlyBad);
+            topBar.Children.Add(info);
+            var body = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(topBar, Dock.Top);
+            DockPanel.SetDock(list, Dock.Left);
+            body.Children.Add(topBar);
+            body.Children.Add(list);
+            body.Children.Add(box);
+            sectionText.Add(() => box.Text);
+            tabs.Items.Add(new TabItem { Header = ScriptsView.PreviewTitle(db, cmds, danger), Content = body });
         }
         var note = new TextBlock { Text = "Esta é só a prévia do texto que será gravado. Nada é executado em nenhum banco: você roda o arquivo no Workbench.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var ok = new Button { Content = "Gravar…", Height = 34, Padding = new Thickness(18, 0, 18, 0), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         var copy = new Button { Content = "Copiar este", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+        var copySec = new Button { Content = "Copiar esta seção", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+        copySec.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(sectionText[Math.Max(0, tabs.SelectedIndex)]()); copySec.Content = "Copiado"; }
+            catch (System.Runtime.InteropServices.ExternalException) { copySec.Content = "Não copiou"; }
+        };
         var cancel = new Button { Content = "Cancelar", Width = 90, Height = 34, IsCancel = true };
         var result = false;
         ok.Click += (_, _) => { result = true; win.Close(); };
@@ -1468,7 +1824,7 @@ public sealed class ScriptsWindow : Window
             catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "Não copiou"; }
         };
         var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-        bar.Children.Add(copy); bar.Children.Add(ok); bar.Children.Add(cancel);
+        bar.Children.Add(copySec); bar.Children.Add(copy); bar.Children.Add(ok); bar.Children.Add(cancel);
         var grid = new Grid { Margin = new Thickness(16) };
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -1573,6 +1929,8 @@ public sealed class ScriptsWindow : Window
         _scanDatabases = new();
         _scanServer = $"{host.Trim()}:{port}";
         _exported = new();
+        _texts.Clear();
+        _deltaText = "";
         _markRun.IsEnabled = false;
         _absent = new();
         _absentBtn.IsEnabled = false;
@@ -1633,7 +1991,8 @@ public sealed class ScriptsWindow : Window
                     IProgress<int> progress = new Progress<int>(n =>
                     {
                         _progress.Value = n;
-                        SetStatus($"Conferindo os scripts com o banco {db}: {n:N0} de {total:N0}…");
+                        var eta = ScriptsPlan.Remaining(n, total, _watch.Elapsed);
+                        SetStatus($"Conferindo os scripts com o banco {db}: {n:N0} de {total:N0}" + (eta.Length > 0 ? " · " + eta : "") + "…");
                     });
                     // vários scripts ao mesmo tempo: a leitura pela rede é o que demora, e o schema só é lido uma vez por banco
                     await Task.Run(() =>
@@ -1664,6 +2023,12 @@ public sealed class ScriptsWindow : Window
                 _creates = await Task.Run(() => ScriptScanner.FindCreates(root, sub, wanted, problems, null, ct), ct);
             }
             _scanned = true;
+            _deps = ScriptsPlan.Dependencies(_rows);
+            foreach (var dr in _rows) dr.OrderMark = ScriptsPlan.DependenciesOf(_deps, dr).Count > 0 ? "⛓ depende" : "";
+            var snapNow = ScriptsPlan.Snapshot(_rows);
+            var snapKey = string.Join("|", chosen.OrderBy(c => c, StringComparer.OrdinalIgnoreCase)) + "#" + string.Join("|", dbNames);
+            _deltaText = _prevSnap is not null && _prevKey == snapKey ? ScriptsPlan.DeltaText(ScriptsPlan.Compare(_prevSnap, snapNow), DateTime.Now - _prevAt) : "";
+            _prevSnap = snapNow; _prevAt = DateTime.Now; _prevKey = snapKey;
             _grid.ItemsSource = _rows;
             _view = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows);
             _view.Filter = Matches;
@@ -1679,6 +2044,7 @@ public sealed class ScriptsWindow : Window
             _csvCmd.IsEnabled = dbNames.Count > 0 && _rows.Count > 0;
             _absentBtn.IsEnabled = _absent.Count > 0;
             _sql.IsEnabled = toRun > 0 || _rows.Any(r => r.HasSuggestions);
+            RefreshWizard();
             _detail.Text = "";
             SetConfigVisible(false);
             AppLog.Info($"Scripts a rodar: {_rows.Count} em {chosen.Count} versão(ões), {toRun} a rodar, {problems.Count} problema(s).");
@@ -1761,18 +2127,19 @@ public sealed class ScriptsWindow : Window
         if (SelectedDivergence is { } dk && !r.DivergenceKinds.Contains(dk)) return false;
         if (_dangerOnly.IsChecked == true && !r.HasDanger) return false;
         if (SelectedStatus is { } st && r.Status != st) return false;
-        var q = _find.Text.Trim();
-        return q.Length == 0
-               || r.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
-               || r.Version.Contains(q, StringComparison.OrdinalIgnoreCase)
-               || r.Summary.Contains(q, StringComparison.OrdinalIgnoreCase);
+        if (_spec.IsEmpty) return true;
+        string? tx = null;
+        if (_spec.NeedsText) _texts.TryGetValue(r.Path, out tx);
+        return ScriptsPlan.Matches(r, _spec, tx);
     }
 
     private void ApplyFilter()
     {
+        _spec = ScriptsPlan.ParseSearch(_find.Text);
         if (_view is null) return;
         _view.Refresh();
         _shown.Text = $"mostrando {_view.Cast<object>().Count():N0} de {_rows.Count:N0}";
+        if (_spec.NeedsText && _rows.Any(r => !r.Duplicate && !_texts.ContainsKey(r.Path))) _shown.Text += " · Enter lê o conteúdo dos .sql";
         UpdateCards();
         UpdateFilterButton();
     }
@@ -1832,6 +2199,7 @@ public sealed class ScriptsWindow : Window
             _exported = _exported.Except(source).ToList();
             _markRun.IsEnabled = _exported.Any(r => r.Database is not null);
             _sql.IsEnabled = _rows.Any(r => r.NeedsRun() || r.HasSuggestions);
+            RefreshWizard();
             UpdateRowButtons();
             UpdateSteps();
             ShowUndo(undoList, count);
@@ -1854,6 +2222,7 @@ public sealed class ScriptsWindow : Window
             BuildFilter(keep: true);
             _unmark.IsEnabled = false;
             _sql.IsEnabled = _rows.Any(r => r.NeedsRun() || r.HasSuggestions);
+            RefreshWizard();
             SetStatus($"{row.Name}: marca de rodado removida.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -99,6 +99,6 @@ public static class ScriptsView
 
     public static string HelpText() =>
         "F5 — Varrer\r\nCtrl+G — Gerar .sql único (mostra na tela antes de gravar)\r\nCtrl+Shift+C — Copiar os comandos dos scripts selecionados\r\n" +
-        "Enter — Abrir o script selecionado\r\nCtrl+F — Buscar na tabela\r\nCtrl+clique / Shift+clique — selecionar vários scripts\r\n\r\n" +
+        "Enter — Abrir o script selecionado\r\nCtrl+F — Buscar na tabela (operadores: tabela:PEDIDO, situação:divergente, banco:…, versão:…, texto:DROP + Enter)\r\nCtrl+clique / Shift+clique — selecionar vários scripts\r\n\r\n" +
         "Nada aqui roda comando no banco: o app só lê a estrutura e gera texto para você rodar no Workbench. \"Marcar como rodados\" é só um registro neste computador.";
 }

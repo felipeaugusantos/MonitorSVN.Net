@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using MonitorSVN.Models;
 using MonitorSVN.Services;
 using Xunit;
@@ -64,6 +64,65 @@ public class ScriptsWindowTests
                     }
                 }
                 Walk(w);
+                w.Close();
+            });
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void Grouping_search_columns_and_sets_work_on_loaded_rows()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "msvn_sw_" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(dir, "versoes");
+        Directory.CreateDirectory(Path.Combine(root, "1.1", "SCRIPTS"));
+        Directory.CreateDirectory(Path.Combine(root, "1.2", "SCRIPTS"));
+        try
+        {
+            Sta(() =>
+            {
+                var settings = new AppSettings { ScriptsRoot = root };
+                var w = new ScriptsWindow(null!, settings, () => { }, new ScriptsRunStore(dir));
+                w.Measure(new Size(1000, 900));
+                w.Arrange(new Rect(0, 0, 1000, 900));
+                w.UpdateLayout();
+                w.ShowActivated = false;
+                w.Show();
+                var t = typeof(ScriptsWindow);
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var rows = new List<ScriptRow>();
+                foreach (var (v, n, sql) in new[] { ("1.1", 1, "ALTER TABLE PEDIDO ADD COLUMN A INT;"), ("1.2", 2, "CREATE TABLE PEDIDO (ID INT);") })
+                {
+                    var r = new ScriptRow(v, $"SCRIPT_{n}.sql", sql.Length, Path.Combine(root, v, "SCRIPTS", $"SCRIPT_{n}.sql"), n, false) { Database = "B" };
+                    r.Check = ScriptChecker.Check(sql, new DbSchema());
+                    rows.Add(r);
+                }
+                t.GetField("_rows", F)!.SetValue(w, rows);
+                t.GetField("_scanned", F)!.SetValue(w, true);
+                var grid = (System.Windows.Controls.DataGrid)t.GetField("_grid", F)!.GetValue(w)!;
+                grid.ItemsSource = rows;
+                var view = System.Windows.Data.CollectionViewSource.GetDefaultView(rows);
+                t.GetField("_view", F)!.SetValue(w, view);
+                view.Filter = (Func<object, bool>)Delegate.CreateDelegate(typeof(Func<object, bool>), w, t.GetMethod("Matches", F)!) is { } f ? new Predicate<object>(f) : null;
+                var combo = (System.Windows.Controls.ComboBox)t.GetField("_groupCombo", F)!.GetValue(w)!;
+                foreach (var mode in new[] { 1, 2, 3, 4, 0 })
+                {
+                    combo.SelectedIndex = mode;
+                    Assert.Equal(mode == 0 ? 0 : 1, view.GroupDescriptions.Count);
+                }
+                var find = (System.Windows.Controls.TextBox)t.GetField("_find", F)!.GetValue(w)!;
+                find.Text = "tabela:PEDIDO versão:1.2";
+                Assert.Single(view.Cast<object>());
+                find.Text = "texto:DROP";
+                Assert.Empty(view.Cast<object>());
+                find.Text = "";
+                Assert.Equal(2, view.Cast<object>().Count());
+                t.GetMethod("ApplySet", F)!.Invoke(w, new object[] { "x", new Dictionary<string, string> { ["1.2"] = "BANCO_X", ["9.9"] = "" } });
+                var folders = (System.Collections.IEnumerable)t.GetField("_allFolders", F)!.GetValue(w)!;
+                var checkedNames = folders.Cast<object>().Where(o => (bool)o.GetType().GetProperty("Checked")!.GetValue(o)!)
+                    .Select(o => (string)o.GetType().GetProperty("Name")!.GetValue(o)!).ToList();
+                Assert.Equal(new[] { "1.2" }, checkedNames);
+                t.GetMethod("RefreshWizard", F)!.Invoke(w, null);
                 w.Close();
             });
         }

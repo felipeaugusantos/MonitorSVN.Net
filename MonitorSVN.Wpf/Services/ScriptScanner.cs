@@ -25,6 +25,13 @@ public sealed record ScriptRow(string Version, string Name, long Size, string Pa
     public bool NeedsRun(bool includeUnverifiable = true) => !Duplicate && RunMark is null && (Check?.NeedsRun(includeUnverifiable) ?? true);
     public string Summary => Duplicate ? "" : RunMark is not null ? $"marcado como rodado em {RunMark.At:dd/MM/yyyy HH:mm}" : Check?.Summary ?? "";
     public string SizeText => Size.ToString("N0");
+    /// <summary>Banco da versao, para agrupar.</summary>
+    public string DatabaseText => string.IsNullOrEmpty(Database) ? "(sem banco)" : Database;
+    /// <summary>Tabela mais usada pelos comandos pendentes, para agrupar.</summary>
+    public string MainTable => ScriptsPlan.MainTable(this);
+    public string MainTableText => MainTable.Length == 0 ? "(sem tabela)" : MainTable;
+    /// <summary>Marca da coluna Ordem: o script usa tabela que outro script pendente cria.</summary>
+    public string OrderMark { get; set; } = "";
     /// <summary>Comandos que ainda faltam rodar neste script (coluna da tabela).</summary>
     public int PendingCommands => ScriptsView.PendingCommands(this);
     /// <summary>Aviso visual (junto de texto) de que ainda ha comando destrutivo.</summary>

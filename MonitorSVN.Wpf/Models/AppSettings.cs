@@ -89,6 +89,8 @@ public sealed class AppSettings
     public bool ScriptsCompareNullDefault { get; set; }
     /// <summary>Confere INSERT/UPDATE/DELETE com SELECT no banco (so leitura).</summary>
     public bool ScriptsCheckData { get; set; } = true;
+    /// <summary>Conjuntos de versoes salvos (Scripts a rodar): nome -> versao -> banco (vazio = automatico). Sem senhas.</summary>
+    public Dictionary<string, Dictionary<string, string>> ScriptsSets { get; set; } = new();
 
     /// <summary>A cada varredura, confere nos bancos modelo se os scripts DDL dos reqs commitados ja foram aplicados (so leitura).</summary>
     public bool DdlWatchEnabled { get; set; } = true;

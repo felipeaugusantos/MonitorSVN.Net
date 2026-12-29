@@ -185,6 +185,23 @@ a prévia só mostra o texto, e "marcar como rodados" é um registro local do ap
 não lidos, pasta sem .sql) aparecem em faixa com ação; a varredura mostra o tempo decorrido e o Cancelar.
 Atalhos: **F5** varrer, **Ctrl+G** gerar .sql, **Ctrl+Shift+C** copiar comandos, **Enter** abrir, **F1** ajuda.
 
+**Novidades da tela.**
+- **Rodar em ordem…**: assistente com um script por vez (versão mais antiga primeiro, depois o número; quem cria uma tabela
+  vem antes de quem a usa). Mostra banco, comandos e a barra "7 de 23"; **Copiar comandos**, cole no Workbench e
+  **Marcar como rodado e ir para o próximo**. O app não roda nada: só copia texto e guarda o registro local.
+- **Ordem e dependências**: a coluna *Ordem* (⛓ depende) e o detalhe avisam "Rode antes: SCRIPT_X (cria TABELA)".
+  O .sql único **não** é reordenado por isso.
+- **Desde a última varredura**: ao varrer de novo as mesmas versões e bancos, o aviso conta novos, que viraram *Já
+  aplicado* e que mudaram de situação; o progresso mostra o tempo restante estimado. Cada varredura relê tudo.
+- **Conjuntos de versões**: *Salvar seleção como…* e *Conjuntos ▾* guardam as versões marcadas e o banco de cada uma
+  (`ScriptsSets` em `settings.json`, sem senhas).
+- **Agrupar** por versão, situação, banco ou tabela principal; **Colunas ▾** esconde Banco, A rodar, Tamanho e Comandos
+  (vale até fechar o app).
+- **Busca**: além do texto livre, `tabela:PEDIDO`, `situação:divergente`, `banco:…`, `versão:…` e `texto:DROP`
+  (Enter lê o conteúdo dos .sql, com Cancelar; o trecho achado aparece no detalhe).
+- **Prévia do .sql**: lista de scripts à esquerda (destrutivos em vermelho) e comandos à direita, contagem por tipo
+  (ALTER, INSERT, DROP…), **Só destrutivos** e **Copiar esta seção**.
+
 - **Pasta das versões.** Informe (ou use **Procurar…**) a pasta que tem **uma subpasta por versão**, por exemplo
   `\\servidor\Modem\VERSOES\379_Versoes\379.48.02\379.48.2.30`. As subpastas aparecem com caixa de seleção;
   marque as versões que entram. Pastas que não são versão (como `_Dlls`) ficam desmarcadas. **Marcar todas** e
