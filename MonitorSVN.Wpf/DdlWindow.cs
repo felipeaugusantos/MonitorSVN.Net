@@ -28,10 +28,12 @@ public sealed class DdlWindow : Window
         public string Objects => string.Join(", ", ObjectList);
         /// <summary>Os dois primeiros objetos e "+N" com o resto; o texto inteiro vai no tooltip e no detalhe.</summary>
         public string ObjectsShort => ObjectList.Count <= 2 ? Objects : string.Join(", ", ObjectList.Take(2)) + $" +{ObjectList.Count - 2}";
-        public bool Matches(string q) => q.Length == 0 ||
-            Req.ToString().Contains(q, StringComparison.OrdinalIgnoreCase) || Version.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-            Database.Contains(q, StringComparison.OrdinalIgnoreCase) || Author.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-            Objects.Contains(q, StringComparison.OrdinalIgnoreCase);
+        public bool Matches(DdlSearchSpec spec) => DdlPlan.Matches(spec, Req, Version, Database, Author, Objects);
+        public string ReqText => Req.ToString();
+        public string DatabaseText => string.IsNullOrEmpty(Database) ? "(sem banco)" : Database;
+        public string AgeText => DdlPlan.AgeText(When, DateTime.Now);
+        public int Level => DdlPlan.Level(When, DateTime.Now);
+        public string LevelText => DdlPlan.LevelText(Level);
     }
 
     private readonly AppSettings _settings;
@@ -47,13 +49,13 @@ public sealed class DdlWindow : Window
     private readonly Button _histBtn = new() { Content = "▾", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0),
         ToolTip = "Últimos requisitos consultados" };
     private readonly List<int> _history = new();
-    private readonly Button _ignore = new() { Content = "Ignorar este requisito…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12, Margin = new Thickness(8, 0, 0, 0),
+    private readonly Button _ignore = new() { Content = "Ignorar este requisito…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13, Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Para de conferir e avisar este requisito (ou só uma pasta de versão). Dá para desfazer." };
     private readonly Button _refresh = new() { Content = "Atualizar", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Relê os acompanhamentos (F5)" };
-    private readonly TextBlock _updated = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _updated = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly TextBlock _cardPendingCount = new(), _cardAppliedCount = new(), _cardIgnoredCount = new();
-    private readonly TextBox _pendingSearch = NewSearch("Buscar por req, versão, banco, autor ou objeto (Ctrl+F)");
-    private readonly TextBox _appliedSearch = NewSearch("Buscar por req, versão, banco, autor ou objeto (Ctrl+F)");
+    private readonly TextBox _pendingSearch = NewSearch(DdlPlan.SearchHint);
+    private readonly TextBox _appliedSearch = NewSearch(DdlPlan.SearchHint);
     private readonly TextBlock _pendingCount = new(), _appliedCount = new();
     private readonly TextBlock _pendingEmpty = NewEmpty(), _appliedEmpty = NewEmpty(), _ignoredEmpty = NewEmpty();
     private readonly TextBlock _pendingDetailTitle = NewDetailTitle(), _appliedDetailTitle = NewDetailTitle();
@@ -61,13 +63,14 @@ public sealed class DdlWindow : Window
     private readonly Button _appExplain = new() { Content = "Explicar", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false };
     private List<TrackRow> _pendingRows = new(), _appliedRows = new();
 
+    private static ComboBox NewGroupCombo() => new() { Width = 150, Height = 30, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Agrupa a tabela com cabeçalhos que recolhem (vale para as duas abas)." };
     private static TextBox NewSearch(string tip) => new() { Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = tip };
     private static TextBlock NewEmpty() => new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center, MaxWidth = 440, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private static TextBlock NewDetailTitle() => new() { FontWeight = FontWeights.SemiBold, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private static TextBox NewDetailBox() => new()
     {
-        IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12,
+        IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6)
     };
@@ -93,9 +96,9 @@ public sealed class DdlWindow : Window
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         Height = 280, VerticalContentAlignment = VerticalAlignment.Top
     };
-    private readonly Button _copy = new() { Content = "Copiar resultado", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12,
+    private readonly Button _copy = new() { Content = "Copiar resultado", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13,
                                             ToolTip = "Copia a análise para mandar ao suporte" };
-    private readonly Button _openFolder = new() { Content = "Abrir pasta do último script", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12,
+    private readonly Button _openFolder = new() { Content = "Abrir pasta do último script", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13,
                                                   Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Abre a pasta do último .sql gerado" };
 
     private readonly DataGrid _pendingGrid = ResumoWindow.NewGrid(double.PositiveInfinity);
@@ -114,9 +117,9 @@ public sealed class DdlWindow : Window
             FolderText.Contains(q, StringComparison.OrdinalIgnoreCase) || Note.Contains(q, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class RowFilter { public string? Database; }
+    private sealed class RowFilter { public string? Database; public bool Today, Mine, Late, NoAuthor; }
 
-    private const string PendingEmptyText = "Nenhum script pendente.\nTudo que o monitor viu já foi aplicado.";
+    private const string PendingEmptyText = "Nenhum script pendente.\nTudo que o monitor viu já foi aplicado. Atualize (F5) para reconferir.";
     private const string AppliedEmptyText = "Nenhum script aplicado registrado ainda.\nOs requisitos aparecem aqui depois que o monitor os vê aplicados.";
 
     // lembrado enquanto o app esta aberto: aba e tamanho da ultima vez
@@ -130,8 +133,8 @@ public sealed class DdlWindow : Window
         ToolTip = "Volta a conferir e avisar os requisitos selecionados (Delete). Dá para desfazer." };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
 
-    private readonly TextBlock _reqHint = new() { Text = "Enter ou Ctrl+Enter explica", FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock _reqError = new() { FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 190 };
+    private readonly TextBlock _reqHint = new() { Text = "Enter ou Ctrl+Enter explica", FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _reqError = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 190 };
     private readonly Button _reqClear = new() { Content = "✕", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Limpar o campo" };
     private readonly WrapPanel _recent = new() { MaxWidth = 300 };
     private readonly StackPanel _recentBox = new() { Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed };
@@ -147,6 +150,22 @@ public sealed class DdlWindow : Window
     private readonly Button _pendingExport = new() { Content = "Exportar CSV…", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
     private readonly Button _appliedCopy = new() { Content = "Copiar linha", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia as linhas selecionadas" };
     private readonly Button _appliedExport = new() { Content = "Exportar CSV…", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
+    private readonly TextBlock _headline = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
+    private readonly Button _oldestBtn = new() { Content = "Ver os mais antigos", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed,
+        ToolTip = "Abre Não aplicados, com os mais antigos primeiro" };
+    private readonly ComboBox _pendingGroup = NewGroupCombo(), _appliedGroup = NewGroupCombo();
+    private readonly Button _rowCopyReqs = new() { Content = "Copiar nº dos req", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia só os números dos requisitos selecionados (ex.: 1234, 1240), para colar no chat" };
+    private readonly Button _pendingCopyDetail = new() { Content = "Copiar detalhe", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _appliedCopyDetail = new() { Content = "Copiar detalhe", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _copyShort = new() { Content = "Copiar resumo curto", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13, IsEnabled = false, Margin = new Thickness(0, 0, 8, 0),
+        ToolTip = "Uma linha por pasta, para colar no chat ou num e-mail" };
+    private DdlCore.Analysis.ReqSummary? _lastSummary;
+    private int _lastReq;
+    private string _lastStatusText = "";
+    private string _me = "";
+    private bool _syncGroup;
+    private static int s_groupMode;
+    private static double s_splitRatio = 0.4;
     private readonly Button _help = new() { Content = "?", Width = 34, Height = 34, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "O que é cada aba e quais são os atalhos" };
 
     private List<DdlCore.State.IgnoreRule> _rules = [];
@@ -224,6 +243,7 @@ public sealed class DdlWindow : Window
         resultGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Place(resultGrid, resultScroll, 0, 0);
         var resultButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        resultButtons.Children.Add(_copyShort);
         resultButtons.Children.Add(_copy);
         resultButtons.Children.Add(_openFolder);
         resultButtons.Children.Add(_ignore);
@@ -239,6 +259,8 @@ public sealed class DdlWindow : Window
             g.Columns.Add(new DataGridTextColumn { Header = last, Binding = new Binding(lastPath), Width = 260, ElementStyle = ObjectsStyle() });
             ResumoWindow.AddColumn(g, "Autor", nameof(TrackRow.Author), 130);
             g.Columns.Add(new DataGridTextColumn { Header = g == _pendingGrid ? "Commit" : "Aplicado em", Binding = new Binding(nameof(TrackRow.DateText)), Width = 120 });
+            if (g == _pendingGrid) g.Columns.Add(AgeColumn());
+            g.GroupStyle.Add(BuildGroupStyle());
         }
         AutomationProperties.SetName(_pendingGrid, "Requisitos com script ainda não aplicado");
         AutomationProperties.SetName(_appliedGrid, "Requisitos com script já aplicado");
@@ -256,8 +278,34 @@ public sealed class DdlWindow : Window
         var appliedButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         appliedButtons.Children.Add(_appExplain);
         _pendingGrid.SelectionMode = DataGridSelectionMode.Extended;   // varias linhas: ignorar em lote
-        _pendingTab.Content = Pad(TrackingPage(_pendingSearch, _pendingCount, _pendingGrid, _pendingEmpty, _pendingDetailTitle, pendingButtons, _pendingDetail, _pendingChips, [_pendingCopy, _pendingExport]));
-        _appliedTab.Content = Pad(TrackingPage(_appliedSearch, _appliedCount, _appliedGrid, _appliedEmpty, _appliedDetailTitle, appliedButtons, _appliedDetail, _appliedChips, [_appliedCopy, _appliedExport]));
+        _me = ConsultaView.LoadPrefs(dataFolder).Me;
+        pendingButtons.Children.Add(_rowCopyReqs);
+        pendingButtons.Children.Add(_pendingCopyDetail);
+        appliedButtons.Children.Add(_appliedCopyDetail);
+        foreach (var gc in new[] { _pendingGroup, _appliedGroup })
+        {
+            gc.ItemsSource = DdlPlan.GroupModes;
+            gc.SelectedIndex = Math.Clamp(s_groupMode, 0, DdlPlan.GroupModes.Length - 1);
+            gc.SelectionChanged += (s, _) =>
+            {
+                if (_syncGroup) return;
+                _syncGroup = true;
+                s_groupMode = Math.Max(0, ((ComboBox)s!).SelectedIndex);
+                _pendingGroup.SelectedIndex = _appliedGroup.SelectedIndex = s_groupMode;
+                _syncGroup = false;
+                ReapplyRows();
+            };
+            AutomationProperties.SetName(gc, "Agrupar a tabela por");
+        }
+        _rowCopyReqs.Click += (_, _) => CopyReqNumbers();
+        _pendingCopyDetail.Click += (_, _) => CopyText(_pendingDetail.Text, "Detalhe copiado.");
+        _appliedCopyDetail.Click += (_, _) => CopyText(_appliedDetail.Text, "Detalhe copiado.");
+        _copyShort.Click += (_, _) => CopyShortSummary();
+        _oldestBtn.Click += (_, _) => ShowOldest();
+        AutomationProperties.SetName(_rowCopyReqs, "Copiar os números dos requisitos selecionados");
+        AutomationProperties.SetName(_copyShort, "Copiar resumo curto do resultado");
+        _pendingTab.Content = Pad(TrackingPage(_pendingSearch, _pendingCount, _pendingGrid, _pendingEmpty, _pendingDetailTitle, pendingButtons, _pendingDetail, _pendingChips, [_pendingGroup, _pendingCopy, _pendingExport]));
+        _appliedTab.Content = Pad(TrackingPage(_appliedSearch, _appliedCount, _appliedGrid, _appliedEmpty, _appliedDetailTitle, appliedButtons, _appliedDetail, _appliedChips, [_appliedGroup, _appliedCopy, _appliedExport]));
 
         // ---- aba Ignorados
         _ignGrid.SelectionMode = DataGridSelectionMode.Extended;
@@ -327,8 +375,20 @@ public sealed class DdlWindow : Window
         var root = new Grid { Margin = new Thickness(24, 20, 24, 20) };
         for (var i = 0; i < 6; i++)
             root.RowDefinitions.Add(new RowDefinition { Height = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        Grid.SetRow(header, 0); Grid.SetRow(formCard, 1); Grid.SetRow(cards, 2); Grid.SetRow(feedback, 3); Grid.SetRow(tabsCard, 4); Grid.SetRow(footer, 5);
-        root.Children.Add(header); root.Children.Add(formCard); root.Children.Add(cards); root.Children.Add(feedback); root.Children.Add(tabsCard); root.Children.Add(footer);
+        var cardsRow = new DockPanel { Margin = new Thickness(0, 0, 0, 12), LastChildFill = true };
+        cards.Margin = new Thickness(0);
+        DockPanel.SetDock(cards, Dock.Left);
+        cardsRow.Children.Add(cards);
+        _headline.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var tabHint = new TextBlock { Text = "Ctrl+1 a 4 trocam de aba · F5 atualiza · Ctrl+F busca", FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+        tabHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var headBox = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+        headBox.Children.Add(_headline);
+        headBox.Children.Add(tabHint);
+        headBox.Children.Add(_oldestBtn);
+        cardsRow.Children.Add(headBox);
+        Grid.SetRow(header, 0); Grid.SetRow(formCard, 1); Grid.SetRow(cardsRow, 2); Grid.SetRow(feedback, 3); Grid.SetRow(tabsCard, 4); Grid.SetRow(footer, 5);
+        root.Children.Add(header); root.Children.Add(formCard); root.Children.Add(cardsRow); root.Children.Add(feedback); root.Children.Add(tabsCard); root.Children.Add(footer);
         Content = root;
 
         // ---- eventos
@@ -372,7 +432,12 @@ public sealed class DdlWindow : Window
         _pendingGrid.MouseDoubleClick += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _appliedGrid.MouseDoubleClick += async (_, _) => { if (_appliedGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
         _rowExplain.Click += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) await ExplainReqAsync(row.Req); };
-        _rowGenerate.Click += async (_, _) => { if (_pendingGrid.SelectedItem is TrackRow row) { _req.Text = row.Req.ToString(); await GenerateAsync(all: false); } };
+        _rowGenerate.Click += async (_, _) =>
+        {
+            var reqs = _pendingGrid.SelectedItems.Cast<TrackRow>().Select(r => r.Req).Distinct().OrderBy(r => r).ToList();
+            if (reqs.Count == 1) { _req.Text = reqs[0].ToString(); await GenerateAsync(all: false); }
+            else if (reqs.Count > 1) await GenerateManyAsync(reqs);
+        };
         _rowIgnore.Click += async (_, _) => await IgnoreRowsAsync(_pendingGrid.SelectedItems.Cast<TrackRow>().ToList());
         _bannerAction.Click += (_, _) => { var cb = _bannerCallback; HideBanner(); cb?.Invoke(); };
         _bannerTimer.Tick += (_, _) => HideBanner();
@@ -587,6 +652,9 @@ public sealed class DdlWindow : Window
             _fullText.Visibility = Visibility.Visible;
             _fullText.IsExpanded = summary is null;   // sem resumo estruturado: o texto e a resposta
             ShowSummary(req, summary);
+            _lastSummary = summary;
+            _lastReq = req;
+            _copyShort.IsEnabled = summary is not null;
             SetStatus("Pronto. Se o alerta for falso, clique em Ignorar.");
         });
     }
@@ -610,6 +678,7 @@ public sealed class DdlWindow : Window
         };
         var chip = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
         chip.SetResourceReference(Border.BackgroundProperty, back);
+        _lastStatusText = text;
         var chipText = new TextBlock { Text = $"Req {req}: {text}", FontWeight = FontWeights.SemiBold, FontSize = 13 };
         chipText.SetResourceReference(TextBlock.ForegroundProperty, fore);
         chip.Child = chipText;
@@ -633,6 +702,11 @@ public sealed class DdlWindow : Window
             db.Margin = new Thickness(10, 0, 0, 0);
             head.Children.Add(db);
         }
+        var stateText = DdlPlan.FolderState(f.Pending, f.Applied, f.Manual);
+        var (stBg, stFg) = f.Pending > 0 ? ("WarningSoftBrush", "WarningBrush") : f.Manual > 0 ? ("NeutralSoftBrush", "NeutralBrush") : f.Applied > 0 ? ("SuccessSoftBrush", "SuccessBrush") : ("NeutralSoftBrush", "NeutralBrush");
+        var statePill = Pill(stateText, stBg, stFg);
+        statePill.Margin = new Thickness(10, 0, 0, 0);
+        head.Children.Add(statePill);
         box.Children.Add(head);
         var pills = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         void Add(int n, string text, string bg, string fg)
@@ -648,7 +722,7 @@ public sealed class DdlWindow : Window
         if (pills.Children.Count > 0) box.Children.Add(pills);
         if (f.Note is not null)
         {
-            var note = new TextBlock { Text = f.Note, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            var note = new TextBlock { Text = f.Note, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             Muted(note);
             box.Children.Add(note);
         }
@@ -657,7 +731,7 @@ public sealed class DdlWindow : Window
             .SelectMany(r => r.ObjectList).Distinct().ToList();
         if (objects.Count > 0)
         {
-            var o = new TextBlock { Text = "Objetos pendentes: " + string.Join(", ", objects), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontFamily = new System.Windows.Media.FontFamily("Consolas") };
+            var o = new TextBlock { Text = "Objetos pendentes: " + string.Join(", ", objects), FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontFamily = new System.Windows.Media.FontFamily("Consolas") };
             box.Children.Add(o);
         }
         var card = Card(box, new Thickness(0, 8, 0, 0));
@@ -833,6 +907,7 @@ public sealed class DdlWindow : Window
             _cardIgnoredCount.Text = _rules.Count.ToString("N0");
             ApplyIgnored();
             _updated.Text = "· atualizado às " + DateTime.Now.ToString("HH:mm");
+            UpdateHeadline();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or DdlCore.State.StateException)
         {
@@ -863,7 +938,7 @@ public sealed class DdlWindow : Window
         count.FontWeight = FontWeights.SemiBold;
         count.Text = "0";
         count.SetResourceReference(TextBlock.ForegroundProperty, brush);
-        var text = new TextBlock { Text = label, FontSize = 11 };
+        var text = new TextBlock { Text = label, FontSize = 12 };
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var inner = new StackPanel();
         inner.Children.Add(count);
@@ -890,7 +965,7 @@ public sealed class DdlWindow : Window
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(path));
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(path));
-        text.SetValue(TextBlock.FontSizeProperty, 11.5);
+        text.SetValue(TextBlock.FontSizeProperty, 12.5);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetResourceReference(TextBlock.ForegroundProperty, fg);
         border.AppendChild(text);
@@ -907,7 +982,7 @@ public sealed class DdlWindow : Window
 
     /// <summary>Pagina de uma aba de acompanhamento: busca com contagem, tabela com estado vazio e painel de detalhe.</summary>
     private static Grid TrackingPage(TextBox search, TextBlock count, DataGrid grid, TextBlock empty, TextBlock detailTitle, StackPanel buttons, TextBox detail,
-        WrapPanel chips, IEnumerable<Button> barButtons)
+        WrapPanel chips, IEnumerable<FrameworkElement> barButtons)
     {
         count.VerticalAlignment = VerticalAlignment.Center;
         count.Margin = new Thickness(12, 0, 0, 0);
@@ -943,10 +1018,50 @@ public sealed class DdlWindow : Window
         Grid.SetRow(chips, 1);
         Grid.SetRow(area, 2);
         Grid.SetRow(detailGrid, 3);
+        for (var i = 0; i < 3; i++) page.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(0) });
+        Grid.SetColumnSpan(bar, 3);
+        Grid.SetColumnSpan(chips, 3);
+        Grid.SetColumnSpan(area, 3);
+        Grid.SetColumnSpan(detailGrid, 3);
+        var split = new GridSplitter { Width = 6, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+            ResizeDirection = GridResizeDirection.Columns, Cursor = Cursors.SizeWE, Visibility = Visibility.Collapsed, ToolTip = "Arraste para dar mais espaço à tabela ou ao detalhe" };
+        split.SetResourceReference(Control.BackgroundProperty, "BorderBrush");
+        Grid.SetColumn(split, 1); Grid.SetRow(split, 2); Grid.SetRowSpan(split, 2);
+        split.DragCompleted += (_, _) =>
+        {
+            var total = page.ColumnDefinitions[0].ActualWidth + page.ColumnDefinitions[2].ActualWidth;
+            if (total > 0) s_splitRatio = Math.Clamp(page.ColumnDefinitions[2].ActualWidth / total, 0.25, 0.6);
+        };
+        bool? wideNow = null;
+        void LayoutPage()
+        {
+            var wide = page.ActualWidth >= 1300;
+            if (wide == wideNow) return;
+            wideNow = wide;
+            var c = page.ColumnDefinitions;
+            if (wide)
+            {
+                c[0].Width = new GridLength(1 - s_splitRatio, GridUnitType.Star); c[1].Width = new GridLength(6); c[2].Width = new GridLength(s_splitRatio, GridUnitType.Star);
+                Grid.SetRowSpan(area, 2); Grid.SetColumnSpan(area, 1);
+                Grid.SetRow(detailGrid, 2); Grid.SetRowSpan(detailGrid, 2); Grid.SetColumn(detailGrid, 2); Grid.SetColumnSpan(detailGrid, 1);
+                detailGrid.Margin = new Thickness(0);
+                split.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                c[0].Width = new GridLength(1, GridUnitType.Star); c[1].Width = new GridLength(0); c[2].Width = new GridLength(0);
+                Grid.SetRowSpan(area, 1); Grid.SetColumnSpan(area, 3);
+                Grid.SetRow(detailGrid, 3); Grid.SetRowSpan(detailGrid, 1); Grid.SetColumn(detailGrid, 0); Grid.SetColumnSpan(detailGrid, 3);
+                detailGrid.Margin = new Thickness(0, 10, 0, 0);
+                split.Visibility = Visibility.Collapsed;
+            }
+        }
+        page.SizeChanged += (_, _) => LayoutPage();
         page.Children.Add(bar);
         page.Children.Add(chips);
         page.Children.Add(area);
         page.Children.Add(detailGrid);
+        page.Children.Add(split);
         return page;
     }
 
@@ -954,9 +1069,10 @@ public sealed class DdlWindow : Window
     private void ApplyRows(DataGrid grid, List<TrackRow> rows, TextBox search, TextBlock count, TextBlock empty, string emptyText, WrapPanel chips, RowFilter filter)
     {
         var q = search.Text.Trim();
+        var spec = DdlPlan.ParseSearch(q);
         var keep = (grid.SelectedItem as TrackRow)?.Req;
         if (filter.Database is { } chosen && !rows.Any(r => r.Database == chosen)) filter.Database = null;
-        var byText = rows.Where(r => r.Matches(q)).ToList();
+        var byText = rows.Where(r => r.Matches(spec)).ToList();
 
         chips.Children.Clear();
         var dbs = rows.Select(r => r.Database).Where(d => d.Length > 0).Distinct().OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
@@ -973,13 +1089,40 @@ public sealed class DdlWindow : Window
             Chip("Todos os bancos", null, byText.Count);
             foreach (var d in dbs) Chip(d, d, byText.Count(r => r.Database == d));
         }
-        chips.Visibility = dbs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        var pending = grid == _pendingGrid;
+        void Quick(string label, bool on, int n, Action<bool> set, string tip)
+        {
+            var b = new Button { Content = $"{label} · {n}", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = tip };
+            AutomationProperties.SetName(b, $"{label}, {n} requisito(s)");
+            if (on) b.SetResourceReference(StyleProperty, "PrimaryButton");
+            b.Click += (_, _) => { set(!on); ApplyRows(grid, rows, search, count, empty, emptyText, chips, filter); };
+            chips.Children.Add(b);
+        }
+        var today = DateTime.Today;
+        if (rows.Count > 0)
+        {
+            if (dbs.Count > 1) { var sep = new Border { Width = 1, Height = 18, Margin = new Thickness(6, 0, 12, 4) }; sep.SetResourceReference(Border.BackgroundProperty, "BorderBrush"); chips.Children.Add(sep); }
+            Quick("Hoje", filter.Today, byText.Count(r => r.When.Date == today), v => filter.Today = v, "Só os de hoje");
+            Quick("Meus", filter.Mine, _me.Length == 0 ? 0 : byText.Count(r => string.Equals(r.Author, _me, StringComparison.OrdinalIgnoreCase)),
+                v => { filter.Mine = v && _me.Length > 0; if (v && _me.Length == 0) SetStatus("Informe seu usuário do SVN na Consulta SVN (atalho Meus commits) para usar este filtro."); },
+                _me.Length == 0 ? "Informe seu usuário do SVN na Consulta SVN" : $"Só os de {_me}");
+            if (pending) Quick("Atrasados", filter.Late, byText.Count(r => r.Level == 2), v => filter.Late = v, $"Mais de {DdlPlan.LateDays} dias sem aplicar");
+            Quick("Sem autor", filter.NoAuthor, byText.Count(r => r.Author.Length == 0), v => filter.NoAuthor = v, "Linhas sem autor");
+        }
+        chips.Visibility = chips.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        var shown = byText.Where(r => filter.Database is null || r.Database == filter.Database).ToList();
-        grid.ItemsSource = shown;
+        var shown = byText.Where(r => (filter.Database is null || r.Database == filter.Database)
+            && (!filter.Today || r.When.Date == today)
+            && (!filter.Mine || string.Equals(r.Author, _me, StringComparison.OrdinalIgnoreCase))
+            && (!filter.Late || r.Level == 2)
+            && (!filter.NoAuthor || r.Author.Length == 0)).ToList();
+        var view = new System.Windows.Data.ListCollectionView(shown);
+        if (DdlPlan.GroupProperty(s_groupMode) is { } gp) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(gp));
+        grid.ItemsSource = view;
         if (keep is { } k) grid.SelectedItem = shown.FirstOrDefault(r => r.Req == k);
-        count.Text = DdlView.CountText(shown.Count, rows.Count, q.Length > 0 || filter.Database is not null);
-        empty.Text = rows.Count == 0 ? emptyText : "Nenhum requisito com esse filtro.\nApague a busca ou escolha “Todos os bancos”.";
+        var filtered = q.Length > 0 || filter.Database is not null || filter.Today || filter.Mine || filter.Late || filter.NoAuthor;
+        count.Text = DdlView.CountText(shown.Count, rows.Count, filtered);
+        empty.Text = rows.Count == 0 ? emptyText : DdlPlan.PendingEmpty(true);
         empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -999,7 +1142,11 @@ public sealed class DdlWindow : Window
     private void UpdatePendingButtons()
     {
         var n = _pendingGrid.SelectedItems.Count;
-        _rowExplain.IsEnabled = _rowGenerate.IsEnabled = n == 1 && !_busy;
+        _rowExplain.IsEnabled = n == 1 && !_busy;
+        _rowGenerate.IsEnabled = n >= 1 && !_busy;
+        var reqCount = _pendingGrid.SelectedItems.Cast<TrackRow>().Select(r => r.Req).Distinct().Count();
+        _rowGenerate.Content = reqCount > 1 ? $"Gerar scripts ({reqCount})" : "Gerar script deste req";
+        _rowCopyReqs.IsEnabled = n >= 1;
         _rowIgnore.IsEnabled = n >= 1 && !_busy;
         _rowIgnore.Content = n > 1 ? $"Ignorar {n}…" : "Ignorar…";
         _pendingCopy.IsEnabled = n >= 1;
@@ -1022,7 +1169,7 @@ public sealed class DdlWindow : Window
     /// <summary>Salva em CSV a lista que esta na tela (com filtro e busca). So grava o arquivo escolhido.</summary>
     private void ExportRows(DataGrid grid, string what)
     {
-        var rows = (grid.ItemsSource as IEnumerable<TrackRow>)?.ToList() ?? [];
+        var rows = (grid.ItemsSource as System.Collections.IEnumerable)?.Cast<TrackRow>().ToList() ?? [];
         if (rows.Count == 0) { ShowBanner("Não há linhas para exportar.", Kind.Warning, hideAfterSeconds: 6); return; }
         var sep = CsvExporter.Separator;
         var sb = new System.Text.StringBuilder();
@@ -1042,6 +1189,122 @@ public sealed class DdlWindow : Window
         {
             ShowBanner("Não foi possível salvar: " + ex.Message + " Se o arquivo estiver aberto no Excel, feche-o e tente de novo.", Kind.Error);
         }
+    }
+
+    // ------------------------------------------------------------ resumo, agrupamento, lote e copias
+
+    private static Style AgeStyle()
+    {
+        var st = new Style(typeof(TextBlock));
+        st.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(TrackRow.LevelText))));
+        void When(int level, string brush)
+        {
+            var t = new DataTrigger { Binding = new Binding(nameof(TrackRow.Level)), Value = level };
+            t.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension(brush)));
+            t.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
+            st.Triggers.Add(t);
+        }
+        When(2, "DangerBrush");
+        When(1, "WarningBrush");
+        return st;
+    }
+
+    private static DataGridTextColumn AgeColumn() =>
+        new() { Header = "Idade", Binding = new Binding(nameof(TrackRow.AgeText)), Width = 100, SortMemberPath = nameof(TrackRow.When), ElementStyle = AgeStyle() };
+
+    private static GroupStyle BuildGroupStyle()
+    {
+        var exp = new FrameworkElementFactory(typeof(Expander));
+        exp.SetValue(Expander.IsExpandedProperty, true);
+        exp.SetValue(Control.FontWeightProperty, FontWeights.SemiBold);
+        var mb = new MultiBinding { StringFormat = "{0} — {1} linha(s)" };
+        mb.Bindings.Add(new Binding("Name"));
+        mb.Bindings.Add(new Binding("ItemCount"));
+        exp.SetBinding(Expander.HeaderProperty, mb);
+        exp.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+        var style = new Style(typeof(GroupItem));
+        style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(GroupItem)) { VisualTree = exp }));
+        return new GroupStyle { ContainerStyle = style };
+    }
+
+    private void ReapplyRows()
+    {
+        ApplyRows(_pendingGrid, _pendingRows, _pendingSearch, _pendingCount, _pendingEmpty, PendingEmptyText, _pendingChips, _pendingFilter);
+        ApplyRows(_appliedGrid, _appliedRows, _appliedSearch, _appliedCount, _appliedEmpty, AppliedEmptyText, _appliedChips, _appliedFilter);
+    }
+
+    private void UpdateHeadline()
+    {
+        int? oldest = _pendingRows.Count > 0 ? DdlPlan.Days(_pendingRows.Min(r => r.When), DateTime.Now) : null;
+        var dbs = _pendingRows.Select(r => r.Database).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        _headline.Text = DdlPlan.Headline(_pendingRows.Count, _appliedRows.Count, _rules.Count, dbs, oldest, null);
+        _oldestBtn.Visibility = _pendingRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowOldest()
+    {
+        _tabs.SelectedItem = _pendingTab;
+        foreach (var c in _pendingGrid.Columns) c.SortDirection = null;
+        _pendingFilter.Database = null; _pendingFilter.Today = _pendingFilter.Mine = _pendingFilter.Late = _pendingFilter.NoAuthor = false;
+        _pendingSearch.Clear();
+        ReapplyRows();
+        if (_pendingRows.Count == 0) return;
+        var first = _pendingRows.OrderBy(r => r.When).First();
+        _pendingGrid.SelectedItem = (_pendingGrid.ItemsSource as System.Collections.IEnumerable)?.Cast<TrackRow>().FirstOrDefault(r => r.Req == first.Req && r.Database == first.Database);
+        if (_pendingGrid.SelectedItem is not null) _pendingGrid.ScrollIntoView(_pendingGrid.SelectedItem);
+    }
+
+    private void CopyText(string text, string done)
+    {
+        if (text.Length == 0) return;
+        try { Clipboard.SetText(text); SetStatus(done); }
+        catch (System.Runtime.InteropServices.COMException) { SetStatus("Não foi possível acessar a área de transferência."); }
+    }
+
+    private void CopyReqNumbers()
+    {
+        var list = DdlPlan.ReqList(_pendingGrid.SelectedItems.Cast<TrackRow>().Select(r => r.Req));
+        CopyText(list, list.Length == 0 ? "" : $"Copiado: {list}");
+    }
+
+    private void CopyShortSummary()
+    {
+        if (_lastSummary is not { } s) return;
+        CopyText(DdlPlan.ShortSummary(_lastReq, _lastStatusText, s.Folders.Select(f => (f.Folder, f.Database, f.Pending, f.Applied, f.Manual))), "Resumo curto copiado.");
+    }
+
+    /// <summary>Gera o arquivo .sql de cada requisito selecionado, um depois do outro. So grava arquivos; nada vai ao banco.</summary>
+    private async Task GenerateManyAsync(List<int> reqs)
+    {
+        var started = DateTime.Now;
+        await RunAsync($"Conferindo {reqs.Count} requisitos e gerando os scripts…", async ct =>
+        {
+            var sb = new System.Text.StringBuilder();
+            string? last = null;
+            var made = 0;
+            foreach (var r in reqs)
+            {
+                ct.ThrowIfCancellationRequested();
+                SetStatus($"Gerando o script do req {r} ({made + 1} de {reqs.Count})…");
+                var (message, folder) = await DdlWatch.GenerateScriptAsync(_settings, _dataFolder, r, ct);
+                sb.Append("===== Req ").Append(r).Append(" =====\r\n").Append(message).Append("\r\n\r\n");
+                if (folder is not null) { last = folder; made++; }
+            }
+            _output.Text = sb.ToString();
+            _summary.Visibility = Visibility.Collapsed;
+            _resultHint.Visibility = Visibility.Collapsed;
+            _fullText.Visibility = Visibility.Visible;
+            _fullText.IsExpanded = last is null;
+            _tabs.SelectedItem = _resultTab;
+            _lastFolder = last;
+            _openFolder.IsEnabled = last is not null;
+            _copyShort.IsEnabled = false;
+            if (last is null) { _genCard.Visibility = Visibility.Collapsed; ShowBanner("Nada a gerar. Veja o motivo no resultado.", Kind.Info, hideAfterSeconds: 10); SetStatus("Nada a gerar."); return; }
+            ShowGenerated(last, started);
+            AppLog.Info($"DDL: scripts de {made} de {reqs.Count} requisito(s) gerados (último em {last}).");
+            ShowBanner($"{made} de {reqs.Count} script(s) gerado(s). O app só grava os arquivos; revise e rode no Workbench.", Kind.Success, "Abrir pasta", () => OpenFolder(last));
+            SetStatus($"{made} script(s) gerado(s).");
+        });
     }
 
     private void ShowRowDetail(DataGrid grid, TextBlock title, TextBox box, string state)
@@ -1082,11 +1345,11 @@ public sealed class DdlWindow : Window
     /// <summary>"Ver script": o .sql na tela, com Copiar script. Mostra no maximo 60 mil caracteres; o arquivo inteiro fica em disco.</summary>
     private UIElement ScriptPreview(ScriptFile f, bool expanded)
     {
-        var text = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12,
+        var text = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
             MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8, 6, 8, 6) };
         text.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         AutomationProperties.SetName(text, "Conteúdo do script " + f.Name);
-        var note = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var note = new TextBlock { FontSize = 13, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         Muted(note);
         var copy = new Button { Content = "Copiar script", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
             ToolTip = "Copia o script inteiro (do arquivo), para colar no Workbench" };
@@ -1128,7 +1391,7 @@ public sealed class DdlWindow : Window
         _genCard.Children.Add(ok);
 
         var box = new StackPanel();
-        var path = new TextBlock { Text = folder, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        var path = new TextBlock { Text = folder, TextWrapping = TextWrapping.Wrap, FontSize = 13 };
         Muted(path);
         box.Children.Add(FieldLabel("Pasta"));
         box.Children.Add(path);
@@ -1146,7 +1409,7 @@ public sealed class DdlWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var info = new StackPanel();
             info.Children.Add(new TextBlock { Text = f.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = f.Path });
-            var meta = new TextBlock { Text = $"{f.SizeText}  ·  aprox. {f.Commands} comando(s)", FontSize = 12 };
+            var meta = new TextBlock { Text = $"{f.SizeText}  ·  aprox. {f.Commands} comando(s)", FontSize = 13 };
             Muted(meta);
             info.Children.Add(meta);
             var acts = new StackPanel { Orientation = Orientation.Horizontal };
@@ -1190,7 +1453,7 @@ public sealed class DdlWindow : Window
         Line("Ignorados: ", "requisitos que o monitor não confere nem avisa; dá para voltar a conferir.\n");
         Line("Enter / Ctrl+Enter: ", "explica o requisito.");
         Line("F5: ", "atualiza os acompanhamentos.");
-        Line("Ctrl+F: ", "busca na aba atual.");
+        Line("Ctrl+F: ", "busca na aba atual; aceita banco:, autor:, versão:, objeto: e req:.");
         Line("Ctrl+1 a Ctrl+4: ", "troca de aba.");
         Line("Delete (em Ignorados): ", "volta a conferir.\n");
         var note = new System.Windows.Documents.Run("Somente leitura: o app só gera o texto ou o arquivo .sql; nenhum banco é alterado nem executado.") { FontWeight = FontWeights.SemiBold };
