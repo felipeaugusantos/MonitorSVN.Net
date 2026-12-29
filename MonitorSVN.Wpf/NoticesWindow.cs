@@ -180,13 +180,14 @@ public sealed class NoticesWindow : Window
             Header = "Aviso", Width = new DataGridLength(1, DataGridLengthUnitType.Star), SortMemberPath = nameof(NoticeItem.Title),
             CellTemplate = Template(@"<StackPanel Margin=""0,5"" VerticalAlignment=""Center"">
   <TextBlock Text=""{Binding Title}"" TextTrimming=""CharacterEllipsis""/>
-  <TextBlock Text=""{Binding PreviewText}"" FontSize=""11.5"" FontWeight=""Normal"" Opacity=""0.7"" TextTrimming=""CharacterEllipsis""/>
+  <TextBlock Text=""{Binding PreviewText}"" FontSize=""11.5"" FontWeight=""Normal"" Opacity=""0.85"" TextTrimming=""CharacterEllipsis""/>
 </StackPanel>")
         });
         _grid.RowHeight = double.NaN;
         _grid.MinRowHeight = 44;
         _grid.SelectionMode = DataGridSelectionMode.Extended;
-        var rowStyle = new Style(typeof(DataGridRow));
+        var rowStyle = new Style(typeof(DataGridRow), _grid.RowStyle);   // mantem fundo, hover e selecao do estilo base
+        rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("TextBrush")));
         var unread = new DataTrigger { Binding = new Binding(nameof(NoticeItem.Read)), Value = false };
         unread.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
         rowStyle.Triggers.Add(unread);
