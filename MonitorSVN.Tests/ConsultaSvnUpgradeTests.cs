@@ -152,7 +152,7 @@ public class ConsultaSvnUpgradeTests
                 var group = Field<System.Windows.Controls.ComboBox>("_group");
                 foreach (var index in new[] { 1, 2, 0 }) { group.SelectedIndex = index; w.UpdateLayout(); }
                 Assert.Equal(3, grid.Items.Count);
-                Assert.True(Field<System.Windows.Controls.Primitives.ButtonBase>("_copyChat").IsEnabled);
+                Assert.True(Field<System.Windows.Controls.Primitives.ButtonBase>("_copy").IsEnabled);
                 grid.SelectedIndex = 0;   // r30: o anterior da mesma versao e a r10
                 w.UpdateLayout();
                 Assert.True(Field<System.Windows.Controls.Button>("_prev").IsEnabled);
@@ -166,6 +166,27 @@ public class ConsultaSvnUpgradeTests
                 w.UpdateLayout();
                 Assert.True(Field<System.Windows.Controls.Button>("_range").IsEnabled);
                 Assert.Contains("3 commits", Field<System.Windows.Controls.TextBlock>("_headline").Text);
+                Assert.Equal(System.Windows.Visibility.Visible, Field<System.Windows.Controls.Button>("_range").Visibility);
+                // depois da consulta os filtros extras ficam recolhidos ate o usuario pedir
+                typeof(ConsultaSvnWindow).GetField("_hasSearched", flags)!.SetValue(w, true);
+                typeof(ConsultaSvnWindow).GetMethod("ApplyMore", flags)!.Invoke(w, null);
+                var more = Field<System.Windows.Controls.Button>("_more");
+                var moreBox = Field<System.Windows.Controls.StackPanel>("_moreResults");
+                Assert.Equal(System.Windows.Visibility.Collapsed, moreBox.Visibility);
+                Assert.Equal(System.Windows.Visibility.Collapsed, Field<System.Windows.Controls.StackPanel>("_shortcutsBox").Visibility);
+                more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal(System.Windows.Visibility.Visible, moreBox.Visibility);
+                Assert.Equal(System.Windows.Visibility.Visible, Field<System.Windows.Controls.StackPanel>("_shortcutsBox").Visibility);
+                more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                grid.SelectedItems.Clear();
+                grid.SelectedIndex = 0;
+                w.UpdateLayout();
+                Assert.Equal(System.Windows.Visibility.Collapsed, Field<System.Windows.Controls.Button>("_range").Visibility);
+                var query = Field<System.Windows.Controls.TextBox>("_query");
+                var hint = Field<System.Windows.Controls.TextBlock>("_queryHint");
+                Assert.Equal(System.Windows.Visibility.Visible, hint.Visibility);
+                query.Text = "ddl";
+                Assert.Equal(System.Windows.Visibility.Collapsed, hint.Visibility);
                 w.Close();
             }
             catch (Exception ex) { error = ex; }

@@ -169,6 +169,7 @@ public static class AboutView
     [
         new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Consulta SVN: filtros extras recolhidos em Mais filtros, detalhe com menos botões (Copiar ▾, setas da versão), duplo clique abre as alterações e dica dos operadores no campo.",
             "Incluir lib: várias libs de uma vez (uma por linha), gravadas uma a uma; as que falharem são listadas.",
             "Incluir/Remover lib: grupos de modelos, prévia com diff lado a lado, pendências no rodapé, confirmação com resumo e relatório.",
             "Conferência de DDL: frase-resumo, idade dos pendentes, agrupar, atalhos Hoje/Meus/Atrasados, busca com operadores, gerar scripts em lote e detalhe lado a lado.",
