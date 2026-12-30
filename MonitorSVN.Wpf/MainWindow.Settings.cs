@@ -70,7 +70,7 @@ public partial class MainWindow
         foreach (var s in SettingsView.Sections)
         {
             var title = new TextBlock { Text = SettingsView.Title(s) };
-            var state = new TextBlock { Margin = new Thickness(8, 0, 0, 0), FontSize = 11, FontWeight = FontWeights.SemiBold };
+            var state = new TextBlock { Margin = new Thickness(8, 0, 0, 0), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
             NavBtn(s).Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { title, state } };
             _navTitle[s] = title;
             _navState[s] = state;
@@ -247,7 +247,7 @@ public partial class MainWindow
 
         txtSettingsState.Text = SettingsView.StateText(changed.Count, invalid);
         txtSettingsState.SetResourceReference(TextBlock.ForegroundProperty,
-            invalid > 0 ? "DangerBrush" : changed.Count > 0 ? "WarningBrush" : "TextMutedBrush");
+            invalid > 0 ? "DangerBrush" : changed.Count > 0 ? "WarningBrush" : "SuccessBrush");
         btnSaveSettings.IsEnabled = changed.Count > 0 || invalid > 0;
         btnDiscardSettings.IsEnabled = EditableChanges(_savedForm, now);
 
@@ -260,6 +260,7 @@ public partial class MainWindow
             Card(s).SetResourceReference(Border.BorderBrushProperty, changed.Contains(s) ? "PrimaryBrush" : "BorderBrush");
             var (glyph, brush) = SectionState(s, changed, invalidBySection, now);
             _navState[s].Text = glyph;
+            NavBtn(s).ToolTip = glyph switch { "⚠" => "Tem campo inválido", "●" => "Alterada, ainda não salva", "✗" => "O último teste falhou", "✓" => "Testada sem problemas", _ => null };
             _navState[s].SetResourceReference(TextBlock.ForegroundProperty, brush);
         }
 
@@ -288,7 +289,7 @@ public partial class MainWindow
     }
 
     private static string ListCount(int n, string singular, string plural) =>
-        SettingsView.CountText(n, singular, plural) + (n == 0 ? " — use o + para incluir" : "");
+        SettingsView.CountText(n, singular, plural) + (n == 0 ? " — use Incluir" : "");
 
     private (string Glyph, string Brush) SectionState(SettingsSection s, IReadOnlyList<SettingsSection> changed, Dictionary<SettingsSection, int> invalid, SettingsForm now)
     {

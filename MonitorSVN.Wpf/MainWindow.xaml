@@ -23,7 +23,7 @@
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
             <Setter Property="Margin" Value="0,16,0,0"/>
@@ -35,8 +35,19 @@
             <Setter Property="Margin" Value="0,10,0,4"/>
         </Style>
 
+        <Style x:Key="TestResult" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
@@ -663,7 +674,7 @@
                     <StackPanel Margin="0,14,12,0" KeyboardNavigation.TabNavigation="Local">
                         <TextBox x:Name="txtSettingsSearch" Margin="0,0,0,10" TextChanged="TxtSettingsSearch_Changed"
                                  AutomationProperties.Name="Buscar configuração" ToolTip="Buscar configuração (Ctrl+F). Ex.: senha, minutos, pasta"/>
-                        <TextBlock Text="SEÇÕES" x:Name="lblSections" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="14,0,0,8"/>
+                        <TextBlock Text="SEÇÕES" x:Name="lblSections" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="14,0,0,8"/>
                         <Button x:Name="navSecSvn" Style="{StaticResource NavButton}" Content="Repositório SVN" Tag="secSvn" Click="SettingsNav_Click" AutomationProperties.Name="Ir para Repositório SVN"/>
                         <Button x:Name="navSecJenkins" Style="{StaticResource NavButton}" Content="Jenkins" Tag="secJenkins" Click="SettingsNav_Click" AutomationProperties.Name="Ir para Jenkins"/>
                         <Button x:Name="navSecPastas" Style="{StaticResource NavButton}" Content="Pastas" Tag="secPastas" Click="SettingsNav_Click" AutomationProperties.Name="Ir para Pastas"/>
@@ -683,13 +694,13 @@
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <ProgressBar x:Name="progTests" IsIndeterminate="True" Width="70" Height="4" Margin="0,0,10,0" Visibility="Collapsed"/>
-                                <Button x:Name="btnCancelTests" Content="Cancelar testes" Height="30" Padding="14,0" Margin="0,0,8,0" Visibility="Collapsed" Click="BtnCancelTests_Click"
+                                <Button x:Name="btnCancelTests" Content="Cancelar testes" Height="28" Padding="14,0" Margin="0,0,8,0" Visibility="Collapsed" Click="BtnCancelTests_Click"
                                         AutomationProperties.Name="Cancelar os testes em andamento"/>
-                                <Button x:Name="btnTestAll" Content="Testar tudo" Height="30" Padding="14,0" Margin="0,0,8,0" Click="BtnTestAll_Click"
+                                <Button x:Name="btnTestAll" Content="Testar tudo" Height="28" Padding="14,0" Margin="0,0,8,0" Click="BtnTestAll_Click"
                                         ToolTip="Testa SVN, Jenkins, pastas, MySQL e Diário em sequência (somente leitura)"/>
-                                <Button x:Name="btnDiscardSettings" Content="Descartar" Height="30" Padding="14,0" Margin="0,0,8,0" Click="BtnDiscardSettings_Click" IsEnabled="False"
+                                <Button x:Name="btnDiscardSettings" Content="Descartar" Height="28" Padding="14,0" Margin="0,0,8,0" Click="BtnDiscardSettings_Click" IsEnabled="False"
                                         ToolTip="Volta os campos ao último valor salvo"/>
-                                <Button x:Name="btnSaveSettings" Style="{StaticResource PrimaryButton}" Content="Salvar" Height="30" Padding="18,0" Click="BtnSaveSettings_Click" IsEnabled="False"
+                                <Button x:Name="btnSaveSettings" Style="{StaticResource PrimaryButton}" Content="Salvar" Height="34" Padding="18,0" Click="BtnSaveSettings_Click" IsEnabled="False"
                                         ToolTip="Salvar as configurações (Ctrl+S)"/>
                             </StackPanel>
                             <StackPanel VerticalAlignment="Center">
@@ -708,15 +719,15 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeSvn" FontSize="11.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeSvn" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
-                                            <Button x:Name="btnTestSvn" Content="Testar conexão" Height="30" Padding="16,0" Click="BtnTestSvn_Click"
+                                            <Button x:Name="btnTestSvn" Content="Testar conexão" Height="28" Padding="16,0" Click="BtnTestSvn_Click"
                                                 ToolTip="Consulta o repositório e cada diretório configurado (somente leitura)"/>
                                         </StackPanel>
                                         <TextBlock Text="Repositório SVN" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                     </DockPanel>
-                                    <TextBlock x:Name="txtSvnTest" VerticalAlignment="Center" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="txtSvnTest" Style="{StaticResource TestResult}"/>
                                     <TextBlock Text="URL do repositório SVN" Style="{StaticResource Label}" Margin="0,12,0,4"/>
                                     <TextBox x:Name="txtSvnUrl"/>
                                     <TextBlock x:Name="errSvnUrl" Style="{StaticResource FieldError}"/>
@@ -727,11 +738,11 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <ListBox x:Name="lstDirs" Height="150" AutomationProperties.Name="Diretórios e versões monitoradas"/>
+                                        <ListBox x:Name="lstDirs" MinHeight="90" MaxHeight="220" AutomationProperties.Name="Diretórios e versões monitoradas"/>
                                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                            <Button Content="+ Incluir" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Incluir diretório/versão" AutomationProperties.Name="Incluir diretório/versão" Margin="0,0,0,6" Click="BtnAddDir_Click"/>
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                            <Button Content="Remover" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Remover diretório/versão" AutomationProperties.Name="Remover diretório/versão" Click="BtnDelDir_Click"/>
                                         </StackPanel>
                                     </Grid>
@@ -743,11 +754,11 @@
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <ListBox x:Name="lstIgnored" Height="70"/>
+                                        <ListBox x:Name="lstIgnored" MinHeight="70" MaxHeight="180"/>
                                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                            <Button Content="+ Incluir" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Incluir usuário" AutomationProperties.Name="Incluir usuário" Margin="0,0,0,6" Click="BtnAddUser_Click"/>
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                            <Button Content="Remover" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Remover usuário" AutomationProperties.Name="Remover usuário" Click="BtnDelUser_Click"/>
                                         </StackPanel>
                                     </Grid>
@@ -762,15 +773,15 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeJenkins" FontSize="11.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeJenkins" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
-                                            <Button x:Name="btnTestJenkins" Content="Testar conexão" Height="30" Padding="16,0" Click="BtnTestJenkins_Click"
+                                            <Button x:Name="btnTestJenkins" Content="Testar conexão" Height="28" Padding="16,0" Click="BtnTestJenkins_Click"
                                                 ToolTip="Acessa o Jenkins com o usuário e a senha/token informados (não dispara build)"/>
                                         </StackPanel>
                                         <TextBlock Text="Jenkins" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                     </DockPanel>
-                                    <TextBlock x:Name="txtJenkinsTest" VerticalAlignment="Center" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="txtJenkinsTest" Style="{StaticResource TestResult}"/>
                                     <Grid Margin="0,4,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -819,15 +830,15 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgePastas" FontSize="11.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgePastas" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
-                                            <Button x:Name="btnTestFolders" Content="Testar pastas" Height="30" Padding="16,0" Click="BtnTestFolders_Click"
+                                            <Button x:Name="btnTestFolders" Content="Testar pastas" Height="28" Padding="16,0" Click="BtnTestFolders_Click"
                                                 ToolTip="Confere se a pasta raiz e a pasta de controle estão acessíveis"/>
                                         </StackPanel>
                                         <TextBlock Text="Pastas" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                     </DockPanel>
-                                    <TextBlock x:Name="txtFoldersTest" VerticalAlignment="Center" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="txtFoldersTest" Style="{StaticResource TestResult}"/>
                                     <TextBlock Text="Pasta raiz de geração" Style="{StaticResource Label}" Margin="0,12,0,4"/>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -875,7 +886,7 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeTempos" FontSize="11.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeTempos" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                         </StackPanel>
@@ -886,21 +897,19 @@
                                         <StackPanel Margin="0,0,10,0">
                                             <TextBlock Text="Verificar o SVN a cada (min)" Style="{StaticResource Label}" Margin="0,8,0,4"/>
                                             <TextBox x:Name="txtScanMinutes" MaxLength="4" HorizontalContentAlignment="Center"
-                                                 ToolTip="Minutos (de 5 a 1440). 60 = toda hora cheia; 15 = :00, :15, :30 e :45. Vale na hora."/>
+                                                 ToolTip="60 = toda hora cheia; 15 = :00, :15, :30 e :45."/>
                                             <TextBlock x:Name="errScan" Style="{StaticResource FieldError}"/>
-                                            <TextBlock Text="De 5 a 1440. 60 = toda hora cheia." Style="{StaticResource Hint}"/>
+                                            <TextBlock Text="Minutos, de 5 a 1440. Vale na hora." Style="{StaticResource Hint}"/>
                                             <TextBlock x:Name="txtScanPreview" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                                             <TextBlock Text="Avisar se um build passar de (min)" Style="{StaticResource Label}" Margin="0,8,0,4"/>
-                                            <TextBox x:Name="txtSlowMinutes" MaxLength="4" HorizontalContentAlignment="Center"
-                                                 ToolTip="Minutos (de 5 a 1440). Passado esse tempo em andamento, o app avisa uma vez."/>
+                                            <TextBox x:Name="txtSlowMinutes" MaxLength="4" HorizontalContentAlignment="Center"/>
                                             <TextBlock x:Name="errSlow" Style="{StaticResource FieldError}"/>
-                                            <TextBlock Text="O aviso sai uma vez por build." Style="{StaticResource Hint}"/>
+                                            <TextBlock Text="Minutos, de 5 a 1440. O aviso sai uma vez por build." Style="{StaticResource Hint}"/>
                                         </StackPanel>
                                     </Grid>
-                                    <CheckBox x:Name="chkAutoClose" Content="Fechar a versão automaticamente ao gerar" Margin="0,14,0,0"
-                                              ToolTip="Ao terminar a geração, inicia o fechamento (BAT). Ao concluir, pergunta se quer copiar."/>
+                                    <CheckBox x:Name="chkAutoClose" Content="Fechar a versão automaticamente ao gerar" Margin="0,14,0,0"/>
                                     <TextBlock Text="Ao terminar a geração inicia o fechamento (BAT) e pergunta se quer copiar." Style="{StaticResource Hint}"/>
                                 </StackPanel>
                             </Border>
@@ -911,7 +920,7 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeCopia" FontSize="11.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeCopia" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                         </StackPanel>
@@ -923,11 +932,11 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <ListBox x:Name="lstExtraTargets" Height="70"/>
+                                        <ListBox x:Name="lstExtraTargets" MinHeight="70" MaxHeight="180"/>
                                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                            <Button Content="+ Incluir" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Incluir destino de cópia" AutomationProperties.Name="Incluir destino de cópia" Margin="0,0,0,6" Click="BtnAddTarget_Click"/>
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                            <Button Content="Remover" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Remover destino de cópia" AutomationProperties.Name="Remover destino de cópia" Click="BtnDelTarget_Click"/>
                                         </StackPanel>
                                     </Grid>
@@ -940,11 +949,11 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <ListBox x:Name="lstIgnoredCopies" Height="70"/>
+                                        <ListBox x:Name="lstIgnoredCopies" MinHeight="70" MaxHeight="180"/>
                                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE710;" Foreground="{DynamicResource SuccessBrush}"
+                                            <Button Content="+ Incluir" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Incluir regra de cópia ignorada" AutomationProperties.Name="Incluir regra de cópia ignorada" Margin="0,0,0,6" Click="BtnAddIgnoredCopy_Click"/>
-                                            <Button Style="{StaticResource IconButton}" Content="&#xE738;" Foreground="{DynamicResource DangerBrush}"
+                                            <Button Content="Remover" Height="28" MinHeight="0" Padding="12,0"
                                                     ToolTip="Remover regra de cópia ignorada" AutomationProperties.Name="Remover regra de cópia ignorada" Click="BtnDelIgnoredCopy_Click"/>
                                         </StackPanel>
                                     </Grid>
@@ -953,36 +962,36 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border x:Name="secDdl" Style="{StaticResource Card}">
+                            <Border x:Name="secDdl" Style="{StaticResource Card}" Margin="0,0,0,14">
                                 <StackPanel>
                                     <DockPanel>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeMySql" FontSize="11.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeMySql" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeDiario" FontSize="11.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeDiario" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
-                                            <Button x:Name="btnTestMySql" Content="Testar MySQL" Margin="0,0,8,0" Height="30" Padding="16,0" Click="BtnTestMySql_Click"
+                                            <Button x:Name="btnTestMySql" Content="Testar MySQL" Margin="0,0,8,0" Height="28" Padding="16,0" Click="BtnTestMySql_Click"
                                                     ToolTip="Conecta ao MySQL dos bancos modelo e lista os bancos (somente leitura)"/>
-                                            <Button x:Name="btnTestDiario" Content="Testar Diário" Height="30" Padding="16,0" Click="BtnTestDiario_Click"
+                                            <Button x:Name="btnTestDiario" Content="Testar Diário" Height="28" Padding="16,0" Click="BtnTestDiario_Click"
                                                     ToolTip="Conecta ao Diário e confere a leitura de scrger, scrcam e movalt"/>
                                         </StackPanel>
                                         <TextBlock Text="Scripts DDL dos requisitos" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                     </DockPanel>
                                     <CheckBox x:Name="chkDdlWatch" Content="Conferir os scripts DDL dos requisitos a cada varredura" Margin="0,10,0,0"
                                               ToolTip="Usa o MySQL e o Diário configurados na tela Scripts. Só lê: avisa em quais bancos modelo o script do req ainda precisa ser aplicado."/>
-                                    <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                               Text="O MySQL e o Diário são configurados em Consultas → Scripts a rodar. Aqui você só vê o resumo e testa se estão acessíveis (somente leitura)."/>
+                                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
+                                               Text="MySQL e Diário se configuram em Consultas → Scripts a rodar. Aqui ficam só o resumo e o teste (somente leitura)."/>
                                     <TextBlock x:Name="txtDdlSummary" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                                    <Button x:Name="btnOpenScripts" Content="Abrir Scripts a rodar" Height="30" Padding="14,0" HorizontalAlignment="Left" Margin="0,8,0,0" Click="BtnOpenScripts_Click"
+                                    <Button x:Name="btnOpenScripts" Content="Abrir Scripts a rodar" Height="28" Padding="14,0" HorizontalAlignment="Left" Margin="0,8,0,0" Click="BtnOpenScripts_Click"
                                             ToolTip="Abre a janela onde o MySQL e o Diário são configurados (Ctrl+Shift+S)"/>
-                                    <TextBlock x:Name="txtMySqlTest" VerticalAlignment="Center" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="txtDiarioTest" VerticalAlignment="Center" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="txtMySqlTest" Style="{StaticResource TestResult}"/>
+                                    <TextBlock x:Name="txtDiarioTest" Style="{StaticResource TestResult}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
