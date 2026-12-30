@@ -169,6 +169,7 @@ public static class AboutView
     [
         new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Central de avisos: lista e detalhe lado a lado em janelas mais estreitas, colunas que quebram linha sem cortar, sem rolagem horizontal, indicadores e filtros que quebram de linha e botões do detalhe abaixo do título.",
             "Modelos: modelo escolhido com ✓, menus Mais e Copiar, comparação recolhida e busca com dica. Ícone do .exe novo, legível nos tamanhos pequenos.",
             "Avisos: letras maiores, aviso de canal desativado, \"Todos os canais\", título \"alterado\" e botão Testando…. Corrigido o botão Todos os dias da lista vazia aparecendo sobre as linhas.",
             "Configurações: letras maiores, botões Incluir/Remover com texto, listas que crescem, resultado dos testes só quando existe e dicas sem repetição.",

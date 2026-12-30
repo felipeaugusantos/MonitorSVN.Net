@@ -28,37 +28,37 @@ public sealed class NoticesWindow : Window
     private readonly NoticeCenter _center;
     private readonly Action<int> _explainReq;
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
-    private readonly TextBox _search = new() { Width = 240, Height = 30, VerticalContentAlignment = VerticalAlignment.Center,
+    private readonly TextBox _search = new() { Width = 260, Height = 32, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 6),
         ToolTip = "Procura no título e no texto dos avisos (Ctrl+F). Vários termos: todos precisam aparecer. Esc limpa." };
-    private readonly ComboBox _sevBox = new() { Height = 30, MinWidth = 150, Margin = new Thickness(8, 0, 0, 0) };
-    private readonly ComboBox _periodBox = new() { Height = 30, MinWidth = 120, Margin = new Thickness(8, 0, 0, 0) };
-    private readonly ComboBox _groupBox = new() { Height = 30, MinWidth = 120, Margin = new Thickness(8, 0, 0, 0) };
-    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Volta a mostrar todos os avisos (Ctrl+L)" };
-    private readonly TextBlock _counter = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly ComboBox _sevBox = new() { Height = 32, MinWidth = 160, Margin = new Thickness(8, 0, 0, 6) };
+    private readonly ComboBox _periodBox = new() { Height = 32, MinWidth = 130, Margin = new Thickness(8, 0, 0, 6) };
+    private readonly ComboBox _groupBox = new() { Height = 32, MinWidth = 150, Margin = new Thickness(8, 0, 0, 6) };
+    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 6), ToolTip = "Volta a mostrar todos os avisos (Ctrl+L)" };
+    private readonly TextBlock _counter = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 6) };
     private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
     private readonly TextBox _detail = new()
     {
-        IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6)
     };
-    private readonly TextBlock _detailTitle = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _detailMeta = new() { FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
+    private readonly TextBlock _detailTitle = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _detailMeta = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
     private readonly WrapPanel _reqPanel = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly Button _copy = new() { Content = "Copiar ▾", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
-    private readonly Button _toggle = new() { Content = "Marcar como lido", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
-    private readonly Button _delete = new() { Content = "Excluir", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
-    private readonly Button _next = new() { Content = "Próximo não lido (N)", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
-    private readonly Button _clear = new() { Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga do histórico os avisos já lidos (dá para desfazer)" };
-    private readonly Button _older = new() { Content = "Limpar antigos ▾", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga avisos mais antigos que X dias (dá para desfazer)" };
-    private readonly Button _markAll = new() { Content = "Marcar todos como lidos", Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
+    private readonly Button _copy = new() { Content = "Copiar ▾", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _toggle = new() { Content = "Marcar como lido", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _delete = new() { Content = "Excluir", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0) };
+    private readonly Button _next = new() { Content = "Próximo não lido (N)", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
+    private readonly Button _clear = new() { Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga do histórico os avisos já lidos (dá para desfazer)" };
+    private readonly Button _older = new() { Content = "Limpar antigos ▾", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga avisos mais antigos que X dias (dá para desfazer)" };
+    private readonly Button _markAll = new() { Content = "Marcar todos como lidos", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
     private readonly CheckBox _markOnOpen = new() { Content = "Marcar como lido ao abrir", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6),
         ToolTip = "Ao selecionar um aviso não lido, ele passa a lido. Desligue para só ler sem marcar." };
-    private readonly Button _undo = new() { Content = "Desfazer", Height = 26, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button _undo = new() { Content = "Desfazer", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _retention = new() { FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _retention = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _empty = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center, MaxWidth = 460, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-    private readonly StackPanel _cards = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+    private readonly WrapPanel _cards = new() { Margin = new Thickness(0, 0, 0, 4) };
     private readonly Dictionary<NoticeChip, (Border Box, TextBlock Count)> _cardMap = new();
     private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -108,8 +108,13 @@ public sealed class NoticesWindow : Window
         searchLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _counter.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_counter, System.Windows.Automation.AutomationLiveSetting.Polite);
-        var filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        foreach (UIElement e in new UIElement[] { searchLbl, _search, _sevBox, _periodBox, _groupBox, _clearFilters, _counter }) filterBar.Children.Add(e);
+        var filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
+        searchLbl.Margin = new Thickness(0, 0, 6, 6);
+        foreach (UIElement e in new UIElement[] { searchLbl, _search, _sevBox, _periodBox, _groupBox, _clearFilters, _counter })
+        {
+            if (e is FrameworkElement fe) fe.VerticalAlignment = VerticalAlignment.Center;
+            filterBar.Children.Add(e);
+        }
         foreach (var combo in new[] { _sevBox, _periodBox, _groupBox })
             combo.SelectionChanged += (_, _) => { if (ReferenceEquals(combo, _groupBox)) s_group = _groupBox.SelectedIndex; Refresh(); };
         _clearFilters.Click += (_, _) => ClearFilters();
@@ -149,8 +154,14 @@ public sealed class NoticesWindow : Window
         _grid.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = dotTpl, Width = 30, SortMemberPath = nameof(NoticeItem.Read) });
         var whenStyle = new Style(typeof(TextBlock));
         whenStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(NoticeItem.TimeText))));
-        _grid.Columns.Add(new DataGridTextColumn { Header = "Quando", Binding = new Binding(nameof(NoticeItem.RelativeText)), Width = 84, ElementStyle = whenStyle });
-        ResumoWindow.AddColumn(_grid, "Tipo", nameof(NoticeItem.KindText), 100);
+        whenStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+        whenStyle.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
+        _grid.Columns.Add(new DataGridTextColumn { Header = "Quando", Binding = new Binding(nameof(NoticeItem.RelativeText)), Width = 96, ElementStyle = whenStyle });
+        var kindStyle = new Style(typeof(TextBlock));
+        kindStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+        kindStyle.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
+        kindStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(nameof(NoticeItem.KindText))));
+        _grid.Columns.Add(new DataGridTextColumn { Header = "Tipo", Binding = new Binding(nameof(NoticeItem.KindText)), Width = 118, ElementStyle = kindStyle });
 
         var pill = new FrameworkElementFactory(typeof(Border), "Pill");
         pill.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
@@ -160,7 +171,7 @@ public sealed class NoticesWindow : Window
         pill.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
         var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
         pillText.SetBinding(TextBlock.TextProperty, new Binding(nameof(NoticeItem.SeverityLabel)));
-        pillText.SetValue(TextBlock.FontSizeProperty, 11.5);
+        pillText.SetValue(TextBlock.FontSizeProperty, 12.5);
         pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         pill.AppendChild(pillText);
@@ -174,16 +185,18 @@ public sealed class NoticesWindow : Window
         }
         Tint(NoticeSeverity.Error, "DangerBrush", "DangerSoftBrush");
         Tint(NoticeSeverity.Warning, "WarningBrush", "WarningSoftBrush");
-        _grid.Columns.Add(new DataGridTemplateColumn { Header = "Gravidade", CellTemplate = pillTpl, Width = 120, SortMemberPath = nameof(NoticeItem.Severity) });
+        _grid.Columns.Add(new DataGridTemplateColumn { Header = "Gravidade", CellTemplate = pillTpl, Width = 116, SortMemberPath = nameof(NoticeItem.Severity) });
         _grid.Columns.Add(new DataGridTemplateColumn
         {
             Header = "Aviso", Width = new DataGridLength(1, DataGridLengthUnitType.Star), SortMemberPath = nameof(NoticeItem.Title),
             CellTemplate = Template(@"<StackPanel Margin=""0,5"" VerticalAlignment=""Center"">
-  <TextBlock Text=""{Binding Title}"" TextTrimming=""CharacterEllipsis""/>
-  <TextBlock Text=""{Binding PreviewText}"" FontSize=""11.5"" FontWeight=""Normal"" Opacity=""0.85"" TextTrimming=""CharacterEllipsis""/>
+  <TextBlock Text=""{Binding Title}"" TextWrapping=""Wrap"" ToolTip=""{Binding Title}""/>
+  <TextBlock Text=""{Binding PreviewText}"" FontSize=""12.5"" FontWeight=""Normal"" Opacity=""0.85"" TextWrapping=""Wrap"" MaxHeight=""36"" ToolTip=""{Binding PreviewText}""/>
 </StackPanel>")
         });
         _grid.RowHeight = double.NaN;
+        ScrollViewer.SetHorizontalScrollBarVisibility(_grid, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(_grid, ScrollBarVisibility.Auto);
         _grid.MinRowHeight = 44;
         _grid.SelectionMode = DataGridSelectionMode.Extended;
         var rowStyle = new Style(typeof(DataGridRow), _grid.RowStyle);   // mantem fundo, hover e selecao do estilo base
@@ -223,18 +236,17 @@ public sealed class NoticesWindow : Window
 
         // ---- detalhe: titulo, meta e req a esquerda, acoes do aviso a direita
         _detailMeta.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var detailHead = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        var detailHead = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         actions.Children.Add(_toggle);
         actions.Children.Add(_copy);
         actions.Children.Add(_delete);
-        DockPanel.SetDock(actions, Dock.Right);
         var titles = new StackPanel();
         titles.Children.Add(_detailTitle);
         titles.Children.Add(_detailMeta);
         titles.Children.Add(_reqPanel);
-        detailHead.Children.Add(actions);
         detailHead.Children.Add(titles);
+        detailHead.Children.Add(actions);
         _detail.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         _detailPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _detailPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -246,7 +258,10 @@ public sealed class NoticesWindow : Window
         _status.TextWrapping = TextWrapping.Wrap;
         _retention.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var close = CloseButton(this);
-        var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        close.MinWidth = 96;
+        close.Width = double.NaN;
+        close.VerticalAlignment = VerticalAlignment.Center;
+        var footer = new Grid { Margin = new Thickness(0, 14, 0, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var statusRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -314,7 +329,7 @@ public sealed class NoticesWindow : Window
         exp.SetBinding(HeaderedContentControl.HeaderProperty, new Binding());
         exp.SetValue(Expander.IsExpandedProperty, true);
         exp.SetValue(HeaderedContentControl.HeaderTemplateProperty, Template(
-            @"<DockPanel LastChildFill=""True"" MinWidth=""560"">
+            @"<DockPanel LastChildFill=""True"">
   <Button DockPanel.Dock=""Right"" Content=""Marcar o grupo como lido"" Padding=""10,0"" Height=""24"" MinHeight=""0"" FontWeight=""Normal"" Margin=""0,0,8,0""/>
   <TextBlock Text=""{Binding Name}"" FontWeight=""SemiBold"" Foreground=""{DynamicResource TextMutedBrush}"" VerticalAlignment=""Center""/>
 </DockPanel>"));
@@ -349,15 +364,15 @@ public sealed class NoticesWindow : Window
     /// <summary>Janela larga: lista e detalhe lado a lado; senao, um sobre o outro.</summary>
     private void ApplyLayout(bool force)
     {
-        var wide = ActualWidth >= 1180;
+        var wide = ActualWidth >= 1080;
         if (!force && wide == _wide) return;
         _wide = wide;
         _body.RowDefinitions.Clear();
         _body.ColumnDefinitions.Clear();
         if (wide)
         {
-            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 300 });
+            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5, GridUnitType.Star), MinWidth = 520 });
+            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4, GridUnitType.Star), MinWidth = 340 });
             Grid.SetRow(_listBox, 0); Grid.SetColumn(_listBox, 0);
             Grid.SetRow(_detailPanel, 0); Grid.SetColumn(_detailPanel, 1);
             _detailPanel.Margin = new Thickness(14, 0, 0, 0);
@@ -380,14 +395,14 @@ public sealed class NoticesWindow : Window
             var count = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, Text = "0" };
             var brush = chip switch { NoticeChip.Errors => "DangerBrush", NoticeChip.Unread => "PrimaryBrush", _ => "TextBrush" };
             count.SetResourceReference(TextBlock.ForegroundProperty, brush);
-            var text = new TextBlock { Text = NoticeFilter.Label(chip), FontSize = 11 };
+            var text = new TextBlock { Text = NoticeFilter.Label(chip), FontSize = 12.5 };
             text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             var inner = new StackPanel();
             inner.Children.Add(count);
             inner.Children.Add(text);
             var box = new Border
             {
-                Child = inner, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(6),
+                Child = inner, Padding = new Thickness(14, 6, 14, 6), MinWidth = 112, Margin = new Thickness(0, 0, 8, 8), CornerRadius = new CornerRadius(6),
                 BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Focusable = true,
                 ToolTip = chip == NoticeChip.All ? "Mostrar todos os avisos" : $"Mostrar só: {NoticeFilter.Label(chip)}",
             };
@@ -635,6 +650,7 @@ public sealed class NoticesWindow : Window
             var n = sel.FirstOrDefault();
             _detail.Text = n is null ? "" : n.Text;
             _detailTitle.Text = n is null ? "Selecione um aviso" : n.Title;
+            if (n is null) _detail.Text = "O texto completo do aviso aparece aqui. Clique em um aviso da lista; Ctrl ou Shift para escolher vários.";
             _detailMeta.Text = n is null ? "" : $"{n.KindText} · {n.SeverityText} · {n.Time:dd/MM/yyyy HH:mm}";
             if (n is { Kind: NoticeKind.Ddl } && n.Reqs() is { Count: > 0 } reqs)
             {

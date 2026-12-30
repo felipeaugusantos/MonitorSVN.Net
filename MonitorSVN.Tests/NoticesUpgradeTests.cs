@@ -106,6 +106,13 @@ public class NoticesUpgradeTests
                 w.Show();
                 var d = System.Windows.Threading.Dispatcher.CurrentDispatcher;
                 d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var grid = (System.Windows.Controls.DataGrid)typeof(NoticesWindow).GetField("_grid", flags)!.GetValue(w)!;
+                Assert.Equal(System.Windows.Controls.ScrollBarVisibility.Disabled, System.Windows.Controls.ScrollViewer.GetHorizontalScrollBarVisibility(grid));   // sem rolagem horizontal
+                var body = (System.Windows.Controls.Grid)typeof(NoticesWindow).GetField("_body", flags)!.GetValue(w)!;
+                Assert.Equal(2, body.ColumnDefinitions.Count);   // 1300 px: lista e detalhe lado a lado
+                var detail = (System.Windows.Controls.TextBox)typeof(NoticesWindow).GetField("_detail", flags)!.GetValue(w)!;
+                Assert.False(string.IsNullOrWhiteSpace(detail.Text) && grid.SelectedItem is null);   // sem selecao: dica no lugar de caixa vazia
                 c.Add(NoticeKind.Build, NoticeSeverity.Error, "Novo", "texto", DateTime.Now);   // chega com a janela aberta
                 d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 c.MarkAllRead();
@@ -114,6 +121,7 @@ public class NoticesUpgradeTests
                 w.UpdateLayout();
                 d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 Assert.Equal("Central de avisos", w.Title);   // tudo lido: sem contagem
+                Assert.Equal(2, body.RowDefinitions.Count);   // 800 px: empilhado
                 w.Close();
             }
             catch (Exception ex) { error = ex; }
