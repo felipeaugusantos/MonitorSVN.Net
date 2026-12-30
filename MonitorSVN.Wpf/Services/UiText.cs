@@ -8,7 +8,7 @@ public static class UiText
         errorsOnly ? "Nenhum erro sem solução. Clique no indicador do rodapé para voltar à lista."
         : searching ? "Nenhum resultado para a busca. Esc limpa o campo."
         : !configured ? "Nada configurado ainda. Abra a aba Configurações e informe o repositório SVN e os diretórios."
-        : anyHistory ? "Nenhum commit nesta data. Escolha outra data no filtro."
+        : anyHistory ? "Nenhum commit nesta data. Tente Todos os dias ou escolha outra data."
         : "Nenhum commit ainda. Clique em Forçar monitoramento para verificar agora.";
 
     /// <summary>Texto para mandar ao suporte: o conteudo mais a versao do app, a maquina e a hora.</summary>

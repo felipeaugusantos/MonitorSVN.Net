@@ -23,7 +23,7 @@
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
             <Setter Property="Margin" Value="0,16,0,0"/>
@@ -222,7 +222,7 @@
                 <Button.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="_Modelos" Click="BtnModels_Click" ToolTip="Incluir libs nos modelos (pasta e Jenkins)"/>
-                        <MenuItem Header="_Avisos (e-mail e Google Chat)" Click="BtnEmail_Click" ToolTip="Avisar por e-mail e no Google Chat quando uma versão terminar com erro ou demorar"/>
+                        <MenuItem Header="_Avisos" Click="BtnEmail_Click" ToolTip="Avisar por e-mail e no Google Chat quando uma versão terminar com erro ou demorar"/>
                         <MenuItem Header="_Resumo" Click="BtnSummary_Click" ToolTip="Totais, taxa de erro e tempos médios do histórico"/>
                         <Separator/>
                         <MenuItem Header="_Sobre" InputGestureText="F1" Click="BtnAbout_Click" ToolTip="Versão, pastas e atalhos"/>
@@ -282,28 +282,60 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                             <TextBlock Text="Commit feito em" Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <DatePicker x:Name="dtpFilter" Width="150" SelectedDateChanged="DtpFilter_Changed"
+                            <DatePicker x:Name="dtpFilter" Width="150" Height="32" SelectedDateChanged="DtpFilter_Changed"
                                         AutomationProperties.Name="Data do commit"/>
-                            <Button Content="Hoje" Tag="today" Click="BtnDay_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12" Margin="6,0,0,0"
+                            <Button x:Name="btnToday" Content="Hoje" Tag="today" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5" Margin="6,0,0,0"
                                     ToolTip="Mostrar só os commits de hoje"/>
-                            <Button Content="Ontem" Tag="yesterday" Click="BtnDay_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12" Margin="4,0,0,0"
+                            <Button x:Name="btnYesterday" Content="Ontem" Tag="yesterday" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5" Margin="4,0,0,0"
                                     ToolTip="Mostrar só os commits de ontem"/>
-                            <Button Content="Todos os dias" Tag="all" Click="BtnDay_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12" Margin="4,0,0,0"
+                            <Button x:Name="btnAllDays" Content="Todos os dias" Tag="all" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5" Margin="4,0,0,0"
                                     ToolTip="Mostrar os commits de todos os dias carregados"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="18,0,0,6">
                             <TextBlock Text="Buscar:" Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox x:Name="txtSearch" Width="190" MaxLength="60" TextChanged="TxtSearch_Changed"
+                            <Grid Width="210">
+                            <TextBox x:Name="txtSearch" Height="32" MaxLength="60" TextChanged="TxtSearch_Changed"
                                      KeyDown="TxtSearch_KeyDown"
                                      AutomationProperties.Name="Buscar na lista"
                                      ToolTip="Pesquisa por revisão (ex.: 507109 ou r507109), autor ou versão, em todos os dias carregados (ignora a data).&#x0a;Vários termos: todos precisam casar (ex.: renan 150.100).&#x0a;Esc limpa."/>
+                            <TextBlock Text="Revisão, autor ou versão" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0,0,0"
+                                       Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text.Length, ElementName=txtSearch}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            </Grid>
                         </StackPanel>
-                        <Button x:Name="btnClearFilters" Content="Limpar filtros" Click="BtnClearFilters_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12"
+                        <Button x:Name="btnClearFilters" Content="Limpar filtros" Click="BtnClearFilters_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5"
                                 Margin="12,0,0,6" Visibility="Collapsed" ToolTip="Volta para hoje, sem busca e sem filtro rápido (Ctrl+L)"/>
-                        <Button x:Name="btnColumns" Content="Colunas ▾" Click="BtnColumns_Click" Height="26" MinHeight="0" Padding="10,0" FontSize="12"
+                        <Button x:Name="btnColumns" Content="Colunas ▾" Click="BtnColumns_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5"
                                 Margin="12,0,0,6" ToolTip="Mostrar ou ocultar colunas e deixar as linhas mais compactas"
                                 AutomationProperties.Name="Escolher colunas visíveis"/>
+                        <ToggleButton x:Name="btnLegend" Content="Legenda ▾" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5"
+                                      Margin="12,0,0,6" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Legenda da coluna Pastas"
+                                      ToolTip="Explica os símbolos da coluna Pastas: ✗ não existe, ● aberta, ✓ fechada (ZIP)"/>
+                        <Popup IsOpen="{Binding IsChecked, ElementName=btnLegend, Mode=TwoWay}" PlacementTarget="{Binding ElementName=btnLegend}"
+                               Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,6,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Coluna Pastas (clique em Local ou Cloud para abrir a pasta)" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <TextBlock Margin="0,0,0,2"><Run Text="✗ " Foreground="{DynamicResource DangerBrush}" FontWeight="SemiBold"/><Run Text="não existe ou está vazia" Foreground="{DynamicResource TextMutedBrush}"/></TextBlock>
+                                    <TextBlock Margin="0,0,0,2"><Run Text="● " Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold"/><Run Text="aberta: tem os arquivos, ainda não foi fechada" Foreground="{DynamicResource TextMutedBrush}"/></TextBlock>
+                                    <TextBlock Margin="0,0,0,2"><Run Text="✓ " Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold"/><Run Text="fechada: tudo em ZIP" Foreground="{DynamicResource TextMutedBrush}"/></TextBlock>
+                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0" Text="Vale para Local e Cloud."/>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
                     </WrapPanel>
                 </Grid>
 
@@ -311,37 +343,6 @@
                 <WrapPanel x:Name="chipBar" DockPanel.Dock="Top" Margin="20,0,20,8"/>
                 <TextBlock x:Name="lblSearchHint" DockPanel.Dock="Top" Margin="20,0,20,8" FontSize="12" Visibility="Collapsed"
                            Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
-
-                <!-- Legenda compacta da coluna Pastas; o "?" abre a legenda completa -->
-                <Border DockPanel.Dock="Bottom" Padding="20,6,20,6" BorderThickness="0,1,0,0"
-                        BorderBrush="{DynamicResource BorderBrush}">
-                    <StackPanel Orientation="Horizontal">
-                        <ToggleButton x:Name="btnLegend" Content="?" Width="22" Height="22" MinHeight="0" Padding="0" FontSize="12"
-                                      FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center"
-                                      AutomationProperties.Name="Legenda da coluna Pastas"
-                                      ToolTip="Mostra a legenda completa da coluna Pastas"/>
-                        <TextBlock Text="Pastas:" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBlock Text="✗" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" Margin="0,0,4,0"/>
-                        <TextBlock Text="não existe" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0"/>
-                        <TextBlock Text="●" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,4,0"/>
-                        <TextBlock Text="aberta" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0"/>
-                        <TextBlock Text="✓" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,0,4,0"/>
-                        <TextBlock Text="fechada (ZIP)" Foreground="{DynamicResource TextMutedBrush}"/>
-                        <Popup IsOpen="{Binding IsChecked, ElementName=btnLegend, Mode=TwoWay}" PlacementTarget="{Binding ElementName=btnLegend}"
-                               Placement="Top" StaysOpen="False" AllowsTransparency="True">
-                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
-                                    BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,6">
-                                <StackPanel>
-                                    <TextBlock Text="Coluna Pastas (clique em Local ou Cloud para abrir a pasta)" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" Text="✗ vermelho: a pasta não existe ou está vazia"/>
-                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" Text="● amarelo: tem os arquivos, ainda não foi fechada"/>
-                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" Text="✓ verde: fechada, tudo em ZIP"/>
-                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0" Text="Vale para Local e Cloud."/>
-                                </StackPanel>
-                            </Border>
-                        </Popup>
-                    </StackPanel>
-                </Border>
 
                 <!-- Detalhe do erro selecionado: o que houve, quem provavelmente causou, se ja foi resolvido -->
                 <Border x:Name="detailPanel" DockPanel.Dock="Bottom" Padding="20,10,20,10" BorderThickness="0,1,0,0"
@@ -410,7 +411,7 @@
                                             <Button Style="{StaticResource GhostIconButton}" Width="24" Height="24" MinHeight="0"
                                                     FontSize="10" Content="{Binding ToggleGlyph}" Click="BtnToggleGroup_Click"
                                                     ToolTip="Expandir/recolher commits da mesma versão"/>
-                                            <TextBlock Text="{Binding ChildCountText}" FontSize="11"
+                                            <TextBlock Text="{Binding ChildCountText}" FontSize="12.5"
                                                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
                                                        Margin="2,0,0,0"/>
                                         </StackPanel>
@@ -520,7 +521,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel VerticalAlignment="Center" Margin="6,0">
-                                            <TextBlock Text="{Binding LocalDest.Text}" ToolTip="{Binding LocalDest.Tip}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                            <TextBlock Text="{Binding LocalDest.Text}" ToolTip="{Binding LocalDest.Tip}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -542,7 +543,7 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <TextBlock Text="{Binding CloudDest.Text}" ToolTip="{Binding CloudDest.Tip}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                            <TextBlock Text="{Binding CloudDest.Text}" ToolTip="{Binding CloudDest.Tip}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -580,12 +581,12 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Ações" Width="190" HeaderStyle="{StaticResource HeaderCenter}">
+                            <DataGridTemplateColumn Header="Ações" Width="230" HeaderStyle="{StaticResource HeaderCenter}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Button Content="Fechar"
-                                                    MinHeight="0" Height="26" Padding="10,0" FontSize="11" Margin="0,0,4,0"
+                                                    MinHeight="0" Height="28" Padding="10,0" FontSize="12.5" Margin="0,0,4,0"
                                                     Click="BtnCloseShortcut_Click" AutomationProperties.Name="Fechar versão"
                                                     ToolTip="Compacta a pasta aberta da versão (se Local e Cloud estiverem abertas, abre o menu para escolher)">
                                                 <Button.Style>
@@ -599,7 +600,7 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
-                                            <Button Content="{Binding NextStep}" MinHeight="0" Height="26" Padding="10,0" FontSize="11" Margin="0,0,4,0"
+                                            <Button Content="{Binding NextStep}" MinHeight="0" Height="28" Padding="10,0" FontSize="12.5" Margin="0,0,4,0"
                                                     Click="BtnNextStep_Click" AutomationProperties.Name="Próximo passo da versão"
                                                     ToolTip="{Binding NextStep}">
                                                 <Button.Style>
@@ -613,7 +614,7 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
-                                            <Button Content="Ações ⋯" MinHeight="0" Height="26" Padding="10,0" FontSize="11"
+                                            <Button Content="Ações ⋯" MinHeight="0" Height="28" Padding="10,0" FontSize="12.5"
                                                     Click="BtnActions_Click" AutomationProperties.Name="Ações da versão"
                                                     ToolTip="Fechar, copiar, limpar, abrir no Jenkins… (só o que vale para esta versão agora)"/>
                                         </StackPanel>
@@ -640,8 +641,12 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <Button x:Name="btnEmptyClear" Content="Limpar filtros" Click="BtnClearFilters_Click" HorizontalAlignment="Center" Margin="0,10,0,0"
-                            Height="30" Padding="14,0" Visibility="Collapsed"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                        <Button x:Name="btnEmptyAll" Content="Todos os dias" Tag="all" Click="BtnDay_Click" Margin="0,0,8,0"
+                                Height="32" Padding="14,0" Visibility="Collapsed"/>
+                        <Button x:Name="btnEmptyClear" Content="Limpar filtros" Click="BtnClearFilters_Click"
+                                Height="32" Padding="14,0" Visibility="Collapsed"/>
+                    </StackPanel>
                     </StackPanel>
                 </Grid>
             </DockPanel>

@@ -169,6 +169,7 @@ public static class AboutView
     [
         new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Monitor: escolhas com ✓ (chips e dia), legenda da coluna Pastas em botão, letras maiores nas linhas, busca com dica e lista vazia com atalho Todos os dias.",
             "Resumo: indicadores em duas linhas, letras maiores, escolhas com ✓, rótulos curtos e Copiar resumo como botão principal.",
             "Incluir/Remover lib: mais largas, pastas calculadas recolhidas, Marcar ▾, escolha com ✓ e, no Remover, Trocar a lib.",
             "Conferência de DDL: formulário numa linha, contagens nos títulos das abas, coluna de objetos que estica e Copiar e exportar num menu só.",

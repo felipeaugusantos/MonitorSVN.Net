@@ -1579,14 +1579,14 @@ public partial class MainWindow : Window
             var on = chip == _chip;
             var count = new System.Windows.Controls.TextBlock { Text = n.ToString("N0"), FontSize = 18, FontWeight = FontWeights.SemiBold };
             count.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, n == 0 && chip != ListChip.All ? "TextMutedBrush" : ChipBrush(chip));
-            var label = new System.Windows.Controls.TextBlock { Text = ListFilter.Label(chip), FontSize = 11.5, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
+            var label = new System.Windows.Controls.TextBlock { Text = (on ? "✓ " : "") + ListFilter.Label(chip), FontSize = 12.5, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
             label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, on ? "PrimaryBrush" : "TextMutedBrush");
             var stack = new System.Windows.Controls.StackPanel();
             stack.Children.Add(count);
             stack.Children.Add(label);
             var b = new System.Windows.Controls.Button
             {
-                Content = stack, MinWidth = 118, Height = 52, MinHeight = 0, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 8, 6),
+                Content = stack, MinWidth = 128, Height = 56, MinHeight = 0, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 8, 6),
                 BorderThickness = new Thickness(1), HorizontalContentAlignment = HorizontalAlignment.Left,
                 Tag = chip,
                 ToolTip = on ? "Clique para voltar a mostrar tudo" : $"Mostrar só: {ListFilter.Label(chip)} (de todos os dias)",
@@ -1614,12 +1614,40 @@ public partial class MainWindow : Window
         lblCount.Text = MonitorView.Count(grid.Items.Count, total);
         lblCount.ToolTip = "Linhas visíveis agora, do total de registros (commits recolhidos num grupo não aparecem na contagem)";
         btnClearFilters.Visibility = AnyListFilter ? Visibility.Visible : Visibility.Collapsed;
+        MarkDay();
         btnEmptyClear.Visibility = AnyListFilter && grid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        btnEmptyAll.Visibility = grid.Items.Count == 0 && dtpFilter.SelectedDate is not null && !_search.IsActive && _entries.Any(en => !en.Dismissed)
+            ? Visibility.Visible : Visibility.Collapsed;
         var hint = _search.IsActive ? "Buscando em todos os dias: o filtro de data não vale enquanto houver busca. Esc limpa o campo."
             : _chip != ListChip.All ? $"Filtro \"{ListFilter.Label(_chip)}\": " + (_dayPicked ? "só o dia escolhido (use Todos os dias para ver todos)." : "mostra todos os dias; escolha Hoje ou Ontem para restringir.") + " Clique no cartão de novo para voltar."
             : null;
         lblSearchHint.Text = hint ?? "";
         lblSearchHint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Marca com ✓ e fundo suave o botão do dia que está valendo (só aparência).</summary>
+    private void MarkDay()
+    {
+        var dayIgnored = _search.IsActive || (_chip != ListChip.All && !_dayPicked);
+        var d = dtpFilter.SelectedDate?.Date;
+        MarkOn(btnToday, !dayIgnored && d == DateTime.Today, "Hoje");
+        MarkOn(btnYesterday, !dayIgnored && d == DateTime.Today.AddDays(-1), "Ontem");
+        MarkOn(btnAllDays, !dayIgnored && d is null, "Todos os dias");
+    }
+
+    private static void MarkOn(System.Windows.Controls.Button b, bool on, string text)
+    {
+        b.Content = on ? "✓ " + text : text;
+        if (on)
+        {
+            b.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "PrimarySoftBrush");
+            b.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "PrimaryBrush");
+        }
+        else
+        {
+            b.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
+            b.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
+        }
     }
 
     private void ClearListFilters()

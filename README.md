@@ -541,7 +541,8 @@ fechamento em andamento, o app pergunta antes, porque sair cancela os fechamento
 - **Desfazer:** depois de **Excluir** um registro com erro, a barra de status mostra **Desfazer** por 12 segundos.
 - **Colunas:** Revisão, Autor, Versão, **Status**, **Commit** (dia e hora), **Geração** (início → término e duração; some em janela estreita), DDL, Pastas, Destino, Fechamento e **Ações**.
 - **Ações:** o botão "Ações ⋯" abre o mesmo menu do botão direito; o que não vale naquele momento fica desabilitado, com o motivo no tooltip. O **próximo passo** da linha aparece como botão: **Fechar** quando há pasta aberta, **Copiar** quando a versão está pronta para a rede e **Reprocessar** num erro sem solução (pede a confirmação de sempre; com Local e Cloud prontas, abre o menu para escolher). O botão **Fechar** aparece quando há pasta aberta (com Local e Cloud abertas, abre o menu para escolher). As confirmações não mudaram.
-- **Legenda** da coluna Pastas em uma linha; o "?" abre a completa.
+- **Legenda** da coluna Pastas no botão **Legenda ▾**, ao lado de Colunas, com ✗, ● e ✓ coloridos (a faixa fixa do rodapé saiu).
+- **Filtros:** o chip ativo e o dia ativo (Hoje, Ontem, Todos os dias) aparecem com ✓ e fundo suave; a busca mostra a dica "Revisão, autor ou versão" quando vazia; botões 28 e campos 32 de altura; textos de no mínimo 12,5 px nas linhas. Lista vazia por causa da data oferece **Todos os dias**.
 - Commits recuados de um grupo aparecem em cinza e com fonte menor.
 - Teclado: Enter ou Espaço na linha selecionada abre o menu de ações. Botões e filtros têm nome para leitor de tela.
 

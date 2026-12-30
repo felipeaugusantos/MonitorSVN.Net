@@ -12,6 +12,7 @@ public class UiTextTests
     [InlineData(false, true, true, true, "busca")]
     [InlineData(false, false, false, false, "Configurações")]
     [InlineData(false, false, true, true, "outra data")]
+    [InlineData(false, false, true, true, "Todos os dias")]
     [InlineData(false, false, true, false, "Forçar monitoramento")]
     public void Empty_list_explains_why_and_what_to_do(bool errors, bool search, bool configured, bool history, string expected) =>
         Assert.Contains(expected, UiText.EmptyList(errors, search, configured, history));
