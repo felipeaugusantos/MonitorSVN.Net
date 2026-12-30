@@ -108,6 +108,7 @@ public class NoticesUpgradeTests
                 d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                 var grid = (System.Windows.Controls.DataGrid)typeof(NoticesWindow).GetField("_grid", flags)!.GetValue(w)!;
+                Assert.Equal(System.Windows.Controls.DataGridGridLinesVisibility.None, grid.GridLinesVisibility);   // sem linhas entre os avisos
                 Assert.Equal(System.Windows.Controls.ScrollBarVisibility.Disabled, System.Windows.Controls.ScrollViewer.GetHorizontalScrollBarVisibility(grid));   // sem rolagem horizontal
                 var body = (System.Windows.Controls.Grid)typeof(NoticesWindow).GetField("_body", flags)!.GetValue(w)!;
                 Assert.Equal(2, body.ColumnDefinitions.Count);   // 1300 px: lista e detalhe lado a lado

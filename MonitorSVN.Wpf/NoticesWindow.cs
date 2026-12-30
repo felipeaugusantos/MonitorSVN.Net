@@ -195,6 +195,7 @@ public sealed class NoticesWindow : Window
 </StackPanel>")
         });
         _grid.RowHeight = double.NaN;
+        _grid.GridLinesVisibility = DataGridGridLinesVisibility.None;   // sem as linhas entre os avisos
         ScrollViewer.SetHorizontalScrollBarVisibility(_grid, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(_grid, ScrollBarVisibility.Auto);
         _grid.MinRowHeight = 44;
