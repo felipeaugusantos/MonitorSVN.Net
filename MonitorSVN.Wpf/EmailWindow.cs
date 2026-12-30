@@ -12,7 +12,7 @@ public sealed class EmailWindow : Window
     private readonly CheckBox _enabled = new() { Content = "Enviar e-mail quando uma versão terminar com erro ou um build demorar" };
     private readonly TextBox _host = new();
     private readonly TextBox _port = new() { Width = 80, MaxLength = 5 };
-    private readonly CheckBox _ssl = new() { Content = "Usar SSL/TLS", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+    private readonly CheckBox _ssl = new() { Content = "Usar SSL/TLS", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 38, 0, 0) };
     private readonly TextBox _user = new();
     private readonly PasswordBox _password = new();
     private readonly TextBox _from = new();
@@ -23,12 +23,15 @@ public sealed class EmailWindow : Window
     private readonly PasswordBox _webhook = new();
     private readonly TextBox _chatTemplate = NewTemplateBox();
     private readonly TextBlock _chatPreview = new();
-    private readonly CheckBox _notifySuccess = new() { Content = "Avisar também quando uma versão for gerada com sucesso (balão, e-mail e Chat)", Margin = new Thickness(0, 14, 0, 0) };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 10, 0, 0) };
-    private readonly Button _test = new() { Content = "Testar e-mail", Width = 120, Height = 32 };
-    private readonly Button _testChat = new() { Content = "Testar Chat", Width = 120, Height = 32 };
-    private readonly TextBlock _mailResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-    private readonly TextBlock _chatResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly CheckBox _notifySuccess = new() { Content = "Avisar também quando uma versão for gerada com sucesso", ToolTip = "Vale para o balão da bandeja, o e-mail e o Chat", Margin = new Thickness(0, 4, 0, 10) };
+    private readonly TextBlock _mailOff = NewOffNote();
+    private readonly TextBlock _chatOff = NewOffNote();
+    private string _baseline = "";
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly Button _test = new() { Content = "Testar e-mail", MinWidth = 120, Height = 28, Padding = new Thickness(14, 0, 14, 0) };
+    private readonly Button _testChat = new() { Content = "Testar Chat", MinWidth = 120, Height = 28, Padding = new Thickness(14, 0, 14, 0) };
+    private readonly TextBlock _mailResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _chatResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly Border _mailBadge = NewBadge();
     private readonly Border _chatBadge = NewBadge();
     private TabControl _tabs = new();
@@ -42,7 +45,7 @@ public sealed class EmailWindow : Window
     public EmailWindow(Window owner, AppSettings settings)
     {
         _settings = settings;
-        UiKit.StyleDialog(this, owner, "Avisos", 620);
+        UiKit.StyleDialog(this, owner, "Avisos", 700);
 
         _notifySuccess.IsChecked = settings.NotifySuccess;
         _enabled.IsChecked = settings.EmailEnabled;
@@ -60,22 +63,22 @@ public sealed class EmailWindow : Window
 
         // ---- aba E-mail
         var mailBody = new StackPanel();
-        mailBody.Children.Add(Row((Field("Servidor SMTP", _host, "Ex.: smtp.office365.com"), 3), (Field("Porta", _port), 1), (Field(" ", _ssl), 0)));
+        mailBody.Children.Add(Row((Field("Servidor SMTP", _host, "Ex.: smtp.office365.com"), 3), (Field("Porta", _port), 1), (_ssl, 0)));
         mailBody.Children.Add(Row((Field("Usuário", _user, "Deixe vazio se o servidor não exige login."), 1),
             (Field("Senha", UiKit.PasswordField(_password, "SMTP"), "Guardada protegida; só este usuário do Windows lê."), 1)));
         mailBody.Children.Add(Row((Field("Remetente", _from), 1), (Field("Destinatários", _to, "Separe por ponto e vírgula."), 1)));
         AddTemplate(mailBody, _emailTemplate, _emailPreview);
-        var mail = TabPage(_enabled, mailBody, _test, _mailResult);
+        var mail = TabPage(_enabled, _mailOff, mailBody, _test, _mailResult);
 
         // ---- aba Google Chat
         var chatBody = new StackPanel();
         chatBody.Children.Add(Field("Endereço do webhook", UiKit.PasswordField(_webhook, "webhook do Chat"),
             "No Chat: espaço > Apps e integrações > Webhooks. Funciona como senha do espaço: não compartilhe."));
         AddTemplate(chatBody, _chatTemplate, _chatPreview);
-        var hook = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 8, 0, 0), Text = "No Chat, *texto* fica em negrito." };
+        var hook = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0), Text = "No Chat, *texto* fica em negrito." };
         hook.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         chatBody.Children.Add(hook);
-        var chat = TabPage(_chatEnabled, chatBody, _testChat, _chatResult);
+        var chat = TabPage(_chatEnabled, _chatOff, chatBody, _testChat, _chatResult);
 
         var tabs = new TabControl();
         tabs.SetResourceReference(StyleProperty, "PageTabs");
@@ -83,13 +86,14 @@ public sealed class EmailWindow : Window
         tabs.Items.Add(new TabItem { Header = TabHeader("E-mail", _mailBadge), Content = mail });
         tabs.Items.Add(new TabItem { Header = TabHeader("Google Chat", _chatBadge), Content = chat });
         _tabs = tabs;
-        foreach (var (check, badge, body) in new[] { (_enabled, _mailBadge, mailBody), (_chatEnabled, _chatBadge, chatBody) })
+        foreach (var (check, badge, body, off) in new[] { (_enabled, _mailBadge, mailBody, _mailOff), (_chatEnabled, _chatBadge, chatBody, _chatOff) })
         {
             void Refresh()
             {
                 var on = check.IsChecked == true;
                 SetBadge(badge, on ? "Ativado" : "Desativado", on);
                 body.Opacity = on ? 1 : 0.55;   // so esmaece: da para configurar antes de ligar
+                off.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
             }
             check.Checked += (_, _) => Refresh();
             check.Unchecked += (_, _) => Refresh();
@@ -97,22 +101,25 @@ public sealed class EmailWindow : Window
         }
 
         var panel = new StackPanel { Margin = new Thickness(20, 12, 20, 0) };
-        panel.Children.Add(tabs);
+        var allLead = new TextBlock { Text = "Todos os canais", FontWeight = FontWeights.SemiBold, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 2) };
+        panel.Children.Add(allLead);
         panel.Children.Add(_notifySuccess);
+        panel.Children.Add(tabs);
         var note = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 10, 0, 0),
-            Text = "Cada versão gera um aviso só, igual ao balão da bandeja. Se o envio falhar, o app mostra o motivo na faixa " +
-                   "de aviso e não tenta de novo aquele aviso. Gmail e Office 365 pedem senha de aplicativo, não a senha normal."
+            TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0),
+            Text = "Cada versão gera um aviso só. Gmail e Office 365 pedem senha de aplicativo, não a senha normal.",
+            ToolTip = "Cada versão gera um aviso só, igual ao balão da bandeja. Se o envio falhar, o app mostra o motivo na faixa " +
+                      "de aviso e não tenta de novo aquele aviso."
         };
         note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         panel.Children.Add(note);
         panel.Children.Add(_status);
 
-        var ok = new Button { Content = "Salvar", Width = 90, Height = 34, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var ok = new Button { Content = "Salvar", MinWidth = 96, Height = 34, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
         ok.ToolTip = "Salvar (Ctrl+S)";
-        var cancel = new Button { Content = "Cancelar", Width = 90, Height = 34, IsCancel = true };
+        var cancel = new Button { Content = "Cancelar", MinWidth = 96, Height = 34, IsCancel = true };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 12, 20, 16) };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
@@ -156,11 +163,28 @@ public sealed class EmailWindow : Window
         _test.Click += async (_, _) => await TestAsync();
         _testChat.Click += async (_, _) => await TestChatAsync();
         ok.Click += (_, _) => Save();
+
+        // titulo "Avisos — alterado" enquanto houver mudanca nao salva (so aparencia)
+        _baseline = Snapshot();
+        void Dirty(object? s, EventArgs e) => Title = Snapshot() == _baseline ? "Avisos" : "Avisos — alterado";
+        foreach (var tb in new[] { _host, _port, _user, _from, _to, _emailTemplate, _chatTemplate }) tb.TextChanged += (s, e) => Dirty(s, e);
+        foreach (var pb in new[] { _password, _webhook }) pb.PasswordChanged += (s, e) => Dirty(s, e);
+        foreach (var cb in new[] { _enabled, _ssl, _chatEnabled, _notifySuccess }) { cb.Checked += (s, e) => Dirty(s, e); cb.Unchecked += (s, e) => Dirty(s, e); }
+    }
+
+    private string Snapshot() => string.Join("\u001f", _enabled.IsChecked, _host.Text, _port.Text, _ssl.IsChecked, _user.Text, _password.Password,
+        _from.Text, _to.Text, _emailTemplate.Text, _chatEnabled.IsChecked, _webhook.Password, _chatTemplate.Text, _notifySuccess.IsChecked);
+
+    private static TextBlock NewOffNote()
+    {
+        var t = new TextBlock { Text = "Desativado: os campos continuam editáveis, mas nada é enviado.", FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        return t;
     }
 
     private static Border NewBadge() => new()
     {
-        Child = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold }, CornerRadius = new CornerRadius(9),
+        Child = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold }, CornerRadius = new CornerRadius(9),
         Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
     };
 
@@ -182,7 +206,7 @@ public sealed class EmailWindow : Window
     }
 
     /// <summary>Pagina da aba: interruptor do canal em destaque, campos, e o botao de teste com o resultado ao lado.</summary>
-    private static StackPanel TabPage(CheckBox toggle, UIElement body, Button test, TextBlock result)
+    private static StackPanel TabPage(CheckBox toggle, UIElement offNote, UIElement body, Button test, TextBlock result)
     {
         toggle.FontWeight = FontWeights.SemiBold;
         toggle.Margin = new Thickness(0, 14, 0, 4);
@@ -191,6 +215,7 @@ public sealed class EmailWindow : Window
         testRow.Children.Add(result);
         var page = new StackPanel();
         page.Children.Add(toggle);
+        page.Children.Add(offNote);
         page.Children.Add(body);
         page.Children.Add(testRow);
         return page;
@@ -205,7 +230,7 @@ public sealed class EmailWindow : Window
         sp.Children.Add(control);
         if (hint is not null)
         {
-            var h = new TextBlock { Text = hint, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            var h = new TextBlock { Text = hint, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(h);
         }
@@ -227,7 +252,7 @@ public sealed class EmailWindow : Window
 
     private static TextBlock Label(string text)
     {
-        var l = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(0, 10, 0, 4) };
+        var l = new TextBlock { Text = text, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 4) };
         l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         return l;
     }
@@ -235,7 +260,7 @@ public sealed class EmailWindow : Window
     /// <summary>Validacao ao sair do campo: borda vermelha e mensagem embaixo; so avisa, o Salvar continua com as suas regras.</summary>
     private void Hook(FrameworkElement box, Func<string, string?> check)
     {
-        var err = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+        var err = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
         err.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         // a mensagem entra logo apos o campo no StackPanel do Field (o campo pode estar dentro de uma Grid, como a senha)
         DependencyObject child = box;
@@ -262,12 +287,12 @@ public sealed class EmailWindow : Window
         parent.Children.Add(box);
 
         var chips = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var lead = new TextBlock { Text = "Inserir campo:", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) };
+        var lead = new TextBlock { Text = "Inserir campo:", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) };
         lead.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         chips.Children.Add(lead);
         foreach (var f in AlertTemplate.Fields)
         {
-            var chip = new Button { Content = "{" + f + "}", Height = 24, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 11.5,
+            var chip = new Button { Content = "{" + f + "}", Height = 28, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 12.5,
                 ToolTip = "Insere {" + f + "} onde está o cursor" };
             System.Windows.Automation.AutomationProperties.SetName(chip, "Inserir campo " + f);
             chip.Click += (_, _) => { box.SelectedText = "{" + f + "}"; box.CaretIndex = box.SelectionStart + box.SelectionLength; box.Focus(); };
@@ -276,14 +301,15 @@ public sealed class EmailWindow : Window
         parent.Children.Add(chips);
         var help = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 0),
-            Text = "Trecho entre colchetes, como [ Responsável: {responsavel}], só aparece se o campo tiver valor."
+            TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 0),
+            Text = "Um trecho entre [colchetes] só aparece se o campo tiver valor.",
+            ToolTip = "Ex.: [ Responsável: {responsavel}] some quando não há responsável."
         };
         help.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         parent.Children.Add(help);
 
         var previewRow = new DockPanel { LastChildFill = true };
-        var reset = new Button { Content = "Voltar ao padrão", Height = 26, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 6, 0, 0) };
+        var reset = new Button { Content = "Voltar ao padrão", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 6, 0, 0) };
         reset.Click += (_, _) => box.Text = AlertTemplate.DefaultLine;
         DockPanel.SetDock(reset, Dock.Right);
         previewRow.Children.Add(reset);
@@ -347,6 +373,7 @@ public sealed class EmailWindow : Window
         if (EmailNotifier.Validate(d) is { } problem) { ShowIn(_mailResult, problem, true); return; }
         if (AlertTemplate.UnknownField(d.EmailLineTemplate) is { } unknown) { ShowIn(_mailResult, $"Campo desconhecido no modelo: {{{unknown}}}", true); return; }
         _test.IsEnabled = false;
+        _test.Content = "Testando…";
         ShowIn(_mailResult, "Enviando…", false);
         try
         {
@@ -361,7 +388,7 @@ public sealed class EmailWindow : Window
             ShowIn(_mailResult, "Falhou: " + (ex.InnerException?.Message ?? ex.Message), true);
             AppLog.Warn($"Teste de e-mail falhou (servidor {d.SmtpHost}:{d.SmtpPort}).", ex);
         }
-        finally { _test.IsEnabled = true; }
+        finally { _test.IsEnabled = true; _test.Content = "Testar e-mail"; }
     }
 
     private async Task TestChatAsync()
@@ -370,6 +397,7 @@ public sealed class EmailWindow : Window
         if (ChatNotifier.Validate(d) is { } problem) { ShowIn(_chatResult, problem, true); return; }
         if (AlertTemplate.UnknownField(d.ChatLineTemplate) is { } unknown) { ShowIn(_chatResult, $"Campo desconhecido no modelo: {{{unknown}}}", true); return; }
         _testChat.IsEnabled = false;
+        _testChat.Content = "Testando…";
         ShowIn(_chatResult, "Enviando…", false);
         try
         {
@@ -384,7 +412,7 @@ public sealed class EmailWindow : Window
             // sem a excecao completa: a mensagem de HttpRequestException pode trazer o endereco do webhook
             AppLog.Warn("Teste do Google Chat falhou: " + (ex is System.Net.Http.HttpRequestException h && h.StatusCode is { } code ? $"HTTP {(int)code}" : ex.GetType().Name));
         }
-        finally { _testChat.IsEnabled = true; }
+        finally { _testChat.IsEnabled = true; _testChat.Content = "Testar Chat"; }
     }
 
     private void Save()

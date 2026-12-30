@@ -816,7 +816,7 @@ reabrir o app, e cada operador tem a sua lista.
   aparecem no balão da bandeja. Os botões **Testar e-mail** e **Testar Chat** da janela enviam uma mensagem de
   exemplo com a configuração da tela, antes de salvar.
   - **Layout.** Abas E-mail e Google Chat, cada uma com selo Ativado/Desativado e o botão de teste com o resultado ao
-    lado. Canal desativado só fica esmaecido (dá para configurar antes de ligar). A senha do SMTP e o webhook têm
+    lado (vira "Testando…" durante o envio). A opção de avisar também os sucessos fica numa linha "Todos os canais" acima das abas. Canal desativado fica esmaecido e mostra "Desativado: os campos continuam editáveis, mas nada é enviado" (dá para configurar antes de ligar). O título vira "Avisos — alterado" enquanto há mudança não salva. Textos de no mínimo 12,5 px. A senha do SMTP e o webhook têm
     botão de olho. Porta, e-mails e webhook são conferidos ao sair do campo (só avisa; o Salvar mantém as regras).
     Os campos do modelo se inserem com um clique. **Ctrl+S** salva e **Esc** cancela.
   - **Modelo da linha.** Cada aviso é uma linha montada por um modelo, com campos entre chaves: `{versao}`,

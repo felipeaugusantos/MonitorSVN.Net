@@ -637,6 +637,16 @@
 
                     <!-- Estado vazio -->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,0">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Items.Count, ElementName=grid}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                     <TextBlock x:Name="lblEmpty" Text="Nenhum commit nesta data" HorizontalAlignment="Center"
                                TextWrapping="Wrap" TextAlignment="Center" MaxWidth="480"
                                IsHitTestVisible="False">

@@ -106,6 +106,13 @@ public partial class MainWindow : Window
         dtpFilter.SelectedDate = DateTime.Today;
         _dayPicked = false;
         grid.ItemsSource = _view;
+        // contagem e estado vazio acompanham a lista mesmo quando ela muda fora de RefreshGrid (varredura em andamento)
+        ((System.Collections.Specialized.INotifyCollectionChanged)grid.Items).CollectionChanged += (_, _) =>
+        {
+            if (_filterUiPending) return;
+            _filterUiPending = true;
+            Dispatcher.BeginInvoke(new Action(() => { _filterUiPending = false; UpdateFilterUi(); }), System.Windows.Threading.DispatcherPriority.Background);
+        };
 
         InitTray();
 
@@ -1604,6 +1611,8 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- filtros, contagem e estado da lista
+
+    private bool _filterUiPending;
 
     private bool AnyListFilter => _chip != ListChip.All || _search.IsActive || dtpFilter.SelectedDate?.Date != DateTime.Today;
 
