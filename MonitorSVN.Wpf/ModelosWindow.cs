@@ -38,8 +38,8 @@ public sealed class ModelosWindow : Window
     // cartao do modelo
     private readonly TextBlock _modelTitle = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _folderText = new() { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock _stamp = new() { FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
-    private readonly TextBlock _badgeText = new() { FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+    private readonly TextBlock _stamp = new() { FontSize = 12.5, Margin = new Thickness(0, 2, 0, 0) };
+    private readonly TextBlock _badgeText = new() { FontSize = 12.5, FontWeight = FontWeights.SemiBold };
     private readonly Border _badge = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _openFolder = new() { Content = "Abrir pasta", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _copyFolder = new() { Content = "Copiar caminho", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
@@ -48,10 +48,11 @@ public sealed class ModelosWindow : Window
     private readonly Button _cancelLoad = new() { Content = "Cancelar leitura", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
 
     // comparacao
-    private readonly ComboBox _compareBox = new() { MinWidth = 200, Height = 30 };
+    private readonly ComboBox _compareBox = new() { MinWidth = 200, Height = 28 };
     private readonly CheckBox _onlyDiff = new() { Content = "Só as diferentes", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), IsEnabled = false };
     private readonly TextBlock _diffText = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly StackPanel _compareRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly StackPanel _compareArea = new();
 
     // faixas
     private readonly Border _error = new() { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 8) };
@@ -64,7 +65,11 @@ public sealed class ModelosWindow : Window
     private readonly Button _copyName = new() { Content = "Copiar nome", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8) };
     private readonly Button _copyAll = new() { Content = "Copiar lista", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Copia as libs mostradas, uma por linha (Ctrl+Shift+C)" };
     private readonly Button _sort = new() { Content = "A → Z", Height = 32, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Inverter a ordem da lista" };
-    private readonly Button _remove = new() { Content = "Remover lib…", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 8, 8) };
+    private readonly Button _remove = new() { Content = "Remover lib…", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 24, 8) };
+    private readonly Button _copyMenu = new() { Content = "Copiar ▾", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 8, 8), ToolTip = "Copiar o nome da lib selecionada ou a lista mostrada" };
+    private readonly Button _more = new() { Content = "Mais ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Copiar o caminho da pasta e atualizar a leitura (F5)" };
+    private readonly Button _compareToggle = new() { Content = "Comparar com outro modelo ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Mostra as libs que um modelo tem e o outro não (só lê)" };
+    private readonly TextBlock _filterHint = new() { Text = "Buscar lib (Ctrl+F)", IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), FontSize = 12.5 };
 
     private readonly Dictionary<string, int> _counts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> _chipByModel = new(StringComparer.OrdinalIgnoreCase);
@@ -81,7 +86,7 @@ public sealed class ModelosWindow : Window
     {
         _settings = settings;
         _entries = entries;
-        UiKit.StyleDialog(this, owner, "Modelos", 640);
+        UiKit.StyleDialog(this, owner, "Modelos", 760);
         // redimensionavel (a lista cresce com a janela) e nunca maior que a tela
         ResizeMode = ResizeMode.CanResize;
         SizeToContent = SizeToContent.Manual;
@@ -105,7 +110,8 @@ public sealed class ModelosWindow : Window
         foreach (var t in settings.Rules.Select(r => r.TemplateJob).Where(t => t.Length > 0).Distinct())
             _templates.Items.Add(t);
 
-        var header = UiKit.Header("Libs dos modelos", "Lidas do _FechamentoArquivos.bat de cada modelo. Incluir e remover atualiza a pasta e o job-modelo no Jenkins.");
+        var header = UiKit.Header("Libs dos modelos", "Lidas do _FechamentoArquivos.bat de cada modelo.");
+        header.ToolTip = "Incluir e remover atualiza a pasta e o job-modelo no Jenkins.";
 
         // ---- escolha do modelo: botoes (poucos modelos) ou lista suspensa (muitos)
         var modelRow = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
@@ -115,7 +121,7 @@ public sealed class ModelosWindow : Window
             var wrap = new WrapPanel();
             foreach (var t in _templates.Items.Cast<string>())
             {
-                var chip = new Button { Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 4) };
+                var chip = new Button { Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 4) };
                 var model = t;
                 chip.Click += (_, _) => _templates.SelectedItem = model;
                 chip.PreviewKeyDown += (_, e) =>
@@ -147,8 +153,7 @@ public sealed class ModelosWindow : Window
         info.Children.Add(_stamp);
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
         actions.Children.Add(_openFolder);
-        actions.Children.Add(_copyFolder);
-        actions.Children.Add(_refresh);
+        actions.Children.Add(_more);
         actions.Children.Add(_cancelLoad);
         var cardGrid = new Grid();
         cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -164,6 +169,17 @@ public sealed class ModelosWindow : Window
         _copyFolder.Click += (_, _) => CopyFolderPath();
         _refresh.Click += (_, _) => _ = Safe(() => LoadLibsAsync());
         _cancelLoad.Click += (_, _) => CancelLoad();
+        _more.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = _more, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var copy = new MenuItem { Header = "Copiar caminho da pasta", IsEnabled = _copyFolder.IsEnabled };
+            copy.Click += (_, _) => CopyFolderPath();
+            var reload = new MenuItem { Header = "Atualizar leitura", InputGestureText = "F5", IsEnabled = _refresh.IsEnabled };
+            reload.Click += (_, _) => _ = Safe(() => LoadLibsAsync());
+            menu.Items.Add(copy);
+            menu.Items.Add(reload);
+            menu.IsOpen = true;
+        };
 
         // ---- comparar com outro modelo (so lê)
         var cmpLabel = new TextBlock { Text = "Comparar com", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
@@ -173,8 +189,16 @@ public sealed class ModelosWindow : Window
         _compareRow.Children.Add(_compareBox);
         _compareRow.Children.Add(_onlyDiff);
         _compareRow.Children.Add(_diffText);
-        _compareRow.Visibility = _templates.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        _compareBox.SelectionChanged += (_, _) => _ = Safe(async () => { await RefreshCompareAsync(); ApplyFilter(); });
+        _compareRow.Visibility = Visibility.Collapsed;
+        _compareArea.Children.Add(_compareToggle);
+        _compareArea.Children.Add(_compareRow);
+        _compareArea.Visibility = _templates.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _compareToggle.Click += (_, _) =>
+        {
+            _compareRow.Visibility = _compareRow.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            UpdateCompareToggle();
+        };
+        _compareBox.SelectionChanged += (_, _) => { UpdateCompareToggle(); _ = Safe(async () => { await RefreshCompareAsync(); ApplyFilter(); }); };
         _onlyDiff.Checked += (_, _) => ApplyFilter();
         _onlyDiff.Unchecked += (_, _) => ApplyFilter();
 
@@ -190,7 +214,11 @@ public sealed class ModelosWindow : Window
         searchRow.Children.Add(_sort);
         searchRow.Children.Add(_history);
         searchRow.Children.Add(_clearFilter);
-        searchRow.Children.Add(_filter);
+        var filterBox = new Grid();
+        _filterHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        filterBox.Children.Add(_filter);
+        filterBox.Children.Add(_filterHint);
+        searchRow.Children.Add(filterBox);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_count, System.Windows.Automation.AutomationLiveSetting.Polite);
         _sort.Click += (_, _) =>
         {
@@ -264,10 +292,20 @@ public sealed class ModelosWindow : Window
         _remove.Click += (_, _) => OpenRemoveDialog();
         _copyName.Click += (_, _) => CopyNames();
         _copyAll.Click += (_, _) => CopyAll();
+        _copyMenu.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = _copyMenu, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+            var one = new MenuItem { Header = _copyName.Content?.ToString() ?? "Copiar nome", IsEnabled = _copyName.IsEnabled, InputGestureText = "Ctrl+C" };
+            one.Click += (_, _) => CopyNames();
+            var all = new MenuItem { Header = "Copiar lista mostrada", IsEnabled = _copyAll.IsEnabled, InputGestureText = "Ctrl+Shift+C" };
+            all.Click += (_, _) => CopyAll();
+            menu.Items.Add(one);
+            menu.Items.Add(all);
+            menu.IsOpen = true;
+        };
         var close = new Button { Content = "Fechar", Width = 90, Height = 34, IsCancel = true, Margin = new Thickness(0, 0, 0, 8) };
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        buttons.Children.Add(_copyAll);
-        buttons.Children.Add(_copyName);
+        buttons.Children.Add(_copyMenu);
         buttons.Children.Add(_remove);
         buttons.Children.Add(add);
         buttons.Children.Add(close);
@@ -279,7 +317,7 @@ public sealed class ModelosWindow : Window
         Put(header, 0);
         Put(modelRow, 1);
         Put(modelCard, 2);
-        Put(_compareRow, 3);
+        Put(_compareArea, 3);
         Put(searchRow, 4);
         Put(_undoBar, 5);
         Put(_error, 6);
@@ -308,7 +346,7 @@ public sealed class ModelosWindow : Window
             RebuildCompareItems();
             _ = Safe(() => LoadLibsAsync());
         };
-        _filter.TextChanged += (_, _) => { _clearFilter.Visibility = _filter.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; ApplyFilter(); };
+        _filter.TextChanged += (_, _) => { _filterHint.Visibility = _filter.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible; _clearFilter.Visibility = _filter.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; ApplyFilter(); };
         _filter.LostFocus += (_, _) =>
         {
             if (_filter.Text.Trim().Length == 0) return;
@@ -336,9 +374,16 @@ public sealed class ModelosWindow : Window
 
     private static TextBlock Label(string text)
     {
-        var l = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(0, 10, 0, 4) };
+        var l = new TextBlock { Text = text, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 4) };
         l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         return l;
+    }
+
+    private void UpdateCompareToggle()
+    {
+        var open = _compareRow.Visibility == Visibility.Visible;
+        var other = _compareBox.SelectedIndex > 0 ? _compareBox.SelectedItem as string : null;
+        _compareToggle.Content = (other is not null ? "✓ Comparando com " + other : "Comparar com outro modelo") + (open ? " ▴" : " ▾");
     }
 
     private string? Selected => _templates.SelectedItem as string;
@@ -348,7 +393,7 @@ public sealed class ModelosWindow : Window
         _empty.Text = "Nenhum modelo configurado.\nInforme o job-modelo nas regras de versão, na aba Configurações.";
         _empty.Visibility = Visibility.Visible;
         _filter.IsEnabled = false;
-        _openFolder.IsEnabled = _copyFolder.IsEnabled = _refresh.IsEnabled = false;
+        _openFolder.IsEnabled = _copyFolder.IsEnabled = _refresh.IsEnabled = _more.IsEnabled = false;
         _modelTitle.Text = "—";
         SetBadge("", "TextMutedBrush", "NeutralSoftBrush");
     }
@@ -366,10 +411,21 @@ public sealed class ModelosWindow : Window
     {
         foreach (var (model, chip) in _chipByModel)
         {
-            chip.Content = ModelosView.CountLabel(model, _counts.TryGetValue(model, out var n) ? n : null, _countsLoading);
-            if (string.Equals(model, Selected, StringComparison.OrdinalIgnoreCase)) chip.SetResourceReference(StyleProperty, "PrimaryButton");
-            else chip.ClearValue(StyleProperty);
-            System.Windows.Automation.AutomationProperties.SetName(chip, "Modelo " + chip.Content);
+            var plain = ModelosView.CountLabel(model, _counts.TryGetValue(model, out var n) ? n : null, _countsLoading);
+            var on = string.Equals(model, Selected, StringComparison.OrdinalIgnoreCase);
+            chip.Content = on ? "✓ " + plain : plain;
+            chip.ClearValue(StyleProperty);
+            if (on)
+            {
+                chip.SetResourceReference(Control.BackgroundProperty, "PrimarySoftBrush");
+                chip.SetResourceReference(Control.BorderBrushProperty, "PrimaryBrush");
+            }
+            else
+            {
+                chip.ClearValue(Control.BackgroundProperty);
+                chip.ClearValue(Control.BorderBrushProperty);
+            }
+            System.Windows.Automation.AutomationProperties.SetName(chip, "Modelo " + plain + (on ? " (escolhido)" : ""));
         }
     }
 
@@ -553,7 +609,7 @@ public sealed class ModelosWindow : Window
         }
         if (note is not null)
         {
-            var n = new System.Windows.Documents.Run("   ·  " + note) { FontFamily = new FontFamily("Segoe UI"), FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+            var n = new System.Windows.Documents.Run("   ·  " + note) { FontFamily = new FontFamily("Segoe UI"), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
             n.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, ghost ? "WarningBrush" : "PrimaryBrush");
             t.Inlines.Add(n);
         }
@@ -573,6 +629,7 @@ public sealed class ModelosWindow : Window
         _copyName.Content = tags.Count > 1 ? "Copiar nomes" : "Copiar nome";
         _remove.IsEnabled = one;
         _copyAll.IsEnabled = _list.Items.Count > 0;
+        _copyMenu.IsEnabled = _copyName.IsEnabled || _copyAll.IsEnabled;
         _remove.ToolTip = one ? "Tira a lib selecionada dos modelos escolhidos (Delete)"
             : tags.Count > 1 ? "Selecione uma lib só para remover" : tags.Count == 1 ? "Essa lib não está neste modelo: use Incluir lib…" : "Selecione uma lib na lista";
         _copyName.ToolTip = tags.Count > 0 ? "Copia o nome (ou os nomes, um por linha) da seleção (duplo clique ou Ctrl+C)" : "Selecione uma lib na lista";

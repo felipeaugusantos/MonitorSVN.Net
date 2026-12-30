@@ -66,6 +66,14 @@ public class ModelosWindowTests
                 var d = System.Windows.Threading.Dispatcher.CurrentDispatcher;
                 for (var i = 0; i < 20; i++) { Thread.Sleep(50); d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
                 w.UpdateLayout();
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var chips = (Dictionary<string, System.Windows.Controls.Button>)typeof(ModelosWindow).GetField("_chipByModel", flags)!.GetValue(w)!;
+                Assert.Single(chips.Values, c => c.Content?.ToString()!.StartsWith("✓ ") == true);   // so o modelo escolhido tem o check
+                var row = (System.Windows.Controls.StackPanel)typeof(ModelosWindow).GetField("_compareRow", flags)!.GetValue(w)!;
+                Assert.Equal(Visibility.Collapsed, row.Visibility);                                  // comparacao recolhida ate pedir
+                var toggle = (System.Windows.Controls.Button)typeof(ModelosWindow).GetField("_compareToggle", flags)!.GetValue(w)!;
+                toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Visible, row.Visibility);
                 w.Close();
             }
             catch (Exception ex) { error = ex; }
