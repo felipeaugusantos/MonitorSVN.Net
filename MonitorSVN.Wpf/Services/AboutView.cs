@@ -169,6 +169,7 @@ public static class AboutView
     [
         new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Conferência de DDL: formulário numa linha, contagens nos títulos das abas, coluna de objetos que estica e Copiar e exportar num menu só.",
             "Scripts a rodar: um só botão principal (Próximo passo), Exportar e opções num menu, detalhe recolhível (Ctrl+D), filtros que quebram linha e cartões acessíveis pelo teclado.",
             "Consulta SVN: filtros extras recolhidos em Mais filtros, detalhe com menos botões (Copiar ▾, setas da versão), duplo clique abre as alterações e dica dos operadores no campo.",
             "Incluir lib: várias libs de uma vez (uma por linha), gravadas uma a uma; as que falharem são listadas.",

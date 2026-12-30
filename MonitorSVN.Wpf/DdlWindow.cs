@@ -53,18 +53,17 @@ public sealed class DdlWindow : Window
         ToolTip = "Para de conferir e avisar este requisito (ou só uma pasta de versão). Dá para desfazer." };
     private readonly Button _refresh = new() { Content = "Atualizar", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Relê os acompanhamentos (F5)" };
     private readonly TextBlock _updated = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-    private readonly TextBlock _cardPendingCount = new(), _cardAppliedCount = new(), _cardIgnoredCount = new();
     private readonly TextBox _pendingSearch = NewSearch(DdlPlan.SearchHint);
     private readonly TextBox _appliedSearch = NewSearch(DdlPlan.SearchHint);
     private readonly TextBlock _pendingCount = new(), _appliedCount = new();
     private readonly TextBlock _pendingEmpty = NewEmpty(), _appliedEmpty = NewEmpty(), _ignoredEmpty = NewEmpty();
     private readonly TextBlock _pendingDetailTitle = NewDetailTitle(), _appliedDetailTitle = NewDetailTitle();
     private readonly TextBox _pendingDetail = NewDetailBox(), _appliedDetail = NewDetailBox();
-    private readonly Button _appExplain = new() { Content = "Explicar", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false };
+    private readonly Button _appExplain = new() { Content = "Explicar", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false };
     private List<TrackRow> _pendingRows = new(), _appliedRows = new();
 
-    private static ComboBox NewGroupCombo() => new() { Width = 150, Height = 30, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Agrupa a tabela com cabeçalhos que recolhem (vale para as duas abas)." };
-    private static TextBox NewSearch(string tip) => new() { Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = tip };
+    private static ComboBox NewGroupCombo() => new() { Width = 150, Height = 28, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Agrupa a tabela com cabeçalhos que recolhem (vale para as duas abas)." };
+    private static TextBox NewSearch(string tip) => new() { Height = 28, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = tip };
     private static TextBlock NewEmpty() => new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center, MaxWidth = 440, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private static TextBlock NewDetailTitle() => new() { FontWeight = FontWeights.SemiBold, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
@@ -103,9 +102,11 @@ public sealed class DdlWindow : Window
 
     private readonly DataGrid _pendingGrid = ResumoWindow.NewGrid(double.PositiveInfinity);
     private readonly DataGrid _appliedGrid = ResumoWindow.NewGrid(double.PositiveInfinity);
-    private readonly Button _rowExplain = new() { Content = "Explicar", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false };
-    private readonly Button _rowGenerate = new() { Content = "Gerar script deste req", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
-    private readonly Button _rowIgnore = new() { Content = "Ignorar…", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
+    private readonly Button _rowExplain = new() { Content = "Explicar", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), IsEnabled = false };
+    private readonly Button _rowGenerate = new() { Content = "Gerar script deste req", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
+    private readonly Button _pendingMore = new() { Content = "Copiar e exportar ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _appliedMore = new() { Content = "Copiar e exportar ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _rowIgnore = new() { Content = "Ignorar…", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
 
     private sealed record IgnRow(DdlCore.State.IgnoreRule Rule)
     {
@@ -134,7 +135,7 @@ public sealed class DdlWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
 
     private readonly TextBlock _reqHint = new() { Text = "Enter ou Ctrl+Enter explica", FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock _reqError = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 190 };
+    private readonly TextBlock _reqError = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
     private readonly Button _reqClear = new() { Content = "✕", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Limpar o campo" };
     private readonly WrapPanel _recent = new() { MaxWidth = 300 };
     private readonly StackPanel _recentBox = new() { Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed };
@@ -146,17 +147,17 @@ public sealed class DdlWindow : Window
     private string _runText = "";
     private readonly WrapPanel _pendingChips = new() { Margin = new Thickness(0, 0, 0, 6) }, _appliedChips = new() { Margin = new Thickness(0, 0, 0, 6) };
     private readonly RowFilter _pendingFilter = new(), _appliedFilter = new();
-    private readonly Button _pendingCopy = new() { Content = "Copiar linha", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia as linhas selecionadas" };
-    private readonly Button _pendingExport = new() { Content = "Exportar CSV…", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
-    private readonly Button _appliedCopy = new() { Content = "Copiar linha", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia as linhas selecionadas" };
-    private readonly Button _appliedExport = new() { Content = "Exportar CSV…", Height = 30, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
+    private readonly Button _pendingCopy = new() { Content = "Copiar linha", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia as linhas selecionadas" };
+    private readonly Button _pendingExport = new() { Content = "Exportar CSV…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
+    private readonly Button _appliedCopy = new() { Content = "Copiar linha", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia as linhas selecionadas" };
+    private readonly Button _appliedExport = new() { Content = "Exportar CSV…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Salva a lista mostrada (com filtro e busca) em CSV" };
     private readonly TextBlock _headline = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
     private readonly Button _oldestBtn = new() { Content = "Ver os mais antigos", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed,
         ToolTip = "Abre Não aplicados, com os mais antigos primeiro" };
     private readonly ComboBox _pendingGroup = NewGroupCombo(), _appliedGroup = NewGroupCombo();
-    private readonly Button _rowCopyReqs = new() { Content = "Copiar nº dos req", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia só os números dos requisitos selecionados (ex.: 1234, 1240), para colar no chat" };
-    private readonly Button _pendingCopyDetail = new() { Content = "Copiar detalhe", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
-    private readonly Button _appliedCopyDetail = new() { Content = "Copiar detalhe", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _rowCopyReqs = new() { Content = "Copiar nº dos req", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia só os números dos requisitos selecionados (ex.: 1234, 1240), para colar no chat" };
+    private readonly Button _pendingCopyDetail = new() { Content = "Copiar detalhe", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _appliedCopyDetail = new() { Content = "Copiar detalhe", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _copyShort = new() { Content = "Copiar resumo curto", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13, IsEnabled = false, Margin = new Thickness(0, 0, 8, 0),
         ToolTip = "Uma linha por pasta, para colar no chat ou num e-mail" };
     private DdlCore.Analysis.ReqSummary? _lastSummary;
@@ -213,10 +214,6 @@ public sealed class DdlWindow : Window
         _histBtn.Click += (_, _) => ShowHistory();
         form.Children.Add(reqBox);
         form.Children.Add(actions);
-        var recentLabel = FieldLabel("Recentes");
-        _recentBox.Children.Add(recentLabel);
-        _recentBox.Children.Add(_recent);
-        form.Children.Add(_recentBox);
         var header = Header("Conferência de DDL", "Veja por que um requisito foi (ou não foi) avisado, gere o script e acompanhe o que falta aplicar. Somente leitura: nenhum banco é alterado.");
 
         // ---- aviso (banner)
@@ -242,10 +239,14 @@ public sealed class DdlWindow : Window
         resultGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         resultGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Place(resultGrid, resultScroll, 0, 0);
-        var resultButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
-        resultButtons.Children.Add(_copyShort);
-        resultButtons.Children.Add(_copy);
-        resultButtons.Children.Add(_openFolder);
+        var resultButtons = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = false };
+        var resultCopies = new StackPanel { Orientation = Orientation.Horizontal };
+        resultCopies.Children.Add(_copyShort);
+        resultCopies.Children.Add(_copy);
+        resultCopies.Children.Add(_openFolder);
+        DockPanel.SetDock(resultCopies, Dock.Right);
+        resultButtons.Children.Add(resultCopies);
+        _ignore.Margin = new Thickness(0);   // acao que esconde o requisito: longe dos botoes de copiar
         resultButtons.Children.Add(_ignore);
         Place(resultGrid, resultButtons, 0, 1);
         _resultTab.Content = Pad(resultGrid);
@@ -253,11 +254,11 @@ public sealed class DdlWindow : Window
         // ---- abas Nao aplicados / Aplicados: busca, tabela com etiquetas, detalhe e estado vazio
         foreach (var (g, last, lastPath) in new[] { (_pendingGrid, "Objetos pendentes", nameof(TrackRow.ObjectsShort)), (_appliedGrid, "Objetos aplicados", nameof(TrackRow.ObjectsShort)) })
         {
-            ResumoWindow.AddColumn(g, "Req", nameof(TrackRow.Req), 80);
-            g.Columns.Add(PillColumn("Versão", nameof(TrackRow.Version), 190, "PrimarySoftBrush", "PrimaryBrush"));
-            g.Columns.Add(PillColumn("Banco modelo", nameof(TrackRow.Database), 230, "NeutralSoftBrush", "TextBrush"));
-            g.Columns.Add(new DataGridTextColumn { Header = last, Binding = new Binding(lastPath), Width = 260, ElementStyle = ObjectsStyle() });
-            ResumoWindow.AddColumn(g, "Autor", nameof(TrackRow.Author), 130);
+            ResumoWindow.AddColumn(g, "Req", nameof(TrackRow.Req), 72);
+            g.Columns.Add(PillColumn("Versão", nameof(TrackRow.Version), 170, "PrimarySoftBrush", "PrimaryBrush"));
+            g.Columns.Add(PillColumn("Banco modelo", nameof(TrackRow.Database), 190, "NeutralSoftBrush", "TextBrush"));
+            g.Columns.Add(new DataGridTextColumn { Header = last, Binding = new Binding(lastPath), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 200, ElementStyle = ObjectsStyle() });   // a que estica: o resto tem largura fixa
+            ResumoWindow.AddColumn(g, "Autor", nameof(TrackRow.Author), 110);
             g.Columns.Add(new DataGridTextColumn { Header = g == _pendingGrid ? "Commit" : "Aplicado em", Binding = new Binding(nameof(TrackRow.DateText)), Width = 120 });
             if (g == _pendingGrid) g.Columns.Add(AgeColumn());
             g.GroupStyle.Add(BuildGroupStyle());
@@ -279,9 +280,23 @@ public sealed class DdlWindow : Window
         appliedButtons.Children.Add(_appExplain);
         _pendingGrid.SelectionMode = DataGridSelectionMode.Extended;   // varias linhas: ignorar em lote
         _me = ConsultaView.LoadPrefs(dataFolder).Me;
-        pendingButtons.Children.Add(_rowCopyReqs);
-        pendingButtons.Children.Add(_pendingCopyDetail);
-        appliedButtons.Children.Add(_appliedCopyDetail);
+        pendingButtons.Children.Add(_pendingMore);
+        appliedButtons.Children.Add(_appliedMore);
+        _pendingMore.Click += (_, _) => ShowCopyMenu(_pendingMore, new (string, Button, Action)[]
+        {
+            ("Copiar linhas selecionadas", _pendingCopy, () => CopyRows(_pendingGrid)),
+            ("Copiar nº dos req", _rowCopyReqs, CopyReqNumbers),
+            ("Copiar detalhe", _pendingCopyDetail, () => CopyText(_pendingDetail.Text, "Detalhe copiado.")),
+            ("Exportar CSV…", _pendingExport, () => ExportRows(_pendingGrid, "pendentes")),
+        });
+        _appliedMore.Click += (_, _) => ShowCopyMenu(_appliedMore, new (string, Button, Action)[]
+        {
+            ("Copiar linhas selecionadas", _appliedCopy, () => CopyRows(_appliedGrid)),
+            ("Copiar detalhe", _appliedCopyDetail, () => CopyText(_appliedDetail.Text, "Detalhe copiado.")),
+            ("Exportar CSV…", _appliedExport, () => ExportRows(_appliedGrid, "aplicados")),
+        });
+        AutomationProperties.SetName(_pendingMore, "Copiar e exportar os não aplicados");
+        AutomationProperties.SetName(_appliedMore, "Copiar e exportar os aplicados");
         foreach (var gc in new[] { _pendingGroup, _appliedGroup })
         {
             gc.ItemsSource = DdlPlan.GroupModes;
@@ -304,8 +319,8 @@ public sealed class DdlWindow : Window
         _oldestBtn.Click += (_, _) => ShowOldest();
         AutomationProperties.SetName(_rowCopyReqs, "Copiar os números dos requisitos selecionados");
         AutomationProperties.SetName(_copyShort, "Copiar resumo curto do resultado");
-        _pendingTab.Content = Pad(TrackingPage(_pendingSearch, _pendingCount, _pendingGrid, _pendingEmpty, _pendingDetailTitle, pendingButtons, _pendingDetail, _pendingChips, [_pendingGroup, _pendingCopy, _pendingExport]));
-        _appliedTab.Content = Pad(TrackingPage(_appliedSearch, _appliedCount, _appliedGrid, _appliedEmpty, _appliedDetailTitle, appliedButtons, _appliedDetail, _appliedChips, [_appliedGroup, _appliedCopy, _appliedExport]));
+        _pendingTab.Content = Pad(TrackingPage(_pendingSearch, _pendingCount, _pendingGrid, _pendingEmpty, _pendingDetailTitle, pendingButtons, _pendingDetail, _pendingChips, [_pendingGroup]));
+        _appliedTab.Content = Pad(TrackingPage(_appliedSearch, _appliedCount, _appliedGrid, _appliedEmpty, _appliedDetailTitle, appliedButtons, _appliedDetail, _appliedChips, [_appliedGroup]));
 
         // ---- aba Ignorados
         _ignGrid.SelectionMode = DataGridSelectionMode.Extended;
@@ -347,11 +362,7 @@ public sealed class DdlWindow : Window
         tabsCard.Padding = new Thickness(12, 8, 12, 12);
 
         // ---- montagem
-        var formCard = Card(form, new Thickness(0, 0, 0, 12));
-        var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        cards.Children.Add(SummaryCard("Pendentes", _cardPendingCount, "WarningBrush", _pendingTab));
-        cards.Children.Add(SummaryCard("Aplicados", _cardAppliedCount, "SuccessBrush", _appliedTab));
-        cards.Children.Add(SummaryCard("Ignorados", _cardIgnoredCount, "TextBrush", _ignoredTab));
+        var formCard = Card(form, new Thickness(0, 0, 0, 8));
         var feedback = new StackPanel();
         feedback.Children.Add(_progress);
         feedback.Children.Add(_banner);
@@ -375,18 +386,15 @@ public sealed class DdlWindow : Window
         var root = new Grid { Margin = new Thickness(24, 20, 24, 20) };
         for (var i = 0; i < 6; i++)
             root.RowDefinitions.Add(new RowDefinition { Height = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        var cardsRow = new DockPanel { Margin = new Thickness(0, 0, 0, 12), LastChildFill = true };
-        cards.Margin = new Thickness(0);
-        DockPanel.SetDock(cards, Dock.Left);
-        cardsRow.Children.Add(cards);
+        // a frase-resumo e o botao dos mais antigos numa linha so; as contagens ficam no titulo das abas
+        var cardsRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = true };
         _headline.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var tabHint = new TextBlock { Text = "Ctrl+1 a 4 trocam de aba · F5 atualiza · Ctrl+F busca", FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
-        tabHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var headBox = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
-        headBox.Children.Add(_headline);
-        headBox.Children.Add(tabHint);
-        headBox.Children.Add(_oldestBtn);
-        cardsRow.Children.Add(headBox);
+        _headline.VerticalAlignment = VerticalAlignment.Center;
+        _oldestBtn.Margin = new Thickness(12, 0, 0, 0);
+        _oldestBtn.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(_oldestBtn, Dock.Right);
+        cardsRow.Children.Add(_oldestBtn);
+        cardsRow.Children.Add(_headline);
         Grid.SetRow(header, 0); Grid.SetRow(formCard, 1); Grid.SetRow(cardsRow, 2); Grid.SetRow(feedback, 3); Grid.SetRow(tabsCard, 4); Grid.SetRow(footer, 5);
         root.Children.Add(header); root.Children.Add(formCard); root.Children.Add(cardsRow); root.Children.Add(feedback); root.Children.Add(tabsCard); root.Children.Add(footer);
         Content = root;
@@ -414,7 +422,7 @@ public sealed class DdlWindow : Window
         _appliedCopy.Click += (_, _) => CopyRows(_appliedGrid);
         _pendingExport.Click += (_, _) => ExportRows(_pendingGrid, "pendentes");
         _appliedExport.Click += (_, _) => ExportRows(_appliedGrid, "aplicados");
-        _req.TextChanged += (_, _) => { _reqClear.Visibility = _req.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (_reqError.Visibility == Visibility.Visible && DdlView.ReqError(_req.Text) is null) CleanReq(); };
+        _req.TextChanged += (_, _) => { _reqClear.Visibility = _req.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (_reqError.Visibility == Visibility.Visible && DdlView.ReqError(_req.Text) is null) CleanReq(); if (_reqError.Visibility != Visibility.Visible) _reqHint.Visibility = _req.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
         _req.LostFocus += (_, _) => CleanReq();
         _reqClear.Click += (_, _) => { _req.Clear(); _req.Focus(); };
         DataObject.AddPastingHandler(_req, (_, e) =>
@@ -557,7 +565,28 @@ public sealed class DdlWindow : Window
         var error = DdlView.ReqError(_req.Text);
         _reqError.Text = error ?? "";
         _reqError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
-        _reqHint.Visibility = error is null ? Visibility.Visible : Visibility.Collapsed;
+        _reqHint.Visibility = error is null && _req.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Chip de filtro ligado: fundo suave, borda e \u2713, sem o estilo do botao de acao.</summary>
+    private static void MarkOn(Button b)
+    {
+        b.SetResourceReference(Control.BackgroundProperty, "PrimarySoftBrush");
+        b.SetResourceReference(Control.BorderBrushProperty, "PrimaryBrush");
+        b.FontWeight = FontWeights.SemiBold;
+        if (b.Content is string s) b.Content = "\u2713 " + s;
+    }
+
+    private void ShowCopyMenu(Button anchor, IEnumerable<(string Header, Button State, Action Run)> items)
+    {
+        var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var (header, state, run) in items)
+        {
+            var item = new MenuItem { Header = header, IsEnabled = state.IsEnabled };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
     }
 
     private void RefreshRecent()
@@ -566,7 +595,7 @@ public sealed class DdlWindow : Window
         foreach (var req in _history.Take(5))
         {
             var q = req;
-            var chip = new Button { Content = q.ToString(), Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = $"Preencher com o req {q}" };
+            var chip = new Button { Content = q.ToString(), Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = $"Preencher com o req {q}" };
             AutomationProperties.SetName(chip, $"Requisito recente {q}");
             chip.Click += (_, _) => { _req.Text = q.ToString(); _req.Focus(); _req.CaretIndex = _req.Text.Length; };
             _recent.Children.Add(chip);
@@ -902,9 +931,6 @@ public sealed class DdlWindow : Window
             SetTabHeader(_pendingTab, $"Não aplicados ({t.Pending.Count})", alert: t.Pending.Count > 0);
             SetTabHeader(_appliedTab, $"Aplicados ({t.Applied.Count})");
             SetTabHeader(_ignoredTab, $"Ignorados ({_rules.Count})");
-            _cardPendingCount.Text = t.Pending.Count.ToString("N0");
-            _cardAppliedCount.Text = t.Applied.Count.ToString("N0");
-            _cardIgnoredCount.Text = _rules.Count.ToString("N0");
             ApplyIgnored();
             _updated.Text = "· atualizado às " + DateTime.Now.ToString("HH:mm");
             UpdateHeadline();
@@ -930,28 +956,6 @@ public sealed class DdlWindow : Window
         }
         tab.Header = sp;
         AutomationProperties.SetName(tab, alert ? text + ", com pendências" : text);
-    }
-
-    private Border SummaryCard(string label, TextBlock count, string brush, TabItem target)
-    {
-        count.FontSize = 20;
-        count.FontWeight = FontWeights.SemiBold;
-        count.Text = "0";
-        count.SetResourceReference(TextBlock.ForegroundProperty, brush);
-        var text = new TextBlock { Text = label, FontSize = 12 };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var inner = new StackPanel();
-        inner.Children.Add(count);
-        inner.Children.Add(text);
-        var box = new Border { Child = inner, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Focusable = true, ToolTip = $"Ir para a aba {label}" };
-        box.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-        box.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-        void Go() => _tabs.SelectedItem = target;
-        box.MouseLeftButtonUp += (_, _) => Go();
-        box.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { Go(); e.Handled = true; } };
-        AutomationProperties.SetName(box, $"Ir para a aba {label}");
-        return box;
     }
 
     private static DataGridTemplateColumn PillColumn(string header, string path, double width, string bg, string fg)
@@ -1080,9 +1084,9 @@ public sealed class DdlWindow : Window
         {
             void Chip(string label, string? db, int n)
             {
-                var b = new Button { Content = $"{label} · {n}", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4) };
+                var b = new Button { Content = $"{label} · {n}", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4) };
                 AutomationProperties.SetName(b, $"Banco {label}, {n} requisito(s)");
-                if (filter.Database == db) b.SetResourceReference(StyleProperty, "PrimaryButton");
+                if (filter.Database == db) MarkOn(b);
                 b.Click += (_, _) => { filter.Database = db; ApplyRows(grid, rows, search, count, empty, emptyText, chips, filter); };
                 chips.Children.Add(b);
             }
@@ -1092,9 +1096,9 @@ public sealed class DdlWindow : Window
         var pending = grid == _pendingGrid;
         void Quick(string label, bool on, int n, Action<bool> set, string tip)
         {
-            var b = new Button { Content = $"{label} · {n}", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = tip };
+            var b = new Button { Content = $"{label} · {n}", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), ToolTip = tip };
             AutomationProperties.SetName(b, $"{label}, {n} requisito(s)");
-            if (on) b.SetResourceReference(StyleProperty, "PrimaryButton");
+            if (on) MarkOn(b);
             b.Click += (_, _) => { set(!on); ApplyRows(grid, rows, search, count, empty, emptyText, chips, filter); };
             chips.Children.Add(b);
         }
@@ -1351,7 +1355,7 @@ public sealed class DdlWindow : Window
         AutomationProperties.SetName(text, "Conteúdo do script " + f.Name);
         var note = new TextBlock { FontSize = 13, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         Muted(note);
-        var copy = new Button { Content = "Copiar script", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+        var copy = new Button { Content = "Copiar script", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
             ToolTip = "Copia o script inteiro (do arquivo), para colar no Workbench" };
         AutomationProperties.SetName(copy, "Copiar o script " + f.Name);
         var body = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };

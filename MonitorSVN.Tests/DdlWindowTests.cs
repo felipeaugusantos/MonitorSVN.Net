@@ -77,6 +77,18 @@ public class DdlWindowTests
                     Assert.Equal(3, grid.Items.Count);
                     Assert.Equal(mode == 0 ? 0 : 1, grid.Items.GroupDescriptions.Count);
                 }
+                // uma coluna estica (Objetos); as outras tem largura fixa
+                Assert.Contains(grid.Columns, c => c.Width.IsStar);
+                // os botoes de copiar e exportar ficam num menu so
+                var more = (System.Windows.Controls.Button)type.GetField("_pendingMore", F)!.GetValue(w)!;
+                Assert.Contains("Copiar e exportar", (string)more.Content);
+                // a dica do campo some quando ha texto
+                var reqBox = (System.Windows.Controls.TextBox)type.GetField("_req", F)!.GetValue(w)!;
+                var hint = (System.Windows.Controls.TextBlock)type.GetField("_reqHint", F)!.GetValue(w)!;
+                reqBox.Text = "123";
+                Assert.Equal(System.Windows.Visibility.Collapsed, hint.Visibility);
+                reqBox.Text = "";
+                Assert.Equal(System.Windows.Visibility.Visible, hint.Visibility);
                 w.Close();
             }
             catch (Exception ex) { error = ex; }
