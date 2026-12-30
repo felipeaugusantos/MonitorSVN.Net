@@ -625,7 +625,7 @@ A cópia envia os `.zip` da versão para a pasta de destino na rede, confere cad
 3. A janela procura a pasta de destino com o nome da versão nas pastas de rede. Se achar **mais de uma**, escolha a
    correta na lista. Se **não achar**, ela oferece criar a pasta nova em
    `_VERSOES_INDIVIDUAIS\<versão>\<nome>`, por exemplo `02.30.74-150\379.48.2.30.74.150_LOCAL`.
-4. Confira as **validações de segurança** mostradas na janela. O botão **Continuar** só fica ativo se todas estiverem OK:
+4. Confira as **validações de segurança** mostradas na janela. O botão **Copiar e limpar a origem** só fica ativo se todas estiverem OK (com tudo OK a lista fica recolhida em **Ver detalhes**; o destino escolhido aparece com ✓):
 
    | Validação | O que confere |
    |---|---|

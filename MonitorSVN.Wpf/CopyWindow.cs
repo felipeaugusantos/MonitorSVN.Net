@@ -35,17 +35,19 @@ public sealed class CopyWindow : Window
 
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ProgressBar _bar = new() { Height = 8, Margin = new Thickness(0, 12, 0, 0), IsIndeterminate = true };
-    private readonly TextBlock _barText = new() { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly TextBlock _barText = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
     private readonly ListBox _list = new() { Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed, MaxHeight = 220 };
     private readonly StackPanel _checksBox = new() { Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel _checkRows = new();
+    private readonly Expander _checkDetails = new() { Header = "Ver detalhes", IsExpanded = true, Margin = new Thickness(0, 2, 0, 0) };
+    private readonly Dictionary<Option, TextBlock> _marks = new();
     private readonly StackPanel _checkSummary = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
     private readonly Button _revalidate = new() { Content = "Validar de novo", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
     private readonly StackPanel _banners = new();
     private readonly StackPanel _result = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 12, 0, 0) };
     private readonly List<Border> _stepPills = new();
     private readonly List<TextBlock> _stepTexts = new();
-    private readonly Button _go = new() { Content = "Continuar", Width = 110, Height = 34, Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
+    private readonly Button _go = new() { Content = "Copiar e limpar a origem", MinWidth = 190, Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed };
     private readonly Button _cancel = new() { Content = "Cancelar", Width = 110, Height = 34, ToolTip = "Cancela sem alterar nada no destino." };
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly HashSet<string> _seenFiles = new();
@@ -72,7 +74,7 @@ public sealed class CopyWindow : Window
 
         MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
         _go.SetResourceReference(StyleProperty, "PrimaryButton");
-        AutomationProperties.SetName(_go, "Continuar com a cópia");
+        AutomationProperties.SetName(_go, "Copiar e limpar a origem");
         AutomationProperties.SetName(_cancel, "Cancelar");
         AutomationProperties.SetLiveSetting(_info, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(_barText, AutomationLiveSetting.Polite);
@@ -91,9 +93,9 @@ public sealed class CopyWindow : Window
         var srcRow = new Grid { Margin = new Thickness(0, 6, 0, 0) };
         srcRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         srcRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var src = new TextBlock { Text = "Origem: " + _project, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = _project, VerticalAlignment = VerticalAlignment.Center };
+        var src = new TextBlock { Text = "Origem: " + ShortPath(_project), FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = _project, VerticalAlignment = VerticalAlignment.Center };
         Muted(src);
-        var copySrc = new Button { Content = "Copiar caminho", Height = 26, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(8, 0, 0, 0) };
+        var copySrc = new Button { Content = "Copiar caminho", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(8, 0, 0, 0) };
         copySrc.Click += (_, _) => copySrc.Content = TryCopyToClipboard(_project) ? "✓ Copiado" : "Não foi possível copiar";
         AutomationProperties.SetName(copySrc, "Copiar o caminho da origem");
         Grid.SetColumn(copySrc, 1);
@@ -105,8 +107,8 @@ public sealed class CopyWindow : Window
         var steps = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         for (var i = 0; i < StepNames.Length; i++)
         {
-            var t = new TextBlock { Text = $"{i + 1}  {StepNames[i]}", FontSize = 12, FontWeight = FontWeights.SemiBold };
-            var pill = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 8, 0), Child = t };
+            var t = new TextBlock { Text = $"{i + 1}  {StepNames[i]}", FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            var pill = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 8, 0), BorderThickness = new Thickness(1), Child = t };
             _stepPills.Add(pill);
             _stepTexts.Add(t);
             steps.Children.Add(pill);
@@ -115,7 +117,8 @@ public sealed class CopyWindow : Window
 
         _checksBox.Children.Add(UiKit.FieldLabel("Validações de segurança"));
         _checksBox.Children.Add(_checkSummary);
-        _checksBox.Children.Add(_checkRows);
+        _checkDetails.Content = _checkRows;
+        _checksBox.Children.Add(_checkDetails);
         _checksBox.Children.Add(_revalidate);
 
         var panel = new StackPanel { Margin = new Thickness(20, 20, 20, 8) };
@@ -168,9 +171,10 @@ public sealed class CopyWindow : Window
             var text = _stepTexts[i];
             string bg, fg;
             if (i < active) { bg = "SuccessSoftBrush"; fg = "SuccessBrush"; text.Text = $"✓  {StepNames[i]}"; }
-            else if (i == active) { bg = "PrimaryBrush"; fg = "OnPrimaryBrush"; text.Text = $"{i + 1}  {StepNames[i]}"; }
+            else if (i == active) { bg = "PrimarySoftBrush"; fg = "PrimaryBrush"; text.Text = $"{i + 1}  {StepNames[i]}"; }
             else { bg = "SurfaceAltBrush"; fg = "TextMutedBrush"; text.Text = $"{i + 1}  {StepNames[i]}"; }
             pill.SetResourceReference(Border.BackgroundProperty, bg);
+            pill.SetResourceReference(Border.BorderBrushProperty, i == active ? "PrimaryBrush" : bg);
             text.SetResourceReference(TextBlock.ForegroundProperty, fg);
         }
         var names = string.Join(", ", StepNames.Select((n, i) => i < active ? n + " concluída" : i == active ? n + " em andamento" : n));
@@ -198,7 +202,13 @@ public sealed class CopyWindow : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = new StackPanel();
         var path = new TextBlock { Text = o.Path, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
-        left.Children.Add(path);
+        var mark = new TextBlock { Text = "✓ ", FontWeight = FontWeights.SemiBold, Visibility = Visibility.Collapsed };
+        mark.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
+        _marks[o] = mark;
+        var pathLine = new StackPanel { Orientation = Orientation.Horizontal };
+        pathLine.Children.Add(mark);
+        pathLine.Children.Add(path);
+        left.Children.Add(pathLine);
         var tags = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         var state = o.ToCreate ? Pill("Pasta nova (será criada)", "WarningSoftBrush", "WarningBrush") : Pill("Existente", "SuccessSoftBrush", "SuccessBrush");
         state.Margin = new Thickness(0, 0, 8, 0);
@@ -209,6 +219,12 @@ public sealed class CopyWindow : Window
             tags.Children.Add(note);
         }
         left.Children.Add(tags);
+        if (o.ToCreate)
+        {
+            var why = new TextBlock { Text = "Nenhuma pasta com este nome existe; ela será criada ao copiar.", FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            Muted(why);
+            left.Children.Add(why);
+        }
         g.Children.Add(left);
         if (!o.ToCreate)
         {
@@ -232,6 +248,13 @@ public sealed class CopyWindow : Window
         {
             AppLog.Warn($"{_title}: nao foi possivel abrir a pasta {path}.", ex);
         }
+    }
+
+    /// <summary>Caminho longo vira "…\\pasta\\projeto" (o completo fica no tooltip).</summary>
+    public static string ShortPath(string path)
+    {
+        var parts = path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        return path.Length <= 60 || parts.Length <= 2 ? path : "…\\" + string.Join("\\", parts[^2..]);
     }
 
     private static string User => Environment.UserName;
@@ -379,6 +402,8 @@ public sealed class CopyWindow : Window
     {
         if (Selected is not { } option || _copying) return;
         var version = ++_refreshVersion;
+        foreach (var m in _marks) m.Value.Visibility = m.Key == option ? Visibility.Visible : Visibility.Collapsed;
+        _checkDetails.IsExpanded = true;
         _go.IsEnabled = false;
         _go.ToolTip = "Aguarde: validando o destino.";
         _revalidate.IsEnabled = false;
@@ -411,6 +436,7 @@ public sealed class CopyWindow : Window
         _checkSummary.Children.Add(blocked.Count == 0
             ? Pill($"{checks.Count} de {checks.Count} validações OK", "SuccessSoftBrush", "SuccessBrush")
             : Pill($"{blocked.Count} bloqueio(s)", "DangerSoftBrush", "DangerBrush"));
+        _checkDetails.IsExpanded = blocked.Count > 0;
         _go.IsEnabled = blocked.Count == 0;
         _go.ToolTip = blocked.Count == 0 ? "Copia os ZIPs para o destino e limpa a origem."
             : "Bloqueado por: " + string.Join("; ", blocked.Select(c => c.Label));
@@ -525,16 +551,19 @@ public sealed class CopyWindow : Window
         var dest = new TextBlock { Text = destination, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
         _result.Children.Add(dest);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-        var open = new Button { Content = "Abrir pasta de destino", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
+        var open = new Button { Content = "Abrir pasta de destino", Height = 34, MinHeight = 0, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
         open.Click += (_, _) => OpenFolder(destination);
-        var copy = new Button { Content = copied ? "✓ Caminho copiado" : "Copiar caminho", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0) };
-        copy.Click += (_, _) => copy.Content = TryCopyToClipboard(destination) ? "✓ Caminho copiado" : "Não foi possível copiar";
+        var copy = new MenuItem { Header = copied ? "✓ Caminho copiado" : "Copiar caminho" };
+        copy.Click += (_, _) => copy.Header = TryCopyToClipboard(destination) ? "✓ Caminho copiado" : "Não foi possível copiar";
+        var more = new Button { Content = "Mais ▾", Height = 34, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0) };
+        more.ContextMenu = new ContextMenu { PlacementTarget = more, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, Items = { copy } };
+        more.Click += (_, _) => more.ContextMenu.IsOpen = true;
         AutomationProperties.SetName(open, "Abrir a pasta de destino");
-        AutomationProperties.SetName(copy, "Copiar o caminho do destino");
+        AutomationProperties.SetName(more, "Mais ações do destino");
         actions.Children.Add(open);
-        actions.Children.Add(copy);
+        actions.Children.Add(more);
         _result.Children.Add(actions);
-        var note = new TextBlock { Text = copied ? "O caminho já foi copiado para a área de transferência." : "Não foi possível copiar o caminho automaticamente.", FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
+        var note = new TextBlock { Text = copied ? "O caminho já foi copiado para a área de transferência." : "Não foi possível copiar o caminho automaticamente (use Mais).", FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0) };
         Muted(note);
         _result.Children.Add(note);
 

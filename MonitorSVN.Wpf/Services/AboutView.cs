@@ -169,6 +169,7 @@ public static class AboutView
     [
         new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Copiar: botão \"Copiar e limpar a origem\", destino escolhido com ✓, validações recolhidas em \"Ver detalhes\" quando tudo está OK, etapa ativa em azul suave e \"Copiar caminho\" no menu Mais do resultado.",
             "Central de avisos: lista e detalhe lado a lado em janelas mais estreitas, colunas que quebram linha sem cortar, sem rolagem horizontal, indicadores e filtros que quebram de linha e botões do detalhe abaixo do título.",
             "Modelos: modelo escolhido com ✓, menus Mais e Copiar, comparação recolhida e busca com dica. Ícone do .exe novo, legível nos tamanhos pequenos.",
             "Avisos: letras maiores, aviso de canal desativado, \"Todos os canais\", título \"alterado\" e botão Testando…. Corrigido o botão Todos os dias da lista vazia aparecendo sobre as linhas.",

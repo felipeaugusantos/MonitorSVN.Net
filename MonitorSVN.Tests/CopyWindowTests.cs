@@ -6,6 +6,14 @@ namespace MonitorSVN.Tests;
 
 public class CopyWindowTests
 {
+    [Fact]
+    public void ShortPath_keeps_short_paths_and_trims_long_ones_to_the_last_two_folders()
+    {
+        Assert.Equal(@"C:\a\b", CopyWindow.ShortPath(@"C:\a\b"));
+        var longPath = @"C:\Users\Enzo\Projetos\Muito\Longo\Caminho\De\Rede\Aqui\clientes\379.48.2.30";
+        Assert.Equal(@"…\clientes\379.48.2.30", CopyWindow.ShortPath(longPath));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
