@@ -40,6 +40,10 @@ public class ResumoWindowTests
                 w.ShowActivated = false;
                 w.Show();   // dispara a consulta de releases e o primeiro desenho
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                // o periodo escolhido leva ✓ e os cartoes ficam em 2 linhas de 3
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var buttons = (System.Collections.Generic.List<System.Windows.Controls.Button>)typeof(ResumoWindow).GetField("_periodButtons", F)!.GetValue(w)!;
+                Assert.Equal(1, buttons.Count(b => b.Content is string c && c.StartsWith("✓ ")));
                 w.Close();
             }
         });

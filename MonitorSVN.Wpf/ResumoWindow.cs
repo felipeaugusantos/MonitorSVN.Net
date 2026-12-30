@@ -45,6 +45,7 @@ public sealed class ResumoWindow : Window
     private readonly TextBlock _headline = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _attention = new() { Margin = new Thickness(0, 6, 0, 0) };
     private readonly List<System.Windows.Shapes.Polyline> _sparks = new();
+    private readonly List<TextBlock> _valueBlocks = new();
     private readonly CheckBox _compare = new() { Content = "Comparar com o período anterior", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Mostra, tracejado, o mesmo número de dias logo antes deste período" };
     private readonly CheckBox _onlyErrAuthors = new() { Content = "Só com erro", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
     private readonly Canvas _overlay = new() { Height = ChartHeight, IsHitTestVisible = false };
@@ -59,11 +60,11 @@ public sealed class ResumoWindow : Window
     private int[] _curSeries = [], _prevSeries = [];
     private readonly List<Button> _periodButtons = new();
     private readonly Button _customButton = new() { Content = "Escolher…", MinWidth = 86, Height = 32, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Escolher um intervalo de datas (até 90 dias) — tecla 5" };
-    private readonly TextBlock _periodText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+    private readonly TextBlock _periodText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
     private readonly (string Label, string Accent, SummaryGroup? Group)[] _cardSpecs =
     {
         ("Commits", "NeutralBrush", SummaryGroup.Commits), ("Gerados", "SuccessBrush", SummaryGroup.Generated), ("Erros", "DangerBrush", SummaryGroup.Errors),
-        ("Em andamento", "PrimaryBrush", SummaryGroup.InProgress), ("Tempo médio de geração", "NeutralBrush", null), ("Commit até pronto", "NeutralBrush", null)
+        ("Em andamento", "PrimaryBrush", SummaryGroup.InProgress), ("Tempo de geração", "NeutralBrush", null), ("Commit até pronto", "NeutralBrush", null)
     };
     private readonly List<(TextBlock Value, TextBlock Sub, TextBlock Delta, Border Card)> _cards = new();
 
@@ -77,27 +78,27 @@ public sealed class ResumoWindow : Window
     private readonly StackPanel _chartSection = new();
     private readonly System.Windows.Controls.Primitives.UniformGrid _chart = new() { Rows = 1, Height = ChartHeight };
     private readonly Grid _chartAxis = new() { Margin = new Thickness(30, 4, 0, 0) };
-    private readonly TextBlock _maxLabel = new() { FontSize = 10, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -2, 4, 0) };
-    private readonly TextBlock _midLabel = new() { FontSize = 10, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 4, 0) };
+    private readonly TextBlock _maxLabel = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -2, 4, 0) };
+    private readonly TextBlock _midLabel = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 4, 0) };
     private readonly Border _legendHost = new() { Margin = new Thickness(0, 8, 0, 0) };
     private readonly List<Button> _modeButtons = new();
     private readonly DataGrid _dayGrid = NewGrid(260);
     private readonly DataGrid _authorGrid = NewGrid(260);
     private readonly DataGrid _releases = NewGrid(300);
-    private readonly TextBlock _dayTotal = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _dayTotal = new() { FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _dayEmpty = new() { Text = "Nenhum dia com commit neste período.", Margin = new Thickness(0, 8, 0, 4), Visibility = Visibility.Collapsed };
-    private readonly TextBlock _authorTotal = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _authorTotal = new() { FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _authorEmpty = new() { Margin = new Thickness(0, 8, 0, 4), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
     private readonly TextBox _authorSearch = new() { Width = 170, ToolTip = "Buscar autor (Ctrl+F)" };
-    private readonly TextBlock _releaseNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly TextBlock _releaseNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8) };
     private readonly TextBlock _releaseEmpty = new() { Margin = new Thickness(0, 8, 0, 4), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
     private readonly List<Button> _releaseChips = new();
     private readonly TextBox _releaseSearch = new() { Width = 170, ToolTip = "Buscar versão" };
     private readonly ProgressBar _releaseProgress = new() { Height = 4, IsIndeterminate = true, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
     private readonly Button _releaseRetry = new() { Content = "Tentar de novo", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
     private readonly StackPanel _releaseSection = new();
-    private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly TextBlock _stamp = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _stamp = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
 
     // detalhe ao clicar num indicador
     private readonly Border _detailCard;
@@ -206,7 +207,7 @@ public sealed class ResumoWindow : Window
         var bannerTop = new Grid();
         bannerTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bannerTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var bannerClose = new Button { Content = "✕", Width = 26, Height = 26, MinHeight = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, ToolTip = "Fechar o aviso" };
+        var bannerClose = new Button { Content = "✕", Width = 28, Height = 28, MinHeight = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, ToolTip = "Fechar o aviso" };
         AutomationProperties.SetName(bannerClose, "Fechar o aviso");
         bannerClose.Click += (_, _) => _banner.Visibility = Visibility.Collapsed;
         Grid.SetColumn(bannerClose, 1);
@@ -218,7 +219,7 @@ public sealed class ResumoWindow : Window
         _banner.Margin = new Thickness(0, 0, 0, 8);
 
         // ---- indicadores
-        var cards = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = _cardSpecs.Length, Margin = new Thickness(0, 0, -8, 12) };
+        var cards = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 3, Margin = new Thickness(0, 0, -8, 4) };
         for (var i = 0; i < _cardSpecs.Length; i++) cards.Children.Add(NewCard(i));
 
         // ---- detalhe do indicador clicado
@@ -256,7 +257,8 @@ public sealed class ResumoWindow : Window
         var chartHead = new Grid { Margin = new Thickness(0, 0, 0, 4) };
         chartHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         chartHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var chartTitle = UiKit.FieldLabel("Commits por dia (clique ou Enter numa barra para ver o dia; setas ← → percorrem)");
+        var chartTitle = UiKit.FieldLabel("Commits por dia");
+        chartTitle.ToolTip = "Clique ou Enter numa barra para ver o dia; as setas ← → percorrem os dias";
         chartTitle.VerticalAlignment = VerticalAlignment.Center;
         chartTitle.Margin = new Thickness(0);
         var modes = new StackPanel { Orientation = Orientation.Horizontal };
@@ -267,7 +269,7 @@ public sealed class ResumoWindow : Window
         foreach (var (text, mode) in new[] { ("Commits", 0), ("Só erros", 1) })
         {
             var m = mode;
-            var b = new Button { Content = text, Height = 26, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(6, 0, 0, 0) };
+            var b = new Button { Content = text, Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(6, 0, 0, 0) };
             AutomationProperties.SetName(b, "Gráfico: " + text);
             b.Click += (_, _) => { _chartMode = m; UpdateModeButtons(); DrawChart(_summary); };
             _modeButtons.Add(b);
@@ -310,16 +312,17 @@ public sealed class ResumoWindow : Window
 
         // ---- por dia | por autor, lado a lado
         var dayPanel = new StackPanel();
-        dayPanel.Children.Add(UiKit.FieldLabel("Por dia (clique no título da coluna para ordenar)"));
+        var dayTitle = UiKit.FieldLabel("Por dia");
+        dayTitle.ToolTip = "Clique no título da coluna para ordenar";
+        dayPanel.Children.Add(dayTitle);
         Muted(_dayTotal);
         _dayEmpty.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         dayPanel.Children.Add(_dayGrid);
         dayPanel.Children.Add(_dayEmpty);
         dayPanel.Children.Add(_dayTotal);
-        var authorHead = new Grid { Margin = new Thickness(0, 0, 0, 4) };
-        authorHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        authorHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var authorTitle = UiKit.FieldLabel("Por autor (clique no título da coluna para ordenar)");
+        var authorHead = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var authorTitle = UiKit.FieldLabel("Por autor");
+        authorTitle.ToolTip = "Clique no título da coluna para ordenar";
         authorTitle.VerticalAlignment = VerticalAlignment.Center;
         authorTitle.Margin = new Thickness(0);
         var authorTools = new StackPanel { Orientation = Orientation.Horizontal };
@@ -328,7 +331,7 @@ public sealed class ResumoWindow : Window
         AutomationProperties.SetName(_onlyErrAuthors, "Só autores com erro");
         _onlyErrAuthors.Checked += (_, _) => ApplyAuthors();
         _onlyErrAuthors.Unchecked += (_, _) => ApplyAuthors();
-        Grid.SetColumn(authorTools, 1);
+        authorTools.Margin = new Thickness(0, 4, 0, 6);
         authorHead.Children.Add(authorTitle);
         authorHead.Children.Add(authorTools);
         AutomationProperties.SetName(_authorSearch, "Buscar autor");
@@ -353,7 +356,10 @@ public sealed class ResumoWindow : Window
         _authorCardRef = authorCard;
 
         // ---- releases
-        _releaseSection.Children.Add(UiKit.FieldLabel("Releases: a última de cada versão vai para VERSOES; as anteriores, para _VERSOES_INDIVIDUAIS"));
+        _releaseSection.Children.Add(UiKit.FieldLabel("Releases"));
+        var relHint = new TextBlock { Text = "A última de cada versão vai para VERSOES; as anteriores, para _VERSOES_INDIVIDUAIS.", FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        relHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _releaseSection.Children.Add(relHint);
         _releaseNote.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var relBar = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         relBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -408,6 +414,7 @@ public sealed class ResumoWindow : Window
         var refresh = new Button { Content = "Atualizar (F5)", Padding = new Thickness(14, 0, 14, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Relê o histórico e consulta o Jenkins de novo" };
         refresh.Click += async (_, _) => await RefreshAllAsync();
         var copySummary = new Button { Content = "Copiar resumo", Padding = new Thickness(14, 0, 14, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Mostra o texto do período para você escolher o que incluir e copiar, em e-mail ou chat (Ctrl+C)" };
+        copySummary.SetResourceReference(StyleProperty, "PrimaryButton");
         copySummary.Click += (_, _) => ShowCopyPreview();
         var export = new Button { Content = "Exportar ▾", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 8, 0),
                                   ToolTip = "Salva dados do período em CSV para abrir no Excel (Ctrl+E)" };
@@ -484,32 +491,29 @@ public sealed class ResumoWindow : Window
     private UIElement NewCard(int index)
     {
         var (label, accent, group) = _cardSpecs[index];
-        var accentBar = new Border { Width = 4 };
-        accentBar.SetResourceReference(Border.BackgroundProperty, accent);
-        var l = new TextBlock { Text = label, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        var l = new TextBlock { Text = label, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var value = new TextBlock { FontSize = 24, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
-        value.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var delta = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Visibility = Visibility.Collapsed };
-        var sub = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+        value.SetResourceReference(TextBlock.ForegroundProperty, accent is "DangerBrush" or "SuccessBrush" ? accent : "TextBrush");
+        _valueBlocks.Add(value);
+        var delta = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Visibility = Visibility.Collapsed };
+        var sub = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
         sub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var text = new StackPanel { Margin = new Thickness(10, 8, 8, 8) };
         text.Children.Add(l);
         text.Children.Add(value);
         text.Children.Add(delta);
         text.Children.Add(sub);
-        if (index <= 2)   // commits, gerados e erros ganham a linha do periodo (so enfeite: o numero e o texto dizem tudo)
-        {
-            var spark = new System.Windows.Shapes.Polyline { Height = 22, Stretch = Stretch.Fill, StrokeThickness = 1.5, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-            spark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, accent);
-            _sparks.Add(spark);
-            text.Children.Add(spark);
-        }
-        var inner = new DockPanel();
-        DockPanel.SetDock(accentBar, Dock.Left);
-        inner.Children.Add(accentBar);
+        var inner = new Grid();
         inner.Children.Add(text);
-        var card = new Border { Child = inner, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 8, 0), ClipToBounds = true, Background = Brushes.Transparent };
+        if (group is not null)
+        {
+            // so os cartoes que abrem a lista de commits levam a seta
+            var go = new TextBlock { Text = "▸", FontSize = 13, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 8, 0), IsHitTestVisible = false };
+            go.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            inner.Children.Add(go);
+        }
+        var card = new Border { Child = inner, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 8, 8), ClipToBounds = true, Background = Brushes.Transparent };
         card.SetResourceReference(Border.BackgroundProperty, "SurfaceAltBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
         if (group is { } g)
@@ -532,6 +536,7 @@ public sealed class ResumoWindow : Window
         var (v, s, d, card) = _cards[index];
         v.Text = value;
         s.Text = sub;
+        if (_cardSpecs[index].Accent == "DangerBrush") v.SetResourceReference(TextBlock.ForegroundProperty, value == "0" ? "TextBrush" : "DangerBrush");
         if (variation is null) d.Visibility = Visibility.Collapsed;
         else
         {
@@ -557,14 +562,30 @@ public sealed class ResumoWindow : Window
         Refresh();
     }
 
+    /// <summary>Escolha ligada: fundo suave, borda e ✓, sem o estilo do botao de acao.</summary>
+    private static void MarkOn(Button b, bool on, string? baseText)
+    {
+        if (on)
+        {
+            b.SetResourceReference(Control.BackgroundProperty, "PrimarySoftBrush");
+            b.SetResourceReference(Control.BorderBrushProperty, "PrimaryBrush");
+            b.FontWeight = FontWeights.SemiBold;
+        }
+        else
+        {
+            b.ClearValue(Control.BackgroundProperty);
+            b.ClearValue(Control.BorderBrushProperty);
+            b.FontWeight = FontWeights.Normal;
+        }
+        if (baseText is not null) b.Content = on ? "✓ " + baseText : baseText;
+    }
+
     private void UpdatePeriodButtons()
     {
         for (var i = 0; i < _periodButtons.Count; i++)
         {
             var b = _periodButtons[i];
-            if (i == _selected) b.SetResourceReference(StyleProperty, "PrimaryButton");
-            else b.ClearValue(StyleProperty);
-            b.FontWeight = i == _selected ? FontWeights.SemiBold : FontWeights.Normal;
+            MarkOn(b, i == _selected, i < Periods.Length ? Periods[i].Text : null);
         }
     }
 
@@ -572,8 +593,7 @@ public sealed class ResumoWindow : Window
     {
         for (var i = 0; i < _modeButtons.Count; i++)
         {
-            if (i == _chartMode) _modeButtons[i].SetResourceReference(StyleProperty, "PrimaryButton");
-            else _modeButtons[i].ClearValue(StyleProperty);
+            MarkOn(_modeButtons[i], i == _chartMode, i == 0 ? "Commits" : "Só erros");
         }
     }
 
@@ -594,7 +614,7 @@ public sealed class ResumoWindow : Window
         AutomationProperties.SetName(to, "Data final");
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
         error.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
-        var hint = new TextBlock { Text = $"O histórico guarda {MonitorService.HistoryDays} dias.", FontSize = 12, Margin = new Thickness(0, 10, 0, 0) };
+        var hint = new TextBlock { Text = $"O histórico guarda {MonitorService.HistoryDays} dias.", FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0) };
         Muted(hint);
         var ok = new Button { Content = "Aplicar", Width = 100, Height = 34, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
         ok.SetResourceReference(StyleProperty, "PrimaryButton");
@@ -727,7 +747,7 @@ public sealed class ResumoWindow : Window
         {
             var dot = new System.Windows.Shapes.Rectangle { Width = 10, Height = 10, RadiusX = 2, RadiusY = 2, Margin = new Thickness(0, 0, 5, 0) };
             dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
-            var label = new TextBlock { Text = $"{text} {count}", FontSize = 12, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBlock { Text = $"{text} {count}", FontSize = 12.5, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             panel.Children.Add(dot);
             panel.Children.Add(label);
@@ -830,7 +850,7 @@ public sealed class ResumoWindow : Window
             var text = ticks[i].Text + (last && s.To == DateTime.Today ? " (hoje)" : "");
             var t = new TextBlock
             {
-                Text = text, FontSize = 11,
+                Text = text, FontSize = 12.5,
                 HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : last ? HorizontalAlignment.Right : HorizontalAlignment.Center
             };
             t.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -840,7 +860,7 @@ public sealed class ResumoWindow : Window
 
         // legenda: media e periodo anterior
         var avg = SummaryInsights.Average(_curSeries);
-        var extra = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Text = $"Média {avg:0.#}/dia (traço fino) · máx. {max}/dia" + (comparing ? " · tracejado grosso: período anterior" : "") };
+        var extra = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Text = $"Média {avg:0.#}/dia (traço fino) · máx. {max}/dia" + (comparing ? " · tracejado grosso: período anterior" : "") };
         extra.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         if (_legendHost.Child is StackPanel lp) lp.Children.Add(extra);
         DrawOverlay();
@@ -1278,10 +1298,9 @@ public sealed class ResumoWindow : Window
         {
             var f = (SummaryExtras.ReleaseFilter)i;
             var count = SummaryExtras.FilterReleases(_allReleases, f, _releaseSearch.Text).Count;
-            _releaseChips[i].Content = $"{labels[i]} · {count}";
+            _releaseChips[i].Content = (f == _releaseFilter ? "✓ " : "") + $"{labels[i]} · {count}";
             AutomationProperties.SetName(_releaseChips[i], $"Releases: {labels[i]}, {count}");
-            if (f == _releaseFilter) _releaseChips[i].SetResourceReference(StyleProperty, "PrimaryButton");
-            else _releaseChips[i].ClearValue(StyleProperty);
+            MarkOn(_releaseChips[i], f == _releaseFilter, null);
         }
         var rows = SummaryExtras.FilterReleases(_allReleases, _releaseFilter, _releaseSearch.Text);
         _releases.ItemsSource = rows;
@@ -1336,7 +1355,7 @@ public sealed class ResumoWindow : Window
         _attention.Children.Clear();
         foreach (var a in insight.Attention)
         {
-            var t = new TextBlock { Text = "• " + a, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            var t = new TextBlock { Text = "• " + a, FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
             t.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             _attention.Children.Add(t);
         }
