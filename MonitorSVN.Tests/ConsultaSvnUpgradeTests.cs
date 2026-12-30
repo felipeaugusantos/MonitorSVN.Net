@@ -149,6 +149,10 @@ public class ConsultaSvnUpgradeTests
                 typeof(ConsultaSvnWindow).GetField("_rows", flags)!.SetValue(w, rows);
                 typeof(ConsultaSvnWindow).GetMethod("ShowResult", flags)!.Invoke(w, new object[] { "", new SvnQueryResult(rows, new()) });
                 var grid = Field<System.Windows.Controls.DataGrid>("_grid");
+                // sem linhas entre os commits; monitor e Jenkins ficam no menu "Mais"
+                Assert.Equal(System.Windows.Controls.DataGridGridLinesVisibility.None, grid.GridLinesVisibility);
+                Assert.Null(Field<System.Windows.Controls.Button>("_jenkins").Parent);
+                Assert.NotNull(Field<System.Windows.Controls.Button>("_detailMore").Parent);
                 var group = Field<System.Windows.Controls.ComboBox>("_group");
                 foreach (var index in new[] { 1, 2, 0 }) { group.SelectedIndex = index; w.UpdateLayout(); }
                 Assert.Equal(3, grid.Items.Count);

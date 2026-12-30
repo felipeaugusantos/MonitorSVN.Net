@@ -137,8 +137,8 @@ de novo no menu traz a já aberta para a frente. Ao fechar a principal com ela a
 - **Buscas recentes** em etiquetas abaixo das opções (só durante a sessão; "limpar histórico"). **Ctrl+V** com um número de revisão copiado consulta direto.
 - **Durante a consulta** aparecem uma barra de progresso, o diretório em andamento ("Consultando 2 de 5…") e o tempo decorrido; **Cancelar** (ou **Esc**) interrompe.
   **Ctrl+L** foca a busca, **F5** consulta de novo; o **?** explica a janela.
-- **Resumo.** "N commits" e uma frase ("42 commits de 6 autores em 5 versões, de 12/12 a 29/12 · 3 com erro no monitor · 5 fora do monitor") que acompanha os filtros, com pontos de atenção clicáveis (autor mais ativo, versão mais tocada, erros, fora do monitor). Chips por versão (as 10 mais frequentes, com contagem): clicar num chip filtra a
-  tabela, clicar de novo mostra tudo. **Filtrar** (**Ctrl+F**) procura dentro do resultado (mensagem, autor, versão,
+- **Resumo.** "N commits" e uma frase ("42 commits de 6 autores em 5 versões, de 12/12 a 29/12 · 3 com erro no monitor · 5 fora do monitor") que acompanha os filtros, com pontos de atenção clicáveis, dentro de **Mais filtros** (autor mais ativo, versão mais tocada, erros, fora do monitor). Chips por versão (as 10 mais frequentes, com contagem): clicar num chip filtra a
+  tabela, clicar de novo mostra tudo (o escolhido ganha ✓). **Filtrar nesta lista** (**Ctrl+F**) procura dentro do resultado (mensagem, autor, versão,
   revisão, arquivos) e destaca o trecho; há filtro por **autor** e **Limpar filtros**. O **gráfico de atividade**
   (commits por dia, ou por semana em períodos longos) filtra ao clicar numa barra. Os chips de versão e de situação, os atalhos e o gráfico ficam atrás de **Mais filtros ▾** (recolhido depois da primeira consulta; lembrado na sessão). Os chips **No monitor** (Com erro, Em andamento, Pendente, Gerado, Ignorado, Fora do monitor, com contagem) filtram pela situação na lista principal.
 - **Tabela.** Revisão, data (hoje, ontem ou dd/MM), autor, versão em etiqueta (a mesma regra do monitoramento; vazia se
@@ -149,13 +149,13 @@ de novo no menu traz a já aberta para a frente. Ao fechar a principal com ela a
 - **Detalhe do commit** embaixo da tabela: mensagem completa e **arquivos alterados** (com a ação A, M ou D), lidos da
   própria consulta, com etiquetas A/M/D/R e busca por caminho. **Ver alterações** abre o
   `svn diff` do commit (só leitura, colorido, até 4.000 linhas na tela; **Copiar tudo** leva o diff inteiro).
-  **Ver no monitor** seleciona a revisão na lista principal. **Por pasta** agrupa os arquivos; duplo clique (ou Enter)
+  **Mais ▾ → Ver no monitor** seleciona a revisão na lista principal. **Por pasta** agrupa os arquivos; duplo clique (ou Enter)
   num arquivo abre só o diff dele. As setas **◀ ▶** ao lado do título (**Alt+←/→**) navegam entre os commits
   da mesma versão. Com **2 commits selecionados**, aparece **Alterações entre as 2**, que mostra o diff acumulado (`svn diff -r`, só
   leitura). O menu **Copiar ▾** (revisão, mensagem, linha de chat e arquivos do commit) gera a linha de chat "r514471 · versão · autor · hora ·
   mensagem". Um divisor entre a tabela e o detalhe se arrasta, e **Esconder detalhe** (**Ctrl+D**) lembra o estado na sessão.
 - **Duplo clique na linha** abre as alterações do commit (como **Ver alterações**); **Ctrl+C** ou **Copiar ▾ → Copiar revisão** copia o número, e o rodapé confirma.
-  **Abrir no Jenkins** abre a página do job da versão do commit no navegador (se o commit tem mais de uma versão,
+  **Mais ▾ → Abrir no Jenkins…** abre a página do job da versão do commit no navegador (se o commit tem mais de uma versão,
   pergunta qual; sem versão reconhecida, fica desabilitado). Não dispara build.
 - Mostra no máximo os **200 commits mais novos**; se passar disso, o aviso logo abaixo da tabela oferece **Carregar mais** (500, depois 1.000) ou pede para afinar a busca.
 - Se um diretório falhar (URL errada, sem acesso), aparece *Falhou em: …* e os demais continuam respondendo.
