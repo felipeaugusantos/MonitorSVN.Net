@@ -49,7 +49,7 @@ public sealed class ScriptsWindow : Window
         ToolTip = "Consulta os dados do banco (só SELECT, em sessão somente leitura) para saber se um INSERT, UPDATE ou DELETE simples já foi aplicado. INSERT pela chave primária; UPDATE e DELETE contando as linhas que ainda não estão no estado pedido. O que não dá para entender com segurança continua não verificável. Deixa a varredura mais lenta." };
     private readonly CheckBox _dangerOnly = new() { Content = "Só com comandos destrutivos", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Mostra só os scripts que ainda têm DROP TABLE/COLUMN, DELETE, TRUNCATE ou UPDATE sem WHERE para rodar." };
-    private readonly ComboBox _divFilter = new() { Width = 250, Height = 30, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Filtra os scripts que têm divergência de um tipo (tipo, tamanho, sinal, NULL/DEFAULT, chave...)." };
+    private readonly ComboBox _divFilter = new() { Width = 250, Height = 28, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Filtra os scripts que têm divergência de um tipo (tipo, tamanho, sinal, NULL/DEFAULT, chave...)." };
     private List<string?> _divKeys = new() { null };
     private List<MissingTable> _absent = new();
     private List<TableCreate> _creates = new();
@@ -66,11 +66,11 @@ public sealed class ScriptsWindow : Window
     private readonly Button _dCheck = new() { Content = "Conferir requisitos do Diário", Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Lê no Diário os campos novos dos requisitos da versão e confere com o banco modelo. Só leitura: gera os ALTER TABLE para você rodar." };
     private List<string> _scanDatabases = new();
-    private readonly Button _open = new() { Content = "Abrir script", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+    private readonly Button _open = new() { Content = "Abrir script", Height = 28, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Abre o script selecionado no programa padrão (também com duplo clique na linha)." };
-    private readonly Button _copy = new() { Content = "Copiar comandos", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+    private readonly Button _copy = new() { Content = "Copiar comandos", Height = 28, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Copia para a área de transferência só os comandos que faltam do script selecionado, para colar direto no Workbench." };
-    private readonly Button _absentBtn = new() { Content = "Tabelas ausentes", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
+    private readonly Button _absentBtn = new() { Content = "Tabelas ausentes", Height = 28, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Lista as tabelas que não existem no banco e que comandos pendentes usam, e qual script as cria." };
 
     private readonly AppSettings _settings;
@@ -90,7 +90,7 @@ public sealed class ScriptsWindow : Window
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
         // o tema de TextBox fixa Height 32 e conteudo centralizado: aqui o campo ocupa a area toda, com a barra de rolagem na altura toda
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Padding = new Thickness(8, 6, 8, 6) };
-    private readonly Button _cfgToggle = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Height = 30, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 0, 6) };
+    private readonly Button _cfgToggle = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 0, 6) };
     private readonly TextBlock _cfgText = new() { TextTrimming = TextTrimming.CharacterEllipsis };
     private ScrollViewer _topScroll = new();
     private TabControl _cfgTabs = new();
@@ -113,8 +113,8 @@ public sealed class ScriptsWindow : Window
     private List<ScriptRow> _exported = new();
     private string _scanServer = "";
 
-    private readonly ComboBox _filter = new() { Width = 230, Height = 30, ToolTip = "Filtra a tabela e o CSV por situação. O .sql único não usa o filtro: sempre leva tudo que falta." };
-    private readonly TextBox _find = new() { Width = 320, Height = 30, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Procura no nome do script (ex.: 2856), na versão e no resumo dos comandos. Operadores: tabela:PEDIDO · situação:divergente · banco:AUTCOM · versão:48.2 · texto:DROP (Enter lê o conteúdo dos .sql)." };
+    private readonly ComboBox _filter = new() { Width = 230, Height = 28, ToolTip = "Filtra a tabela e o CSV por situação. O .sql único não usa o filtro: sempre leva tudo que falta." };
+    private readonly TextBox _find = new() { Width = 320, Height = 28, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Procura no nome do script (ex.: 2856), na versão e no resumo dos comandos. Operadores: tabela:PEDIDO · situação:divergente · banco:AUTCOM · versão:48.2 · texto:DROP (Enter lê o conteúdo dos .sql)." };
     private readonly TextBlock _shown = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly ProgressBar _progress = new() { Height = 6, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 34, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
@@ -125,15 +125,13 @@ public sealed class ScriptsWindow : Window
     private readonly Button _sql = new() { Content = "Gerar .sql único", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private List<ScriptRow> _rows = new();
     private CancellationTokenSource? _cts;
-    private readonly Button _export = new() { Content = "Exportar ▾", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0),
-        ToolTip = "CSV dos scripts, CSV por comando (uma linha por comando) ou o .sql único." };
-    private readonly Button _sqlOpts = new() { Content = "Opções do .sql ▾", Height = 34, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0),
-        ToolTip = "O que entra no .sql único: comandos não verificáveis e sugestões para o que diverge." };
-    private readonly Button _filtersBtn = new() { Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 12, 0),
+    private readonly Button _export = new() { Content = "Exportar e opções ▾", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0),
+        ToolTip = "CSV dos scripts, CSV por comando, o que entra no .sql único (comandos não verificáveis e sugestões) e as tabelas ausentes." };
+    private readonly Button _filtersBtn = new() { Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 12, 0),
         ToolTip = "Filtrar por situação, tipo de divergência ou só os comandos destrutivos." };
-    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly StackPanel _filterRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
-    private readonly Button _optToggle = new() { HorizontalAlignment = HorizontalAlignment.Left, Height = 26, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 10, 0, 0) };
+    private readonly Button _optToggle = new() { HorizontalAlignment = HorizontalAlignment.Left, Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 10, 0, 0) };
     private readonly StackPanel _optPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _selName = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 12, 0) };
     private readonly StackPanel _cards = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
@@ -142,6 +140,11 @@ public sealed class ScriptsWindow : Window
     // memoria so da sessao (nada disso vai para as configuracoes)
     private static double s_w, s_h;
     private static int s_detailTab;
+    private static bool s_detailOpen = true;
+    private readonly RowDefinition _detailRow = new() { Height = new GridLength(1, GridUnitType.Star), MinHeight = 130 };
+    private readonly Button _detailToggle = new() { Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 0, 0),
+        ToolTip = "Esconde ou mostra o painel de comandos, conferência e script completo (Ctrl+D)" };
+    private GridSplitter? _splitter;
     private static int s_groupMode;
     private static readonly HashSet<string> s_hiddenCols = new();
 
@@ -162,9 +165,9 @@ public sealed class ScriptsWindow : Window
     private readonly TextBox _full = new() { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Padding = new Thickness(8, 6, 8, 6) };
-    private readonly ComboBox _groupCombo = new() { Width = 170, Height = 30, Margin = new Thickness(6, 0, 0, 0),
+    private readonly ComboBox _groupCombo = new() { Width = 170, Height = 28, Margin = new Thickness(6, 0, 0, 0),
         ToolTip = "Agrupa a tabela com cabeçalhos que recolhem: por versão, situação, banco ou tabela principal." };
-    private readonly Button _colsBtn = new() { Content = "Colunas ▾", Height = 30, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Mostra ou esconde colunas da tabela (vale até fechar o app)." };
+    private readonly Button _colsBtn = new() { Content = "Colunas ▾", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Mostra ou esconde colunas da tabela (vale até fechar o app)." };
     private readonly Button _wizard = new() { Content = "Rodar em ordem…", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false,
         ToolTip = "Assistente: mostra um script por vez, na ordem certa, para copiar e rodar no Workbench. O app não roda nada no banco." };
     private readonly Button _setSave = new() { Content = "Salvar seleção como…", Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Guarda as versões marcadas (e o banco de cada uma) com um nome. Sem senhas." };
@@ -188,7 +191,6 @@ public sealed class ScriptsWindow : Window
     private List<(string Db, ScriptRow Row)> _undo = new();
     private List<ScriptRow> _undoExported = new();
     private TextBlock? _cardSub;
-    private Button? _cardGen;
 
     public ScriptsWindow(Window owner, AppSettings settings, Action save, ScriptsRunStore runStore)
     {
@@ -197,7 +199,7 @@ public sealed class ScriptsWindow : Window
         _save = save;
         _knownFolders = new HashSet<string>(settings.ScriptsFolders, StringComparer.OrdinalIgnoreCase);
         // nao passa da tela (notebook de 768 px) e fecha com Esc; janela independente, por isso aparece na barra de tarefas
-        UiKit.StyleTool(this, "Scripts a rodar", 1000, 900, 820, 620);
+        UiKit.StyleTool(this, "Scripts a rodar", 1000, 800, 820, 620);
         if (s_w > 0 && s_h > 0)
         {
             var wa = SystemParameters.WorkArea;
@@ -377,13 +379,16 @@ public sealed class ScriptsWindow : Window
         var exportMenu = new ContextMenu();
         exportMenu.Items.Add(_csv);
         exportMenu.Items.Add(_csvCmd);
+        exportMenu.Items.Add(new Separator());
+        exportMenu.Items.Add(_incUnverif);
+        exportMenu.Items.Add(_incSuggest);
+        exportMenu.Items.Add(new Separator());
+        var absentItem = new MenuItem { Header = "Tabelas ausentes…", IsEnabled = false };
+        absentItem.Click += (_, _) => ShowAbsent();
+        _absentBtn.IsEnabledChanged += (_, _) => absentItem.IsEnabled = _absentBtn.IsEnabled;
+        exportMenu.Items.Add(absentItem);
         _export.Click += (_, _) => { exportMenu.PlacementTarget = _export; exportMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; exportMenu.IsOpen = true; };
-        var sqlMenu = new ContextMenu();
-        sqlMenu.Items.Add(_incUnverif);
-        sqlMenu.Items.Add(_incSuggest);
-        _sqlOpts.Click += (_, _) => { sqlMenu.PlacementTarget = _sqlOpts; sqlMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top; sqlMenu.IsOpen = true; };
-        _sql.Content = "Gerar .sql único";
-        _sql.SetResourceReference(StyleProperty, "PrimaryButton");
+        _sql.Content = "Gerar .sql único";   // secundario: o botao principal da janela e o do passo (Próximo passo)
 
         var left = new StackPanel { Orientation = Orientation.Horizontal };
         left.Children.Add(_scan);
@@ -393,9 +398,8 @@ public sealed class ScriptsWindow : Window
         // lote: o que fazer com o resultado da varredura; o principal (Gerar .sql) por ultimo, antes de Fechar
         right.Children.Add(_wizard);
         right.Children.Add(_markRun);
-        right.Children.Add(_export);
-        right.Children.Add(_sqlOpts);
         right.Children.Add(_sql);
+        right.Children.Add(_export);
         var sep = new Border { Width = 1, Margin = new Thickness(4, 4, 12, 4) };
         sep.SetResourceReference(Border.BackgroundProperty, "BorderBrush");
         right.Children.Add(sep);
@@ -427,6 +431,9 @@ public sealed class ScriptsWindow : Window
         detailBtns.Children.Add(_copy);
         detailBtns.Children.Add(_unmark);
         detailBtns.Children.Add(_markSel);
+        detailBtns.Children.Add(_detailToggle);
+        _detailToggle.Click += (_, _) => { s_detailOpen = !s_detailOpen; ApplyDetailOpen(); };
+        System.Windows.Automation.AutomationProperties.SetName(_detailToggle, "Mostrar ou esconder o detalhe do script");
         Grid.SetColumn(detailBtns, 1);
         detailBar.Children.Add(_selName);
         detailBar.Children.Add(detailBtns);
@@ -438,18 +445,27 @@ public sealed class ScriptsWindow : Window
             return l;
         }
 
+        TextBlock Hint(string t)
+        {
+            var h = new TextBlock { Text = t, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -2, 0, 6) };
+            h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            return h;
+        }
+
         // ---- Versoes
         var pageVersions = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        pageVersions.Children.Add(Lbl("Pasta das versões (cada subpasta é uma versão)"));
+        pageVersions.Children.Add(Lbl("Pasta das versões"));
+        pageVersions.Children.Add(Hint("Cada subpasta é uma versão."));
         pageVersions.Children.Add(rootRow);
-        pageVersions.Children.Add(Lbl("Versões a varrer (o combo de cada uma escolhe o banco; automático = sugerido pelo nome)", 10));
+        pageVersions.Children.Add(Lbl("Versões a varrer", 10));
+        pageVersions.Children.Add(Hint("O combo de cada versão escolhe o banco; “automático” usa o sugerido pelo nome."));
         var onlyNew = new Button { Content = "Só as novas", Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0),
             ToolTip = "Marca só as versões que ainda não foram marcadas numa varredura anterior (e desmarca as outras)." };
         var invert = new Button { Content = "Inverter", Height = 28, Padding = new Thickness(10, 0, 10, 0), ToolTip = "Marca o que está desmarcado e desmarca o que está marcado (só as versões visíveis)." };
         onlyNew.Click += (_, _) => { foreach (var f in VisibleFolders()) f.Checked = !_knownFolders.Contains(f.Name); _folders.Items.Refresh(); };
         invert.Click += (_, _) => { foreach (var f in VisibleFolders()) f.Checked = !f.Checked; _folders.Items.Refresh(); };
         var vBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        var vLbl = new TextBlock { Text = "Filtrar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var vLbl = new TextBlock { Text = "Filtrar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         vLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _vCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         vBar.Children.Add(vLbl); vBar.Children.Add(_vFind); vBar.Children.Add(_vCount); vBar.Children.Add(onlyNew); vBar.Children.Add(invert); vBar.Children.Add(_setSave); vBar.Children.Add(_setMenu);
@@ -465,7 +481,7 @@ public sealed class ScriptsWindow : Window
         pageMySql.Children.Add(PageHeader("Compara os ADD de coluna com o banco modelo. Opcional; só lê a estrutura.", _mysqlBadge));
         pageMySql.Children.Add(Row((Field("Servidor", _host), 3), (Field("Porta", _port), 1)));
         pageMySql.Children.Add(Row((Field("Usuário", _user), 1), (Field("Senha", UiKit.PasswordField(_pass, "MySQL")), 1)));
-        pageMySql.Children.Add(Row((Field("Banco padrão", _db, "Usado nas versões sem banco próprio e sem sugestão."), 3), (Field(" ", _connect), 0)));
+        pageMySql.Children.Add(Row((Field("Banco padrão", _db, "Usado nas versões sem banco próprio e sem sugestão."), 3), (Field(null, _connect), 0)));
 
         // ---- Diario
         _dVersion.Width = double.NaN;
@@ -473,8 +489,8 @@ public sealed class ScriptsWindow : Window
         pageDiario.Children.Add(PageHeader("Campos novos dos requisitos que faltam no banco modelo. Opcional; só leitura.", _diarioBadge));
         pageDiario.Children.Add(Row((Field("Servidor", _dHost), 3), (Field("Porta", _dPort), 1)));
         pageDiario.Children.Add(Row((Field("Banco", _dDb), 1), (Field("Usuário", _dUser), 1)));
-        pageDiario.Children.Add(Row((Field("Senha", UiKit.PasswordField(_dPass, "Diário")), 1), (Field("Versão do DDL", _dVersion), 1), (Field(" ", _dLoad), 0)));
-        pageDiario.Children.Add(Row((Field("Requisito (opcional)", _dReq), 1), (Field(" ", _dCheck), 0)));
+        pageDiario.Children.Add(Row((Field("Senha", UiKit.PasswordField(_dPass, "Diário")), 1), (Field("Versão do DDL", _dVersion), 1), (Field(null, _dLoad), 0)));
+        pageDiario.Children.Add(Row((Field("Requisito (opcional)", _dReq), 1), (Field(null, _dCheck), 0)));
 
         var cfgTabs = new TabControl();
         cfgTabs.SetResourceReference(StyleProperty, "PageTabs");
@@ -505,36 +521,34 @@ public sealed class ScriptsWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star), MinHeight = 110 });   // 3 tabela (2/3: o detalhe so precisa de espaco quando ha um script selecionado)
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 4 divisor
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 5 acoes do script selecionado
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 130 });   // 6 detalhe
+        root.RowDefinitions.Add(_detailRow);                                                                              // 6 detalhe
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 7 progresso e status
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                                          // 8 botoes
 
         // a configuracao rola quando a janela e baixa e recolhe depois da varredura, para a tabela ficar com o espaco
         _topScroll = new ScrollViewer { Content = top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
         // reserva o espaco fixo (filtro, divisor, status, botoes) + minimos da tabela e do detalhe; o resto e da configuracao
-        SizeChanged += (_, _) => _topScroll.MaxHeight = Math.Max(120, ActualHeight - 40 - 36 - 540);
+        SizeChanged += (_, _) => UpdateTopMax();
         _cfgToggle.Content = _cfgText;
         _cfgToggle.Click += (_, _) => SetConfigVisible(_topScroll.Visibility != Visibility.Visible);
         var config = new StackPanel();
         config.Children.Add(_cfgToggle);
         config.Children.Add(_topScroll);
 
-        var findLbl = new TextBlock { Text = "Buscar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var findLbl = new TextBlock { Text = "Buscar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         findLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _shown.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        _absentBtn.Height = 30; _absentBtn.Padding = new Thickness(12, 0, 12, 0); _absentBtn.Margin = new Thickness(12, 0, 0, 0);
-        var filterBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        var filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
         filterBar.Children.Add(_filtersBtn);
         filterBar.Children.Add(findLbl);
         filterBar.Children.Add(_find);
         filterBar.Children.Add(_shown);
-        filterBar.Children.Add(_absentBtn);
-        var groupLbl = new TextBlock { Text = "Agrupar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        var groupLbl = new TextBlock { Text = "Agrupar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         groupLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         filterBar.Children.Add(groupLbl);
         filterBar.Children.Add(_groupCombo);
         filterBar.Children.Add(_colsBtn);
-        var showLbl = new TextBlock { Text = "Situação", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var showLbl = new TextBlock { Text = "Situação", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         showLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filterRow.Children.Add(showLbl);
         _filterRow.Children.Add(_filter);
@@ -568,6 +582,7 @@ public sealed class ScriptsWindow : Window
             ToolTip = "Arraste para dar mais espaço à tabela ou aos detalhes"
         };
         splitter.SetResourceReference(BackgroundProperty, "BorderBrush");
+        _splitter = splitter;
 
         _status.Margin = new Thickness(0);
         _status.VerticalAlignment = VerticalAlignment.Center;
@@ -654,6 +669,7 @@ public sealed class ScriptsWindow : Window
         Content = root;
 
         SetConfigVisible(true);
+        ApplyDetailOpen();
         UpdateEmpty();
         UpdateMySqlBadge();
         SetDiarioState(string.IsNullOrWhiteSpace(_dHost.Text) ? "Sem servidor" : "Não conectado", "none");
@@ -667,6 +683,7 @@ public sealed class ScriptsWindow : Window
         {
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { _find.Focus(); _find.SelectAll(); e.Handled = true; }
             else if (e.Key == Key.F5) { e.Handled = true; if (_scan.IsEnabled) _ = ScanAsync(); }
+            else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; s_detailOpen = !s_detailOpen; ApplyDetailOpen(); }
             else if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (_sql.IsEnabled) ExportSql(); }
             else if (e.Key == Key.C && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { e.Handled = true; if (_copy.IsEnabled) CopyCommands(); }
             else if (e.Key == Key.F1) { e.Handled = true; ShowHelp(); }
@@ -679,7 +696,7 @@ public sealed class ScriptsWindow : Window
             (_dVersion, "Versão do DDL"), (_dReq, "Requisito"), (_dLoad, "Carregar versões do Diário"), (_dCheck, "Conferir requisitos do Diário"),
             (_find, "Buscar scripts"), (_filter, "Filtrar por situação"), (_divFilter, "Filtrar por tipo de divergência"), (_grid, "Scripts encontrados"),
             (_detail, "Detalhe do script selecionado"), (_scan, "Varrer"), (_cancel, "Cancelar a varredura"), (_sql, "Gerar .sql único"),
-            (_markRun, "Marcar como rodados"), (_export, "Exportar"), (_sqlOpts, "Opções do .sql"), (_open, "Abrir script"), (_copy, "Copiar comandos"),
+            (_markRun, "Marcar como rodados"), (_export, "Exportar e opções"), (_open, "Abrir script"), (_copy, "Copiar comandos"),
             (_unmark, "Desmarcar como rodado"), (_absentBtn, "Tabelas ausentes"), (_filtersBtn, "Filtros"), (_clearFilters, "Limpar filtros"),
         })
             System.Windows.Automation.AutomationProperties.SetName(el, name);
@@ -744,18 +761,23 @@ public sealed class ScriptsWindow : Window
     }
 
     /// <summary>Campo com o rotulo em cima (e ajuda opcional embaixo); o controle ocupa a largura da coluna.</summary>
-    private static StackPanel Field(string label, FrameworkElement control, string? hint = null)
+    private static StackPanel Field(string? label, FrameworkElement control, string? hint = null)
     {
         control.Width = double.NaN;
         control.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var l = new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 8, 0, 4) };
-        l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var sp = new StackPanel();
-        sp.Children.Add(l);
+        if (label is null)
+            sp.VerticalAlignment = VerticalAlignment.Bottom;   // botao ao lado de um campo: alinha pela base, sem rotulo vazio
+        else
+        {
+            var l = new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 8, 0, 4) };
+            l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            sp.Children.Add(l);
+        }
         sp.Children.Add(control);
         if (hint is not null)
         {
-            var h = new TextBlock { Text = hint, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            var h = new TextBlock { Text = hint, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(h);
         }
@@ -799,29 +821,27 @@ public sealed class ScriptsWindow : Window
     {
         void Add(string? status, string label, string brush, bool primary = false)
         {
-            var count = new TextBlock { FontSize = primary ? 28 : 18, FontWeight = FontWeights.SemiBold, Text = "0" };
+            var count = new TextBlock { FontSize = primary ? 24 : 18, FontWeight = FontWeights.SemiBold, Text = "0" };
             count.SetResourceReference(TextBlock.ForegroundProperty, brush);
-            var text = new TextBlock { Text = label, FontSize = 11 };
+            var text = new TextBlock { Text = label, FontSize = 12.5 };
             text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             var inner = new StackPanel();
             inner.Children.Add(count);
             inner.Children.Add(text);
             if (primary)
             {
-                _cardSub = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
+                _cardSub = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
                 _cardSub.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-                _cardGen = new Button { Content = "Gerar .sql único", Height = 26, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-                _cardGen.SetResourceReference(StyleProperty, "PrimaryButton");
-                _cardGen.Click += (_, _) => ExportSql();
-                System.Windows.Automation.AutomationProperties.SetName(_cardGen, "Gerar .sql único");
                 inner.Children.Add(_cardSub);
-                inner.Children.Add(_cardGen);
             }
             var box = new Border { Child = inner, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
                 ToolTip = status is null ? "Mostrar todos os scripts" : $"Mostrar só: {label}" };
             box.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
             box.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            box.Focusable = true;
+            KeyboardNavigation.SetIsTabStop(box, true);
             box.MouseLeftButtonUp += (_, _) => PickStatus(status);
+            box.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; PickStatus(status); } };
             _cardMap[status ?? ""] = (box, count);
             _cards.Children.Add(box);
         }
@@ -836,6 +856,21 @@ public sealed class ScriptsWindow : Window
     }
 
     private const string DangerKey = "!destrutivo";
+
+    /// <summary>Esconde ou mostra o painel de detalhe; escondido, a tabela fica com o espaco.</summary>
+    private void ApplyDetailOpen()
+    {
+        var open = s_detailOpen;
+        _detailTabs.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (_splitter is not null) _splitter.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        _detailRow.MinHeight = open ? 130 : 0;
+        _detailRow.Height = open ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        _detailToggle.Content = open ? "▾ Esconder detalhe" : "▸ Mostrar detalhe";
+        UpdateTopMax();
+    }
+
+    /// <summary>A configuracao rola quando a janela e baixa: reserva o espaco fixo (filtro, status, botoes) e os minimos da tabela e do detalhe.</summary>
+    private void UpdateTopMax() => _topScroll.MaxHeight = Math.Max(120, ActualHeight - 40 - 36 - (s_detailOpen ? 540 : 400));
 
     private void PickStatus(string? status)
     {
@@ -868,14 +903,11 @@ public sealed class ScriptsWindow : Window
                 : n > 0 && (key == "Divergente" || key == "Tabela ausente" || key == DangerKey) ? "DangerSoftBrush" : "SurfaceBrush";
             box.SetResourceReference(Border.BackgroundProperty, bg);
         }
-        if (_cardSub is not null && _cardGen is not null)
+        if (_cardSub is not null)
         {
             var include = _incUnverif.IsChecked == true;
             var rodar = _rows.Where(r => r.Status == "Rodar").ToList();
             _cardSub.Text = ScriptsView.CardSummary(rodar.Count, rodar.Sum(r => r.Check?.Commands.Count(c => c.PendingMissing) ?? 0));
-            var toRun = _rows.Count(r => r.NeedsRun(include));
-            _cardGen.Content = $"Gerar .sql único ({toRun:N0})";
-            _cardGen.IsEnabled = _scan.IsEnabled && (toRun > 0 || _rows.Any(r => r.HasSuggestions));
         }
         UpdateSteps();
     }
@@ -899,8 +931,8 @@ public sealed class ScriptsWindow : Window
         combo.SetValue(ItemsControl.ItemsSourceProperty, _dbChoices);
         combo.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
             new System.Windows.Data.Binding(nameof(FolderItem.DatabaseChoice)) { Mode = System.Windows.Data.BindingMode.TwoWay });
-        combo.SetValue(FrameworkElement.HeightProperty, 24.0);
-        combo.SetValue(Control.FontSizeProperty, 11.0);
+        combo.SetValue(FrameworkElement.HeightProperty, 26.0);
+        combo.SetValue(Control.FontSizeProperty, 12.5);
         combo.SetValue(FrameworkElement.MarginProperty, new Thickness(20, 2, 0, 0));
         combo.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(FolderItem.Tip)));
         var stack = new FrameworkElementFactory(typeof(StackPanel));

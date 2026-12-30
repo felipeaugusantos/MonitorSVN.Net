@@ -367,8 +367,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   - A divisória entre a tabela e o painel de detalhes pode ser arrastada para dar mais espaço a um ou ao outro. Os
     botões ficam em duas linhas: as opções do arquivo e o **Varrer** à esquerda; as ações (CSV, .sql, marcar) à direita.
   - **Botões.** Os que valem para o script selecionado (**Abrir script**, **Copiar comandos**, **Desmarcar como rodado**)
-    ficam acima do detalhe, com o nome do script. Embaixo: **Varrer**, **Opções do .sql ▾** (comandos não verificáveis e
-    sugestões), **Gerar .sql único**, **Marcar como rodados**, **Exportar ▾** (CSV e CSV por comando) e **Fechar**.
+    ficam acima do detalhe, com o nome do script. Embaixo: **Varrer**, **Rodar em ordem…**, **Marcar como rodados**, **Gerar .sql único** (secundário: o botão principal é o do passo, **Próximo passo**),
+    **Exportar e opções ▾** (CSV, CSV por comando, o que entra no .sql único e **Tabelas ausentes…**) e **Fechar**. **▾ Esconder detalhe** (**Ctrl+D**) dá o espaço à tabela. Os cartões de contagem recebem foco do teclado (Enter ou Espaço filtram).
     As opções de conferência (sugerir o banco, NULL/DEFAULT, conferir dados) ficam em **Opções de conferência**, recolhida.
   - **Tabelas ausentes e CREATE TABLE.** Ao fim da varredura, se há tabelas que não existem no banco, o app procura o
     `CREATE TABLE` delas em **todas as versões** da pasta (não só nas marcadas) e abre um alerta com o mais recente de
@@ -395,7 +395,7 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
 - **Configuração em abas:** Versões, MySQL (banco modelo) e Diário, com os campos em grade e rótulo em cima. Recolhida, a barra de resumo mostra pasta, versões marcadas, banco e os servidores (✓ ou ✗).
 - **Selo de estado** do MySQL e do Diário: Não conectado, ✓ Conectado ou ✗ Falhou. Os botões de senha têm um olho para mostrar ou ocultar o que foi digitado; o armazenamento da senha não muda.
 - **Situação** é uma etiqueta colorida; os cartões de contagem filtram a tabela (inclui Já rodados e Destrutivos).
-- **Botões:** Varrer à esquerda; à direita Marcar como rodados, Exportar, Opções do .sql e Gerar .sql único, depois Fechar. Botão desabilitado explica o motivo no tooltip.
+- **Botões:** Varrer à esquerda; à direita Rodar em ordem, Marcar como rodados, Gerar .sql único e Exportar e opções, depois Fechar. Botão desabilitado explica o motivo no tooltip.
 - **Faixa de status** embaixo com progresso, mensagem e Cancelar. **Enter** na tabela abre o script e **Ctrl+F** foca a busca.
 - A janela só lê: nada é executado no banco.
 

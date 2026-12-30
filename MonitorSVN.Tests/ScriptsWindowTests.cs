@@ -31,6 +31,20 @@ public class ScriptsWindowTests
                 w.Arrange(new Rect(0, 0, 1000, 900));
                 w.UpdateLayout();
                 Assert.Equal("Scripts a rodar", w.Title);
+                // o detalhe pode ser escondido para a tabela ficar com o espaco
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var tabs = (System.Windows.Controls.TabControl)typeof(ScriptsWindow).GetField("_detailTabs", F)!.GetValue(w)!;
+                var toggle = (System.Windows.Controls.Button)typeof(ScriptsWindow).GetField("_detailToggle", F)!.GetValue(w)!;
+                Assert.Equal(Visibility.Visible, tabs.Visibility);
+                toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Collapsed, tabs.Visibility);
+                toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal(Visibility.Visible, tabs.Visibility);
+                // os cartoes de resumo recebem foco do teclado
+                var cards = (System.Collections.IDictionary)typeof(ScriptsWindow).GetField("_cardMap", F)!.GetValue(w)!;
+                Assert.NotEmpty(cards);
+                foreach (var v in cards.Values)
+                    Assert.True(((System.Windows.Controls.Border)v!.GetType().GetField("Item1")!.GetValue(v)!).Focusable);
             });
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
