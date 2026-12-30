@@ -41,7 +41,10 @@ public sealed class IncluirLibWindow : Window
     private readonly Dictionary<string, Button> _chips = new();
     private readonly HashSet<string> _chosen = new();
     private readonly TextBlock _chosenCount = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _search = new() { Width = 200, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly TextBox _search = new() { Width = 200, Height = 28, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+    private StackPanel _pathsDetail = new();
+    private readonly Button _pathsToggle = new() { Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    private bool _pathsOpen;
 
     private readonly StackPanel _summaryPanel = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
     private readonly ListBox _planList = new() { Visibility = Visibility.Collapsed, MinWidth = 270, MaxWidth = 340, Margin = new Thickness(0, 0, 8, 0) };
@@ -119,7 +122,7 @@ public sealed class IncluirLibWindow : Window
         _settings = settings;
         _templates = templates;
         (_dayVersions, _daySkipped) = TemplateLibService.DayVersions(entries, settings, DateTime.Now);
-        UiKit.StyleDialog(this, owner, "Incluir lib nos modelos", 760);
+        UiKit.StyleDialog(this, owner, "Incluir lib nos modelos", Math.Min(900, SystemParameters.WorkArea.Width - 40));
         RememberPosition(this);
         MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
 
@@ -134,15 +137,18 @@ public sealed class IncluirLibWindow : Window
 
         // ---- 1 Lib
         var libBox = new StackPanel();
-        libBox.Children.Add(UiKit.FieldLabel("Nome da lib (uma por linha, para incluir várias de uma vez)"));
+        libBox.Children.Add(UiKit.FieldLabel("Nome da lib"));
         libBox.Children.Add(_name);
+        var nameHint = new TextBlock { Text = "Uma por linha, para incluir várias de uma vez. Também aceita colar uma lista.", FontSize = 13, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+        Muted(nameHint);
+        libBox.Children.Add(nameHint);
         Muted(_namePath);
         libBox.Children.Add(_namePath);
         Danger(_nameError);
         libBox.Children.Add(_nameError);
         Muted(_nameInfo);
         libBox.Children.Add(_nameInfo);
-        var kindLabel = UiKit.FieldLabel("Tipo (define de onde a DLL é compilada)");
+        var kindLabel = UiKit.FieldLabel("Tipo");
         kindLabel.Margin = new Thickness(0, 12, 0, 4);
         libBox.Children.Add(kindLabel);
         var kinds = new UniformGrid { Rows = 1 };
@@ -161,14 +167,20 @@ public sealed class IncluirLibWindow : Window
 
         // ---- 2 Pastas
         var pathsBox = new StackPanel();
-        pathsBox.Children.Add(UiKit.FieldLabel("Pasta do projeto"));
-        pathsBox.Children.Add(PathRow(_source, _browseSource, "Pasta do projeto"));
+        Muted(_lockHint);
+        _lockHint.Margin = new Thickness(0);
+        pathsBox.Children.Add(_lockHint);
+        pathsBox.Children.Add(_pathsToggle);
+        _pathsDetail = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        _pathsDetail.Children.Add(UiKit.FieldLabel("Pasta do projeto"));
+        _pathsDetail.Children.Add(PathRow(_source, _browseSource, "Pasta do projeto"));
         var outLabel = UiKit.FieldLabel("Pasta de saída da DLL");
         outLabel.Margin = new Thickness(0, 12, 0, 4);
-        pathsBox.Children.Add(outLabel);
-        pathsBox.Children.Add(PathRow(_output, _browseOutput, "Pasta de saída da DLL"));
-        Muted(_lockHint);
-        pathsBox.Children.Add(_lockHint);
+        _pathsDetail.Children.Add(outLabel);
+        _pathsDetail.Children.Add(PathRow(_output, _browseOutput, "Pasta de saída da DLL"));
+        pathsBox.Children.Add(_pathsDetail);
+        _pathsToggle.Click += (_, _) => { _pathsOpen = !_pathsOpen; ApplyPathsOpen(); };
+        AutomationProperties.SetName(_pathsToggle, "Mostrar ou esconder as pastas calculadas");
 
         // ---- 3 Onde aplicar
         var whereBox = new StackPanel();
@@ -188,14 +200,10 @@ public sealed class IncluirLibWindow : Window
             _search.TextChanged += (_, _) => ApplyChipFilter(_chipView, _chips, _search.Text);
             topRight.Children.Add(_search);
         }
-        var all = new Button { Content = "Marcar todos", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0) };
-        var none = new Button { Content = "Limpar", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0) };
-        all.Click += (_, _) => { foreach (var t in VisibleTemplates()) _chosen.Add(t); ChipsChanged(); };
-        none.Click += (_, _) => { _chosen.Clear(); ChipsChanged(); };
-        topRight.Children.Add(_markGap);
-        topRight.Children.Add(all);
-        topRight.Children.Add(none);
-        _markGap.Click += (_, _) => MarkWhereMissing();
+        topRight.Children.Add(MarkMenu("Onde falta a lib", "Marca os modelos que ainda não têm esta lib (lê as pastas dos modelos)",
+            () => { foreach (var t in VisibleTemplates()) _chosen.Add(t); ChipsChanged(); },
+            () => { _chosen.Clear(); ChipsChanged(); },
+            MarkWhereMissing));
         Grid.SetColumn(topRight, 1);
         top.Children.Add(topLeft);
         top.Children.Add(topRight);
@@ -231,7 +239,14 @@ public sealed class IncluirLibWindow : Window
         // ---- 4 Conferir
         var checkBox = new StackPanel();
         checkBox.Children.Add(_summaryPanel);
-        checkBox.Children.Add(_onlyChanged);
+        var checkBar = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        _copyPreview.Margin = new Thickness(0);
+        DockPanel.SetDock(_copyPreview, Dock.Right);
+        checkBar.Children.Add(_copyPreview);
+        _onlyChanged.Margin = new Thickness(0);
+        _onlyChanged.VerticalAlignment = VerticalAlignment.Center;
+        checkBar.Children.Add(_onlyChanged);
+        checkBox.Children.Add(checkBar);
         Muted(_skippedText);
         checkBox.Children.Add(_skippedText);
         var split = new Grid { MinHeight = 270 };
@@ -244,7 +259,6 @@ public sealed class IncluirLibWindow : Window
         split.Children.Add(_planList);
         split.Children.Add(right);
         checkBox.Children.Add(split);
-        checkBox.Children.Add(_copyPreview);
         _onlyChanged.Click += (_, _) => RebuildPlanList();
         _detail.TextChanged += (_, _) => { if (_detail.Visibility != Visibility.Visible) { _diffBox.Visibility = Visibility.Collapsed; _detail.Visibility = Visibility.Visible; } };
         _detail.Text = "Clique em Visualizar (F5) para ver o que será alterado. Nada é gravado antes de Aplicar.";
@@ -292,7 +306,8 @@ public sealed class IncluirLibWindow : Window
         var stepBox = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         stepBox.Children.Add(_check);
         stepBox.Children.Add(_step);
-        stepBox.Children.Add(_keys);
+        _check.ToolTip = _step.ToolTip = "Atalhos: F5 visualiza · Ctrl+Enter aplica · Ctrl+A marca todos os modelos visíveis";
+        _previewBtn.ToolTip = "Mostra o que será alterado, sem gravar (F5)";
         var footer = new Grid { Margin = new Thickness(20, 8, 20, 16) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -375,14 +390,22 @@ public sealed class IncluirLibWindow : Window
         _kindIndex = index;
         for (var i = 0; i < _kindButtons.Count; i++)
         {
-            if (i == index) _kindButtons[i].SetResourceReference(StyleProperty, "PrimaryButton");
-            else _kindButtons[i].ClearValue(StyleProperty);
+            MarkChoice(_kindButtons[i], i == index, KindNames[i]);
         }
         _kindHint.Text = KindHints[index];
     }
 
+    /// <summary>Pastas calculadas (tipos prontos) ficam recolhidas; so o tipo "Outro" as mostra para digitar.</summary>
+    private void ApplyPathsOpen()
+    {
+        _pathsDetail.Visibility = IsCustom || _pathsOpen ? Visibility.Visible : Visibility.Collapsed;
+        _pathsToggle.Visibility = IsCustom ? Visibility.Collapsed : Visibility.Visible;
+        _pathsToggle.Content = _pathsOpen ? "Esconder pastas ▴" : "Ver pastas ▾";
+    }
+
     private void RefreshPaths()
     {
+        ApplyPathsOpen();
         _source.IsReadOnly = _output.IsReadOnly = !IsCustom;
         _browseSource.IsEnabled = _browseOutput.IsEnabled = IsCustom;
         _lockHint.Text = IsCustom
@@ -452,8 +475,7 @@ public sealed class IncluirLibWindow : Window
         foreach (var (t, chip) in _chips)
         {
             var on = _chosen.Contains(t);
-            if (on) chip.SetResourceReference(StyleProperty, "PrimaryButton");
-            else chip.ClearValue(StyleProperty);
+            MarkChoice(chip, on, t);
             AutomationProperties.SetName(chip, (on ? "Modelo selecionado " : "Modelo ") + t);
         }
         _chosenCount.Text = $"{_chosen.Count} de {_templates.Count} selecionado(s)";

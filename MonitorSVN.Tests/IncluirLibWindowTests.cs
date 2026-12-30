@@ -119,6 +119,26 @@ public class LibWindowsPreviewTests
                     Assert.Single(list.Items);
                     var check = (System.Windows.Controls.TextBlock)type.GetField("_check", F)!.GetValue(w)!;
                     Assert.Contains("1 a alterar", check.Text);
+                    // o modelo marcado ganha o check, sem usar o estilo do botao de acao
+                    var chips = (Dictionary<string, System.Windows.Controls.Button>)type.GetField("_chips", F)!.GetValue(w)!;
+                    var chosen = (HashSet<string>)type.GetField("_chosen", F)!.GetValue(w)!;
+                    foreach (var kv in chips)
+                        Assert.Equal(chosen.Contains(kv.Key), ((System.Windows.Controls.TextBlock)kv.Value.Content).Text.StartsWith("✓ "));
+                    if (kind == "inc")
+                    {
+                        // tipos prontos: as pastas calculadas ficam recolhidas ate pedir
+                        var detail = (System.Windows.Controls.StackPanel)type.GetField("_pathsDetail", F)!.GetValue(w)!;
+                        Assert.Equal(System.Windows.Visibility.Collapsed, detail.Visibility);
+                        var toggle = (System.Windows.Controls.Button)type.GetField("_pathsToggle", F)!.GetValue(w)!;
+                        toggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        Assert.Equal(System.Windows.Visibility.Visible, detail.Visibility);
+                    }
+                    else
+                    {
+                        // o seletor de libs do Remover fica escondido ate a leitura dos modelos
+                        var pick = (System.Windows.Controls.ComboBox)type.GetField("_libPick", F)!.GetValue(w)!;
+                        Assert.Equal(System.Windows.Visibility.Collapsed, pick.Visibility);
+                    }
                     w.Close();
                 }
             }

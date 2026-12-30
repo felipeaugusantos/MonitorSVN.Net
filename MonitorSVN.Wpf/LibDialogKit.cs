@@ -19,6 +19,47 @@ public static class LibDialogKit
         return b;
     }
 
+    /// <summary>Escolha ligada (tipo, modelo): fundo suave, borda e ✓, sem o estilo do botao de acao.</summary>
+    public static void MarkChoice(Button b, bool on, string baseText)
+    {
+        if (on)
+        {
+            b.SetResourceReference(Control.BackgroundProperty, "PrimarySoftBrush");
+            b.SetResourceReference(Control.BorderBrushProperty, "PrimaryBrush");
+            b.FontWeight = FontWeights.SemiBold;
+        }
+        else
+        {
+            b.ClearValue(Control.BackgroundProperty);
+            b.ClearValue(Control.BorderBrushProperty);
+            b.ClearValue(Control.FontWeightProperty);
+        }
+        if (b.Content is TextBlock tb) tb.Text = on ? "\u2713 " + baseText : baseText;
+    }
+
+    /// <summary>Botao "Marcar ▾" com Todos, Nenhum e a marcacao por onde a lib esta (ou falta).</summary>
+    public static Button MarkMenu(string whereHeader, string whereTip, Action all, Action none, Action where)
+    {
+        var b = new Button { Content = "Marcar ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0) };
+        AutomationProperties.SetName(b, "Marcar modelos");
+        b.Click += (_, _) =>
+        {
+            var m = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            MenuItem Item(string header, Action act, string? tip = null)
+            {
+                var i = new MenuItem { Header = header, ToolTip = tip };
+                i.Click += (_, _) => act();
+                return i;
+            }
+            m.Items.Add(Item("Todos os visíveis (Ctrl+A)", all));
+            m.Items.Add(Item("Nenhum", none));
+            m.Items.Add(new Separator());
+            m.Items.Add(Item(whereHeader, where, whereTip));
+            m.IsOpen = true;
+        };
+        return b;
+    }
+
     public static Border Section(string number, string title, UIElement content)
     {
         var num = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 8, 0) };
@@ -28,7 +69,7 @@ public static class LibDialogKit
         num.Child = n;
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
         head.Children.Add(num);
-        head.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         var stack = new StackPanel();
         stack.Children.Add(head);
         stack.Children.Add(content);
