@@ -40,6 +40,17 @@ public class ScriptsWindowTests
                 Assert.Equal(Visibility.Collapsed, tabs.Visibility);
                 toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 Assert.Equal(Visibility.Visible, tabs.Visibility);
+                // sem linhas entre os scripts; as acoes do lote ficam no menu "Mais" e a busca tem dica
+                var table = (System.Windows.Controls.DataGrid)typeof(ScriptsWindow).GetField("_grid", F)!.GetValue(w)!;
+                Assert.Equal(System.Windows.Controls.DataGridGridLinesVisibility.None, table.GridLinesVisibility);
+                Assert.Null(((System.Windows.Controls.Button)typeof(ScriptsWindow).GetField("_sql", F)!.GetValue(w)!).Parent);
+                Assert.Equal("Mais ▾", ((System.Windows.Controls.Button)typeof(ScriptsWindow).GetField("_export", F)!.GetValue(w)!).Content);
+                var hint = (System.Windows.Controls.TextBlock)typeof(ScriptsWindow).GetField("_findHint", F)!.GetValue(w)!;
+                var find = (System.Windows.Controls.TextBox)typeof(ScriptsWindow).GetField("_find", F)!.GetValue(w)!;
+                find.Text = "2856";
+                Assert.Equal(Visibility.Collapsed, hint.Visibility);
+                find.Text = "";
+                Assert.Equal(Visibility.Visible, hint.Visibility);
                 // os cartoes de resumo recebem foco do teclado
                 var cards = (System.Collections.IDictionary)typeof(ScriptsWindow).GetField("_cardMap", F)!.GetValue(w)!;
                 Assert.NotEmpty(cards);

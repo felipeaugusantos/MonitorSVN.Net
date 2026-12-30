@@ -354,8 +354,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   - **Cards de resumo.** No topo da lista, um card por situação (*Todos*, *A rodar*, *Tabela ausente*, *Divergentes*,
     *Não verificáveis*, *Já aplicados*) com a contagem. Clicar num card filtra a tabela; clicar de novo volta a *Todos*.
   - **Filtro e busca.** O botão **Filtros ▾** abre a linha com **Situação** (com a contagem de cada uma, por
-    exemplo, *Divergente (234)*), **Divergência**, **Só com comandos destrutivos** e **Limpar filtros**; o botão mostra
-    quantos filtros estão ativos. O campo **Buscar**, sempre visível, procura no nome do script (digitar `2856` acha o `SCRIPT_2856.SQL`),
+    exemplo, *Divergente (234)*), **Divergência**, **Só com comandos destrutivos**; o botão mostra
+    quantos filtros estão ativos e, havendo algum, aparece **Limpar filtros** ao lado. O campo de busca (*Script, versão ou comando*), sempre visível, procura no nome do script (digitar `2856` acha o `SCRIPT_2856.SQL`),
     na versão e no resumo dos comandos. Ao lado aparece *mostrando N de M*. Clicar no cabeçalho ordena a tabela (a coluna
     Script ordena pelo número). O filtro vale para a tabela e para os CSV, **não para o .sql único**, que sempre leva
     tudo o que falta.
@@ -367,8 +367,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
   - A divisória entre a tabela e o painel de detalhes pode ser arrastada para dar mais espaço a um ou ao outro. Os
     botões ficam em duas linhas: as opções do arquivo e o **Varrer** à esquerda; as ações (CSV, .sql, marcar) à direita.
   - **Botões.** Os que valem para o script selecionado (**Abrir script**, **Copiar comandos**, **Desmarcar como rodado**)
-    ficam acima do detalhe, com o nome do script. Embaixo: **Varrer**, **Rodar em ordem…**, **Marcar como rodados**, **Gerar .sql único** (secundário: o botão principal é o do passo, **Próximo passo**),
-    **Exportar e opções ▾** (CSV, CSV por comando, o que entra no .sql único e **Tabelas ausentes…**) e **Fechar**. **▾ Esconder detalhe** (**Ctrl+D**) dá o espaço à tabela. Os cartões de contagem recebem foco do teclado (Enter ou Espaço filtram).
+    ficam acima do detalhe, com o nome do script (desmarcar e marcar como rodado ficam no **Mais ▾**). Embaixo: **Varrer**, **Mais ▾** (**Gerar .sql único**, **Rodar em ordem…**, **Marcar como rodados**, CSV, CSV por comando, o que entra no .sql único e **Tabelas ausentes…**) e **Fechar**; o botão principal é o do passo, **Próximo passo**.
+    **▾ Esconder detalhe** (**Ctrl+D**) dá o espaço à tabela. Os cartões de contagem recebem foco do teclado (Enter ou Espaço filtram).
     As opções de conferência (sugerir o banco, NULL/DEFAULT, conferir dados) ficam em **Opções de conferência**, recolhida.
   - **Tabelas ausentes e CREATE TABLE.** Ao fim da varredura, se há tabelas que não existem no banco, o app procura o
     `CREATE TABLE` delas em **todas as versões** da pasta (não só nas marcadas) e abre um alerta com o mais recente de
@@ -395,7 +395,7 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
 - **Configuração em abas:** Versões, MySQL (banco modelo) e Diário, com os campos em grade e rótulo em cima. Recolhida, a barra de resumo mostra pasta, versões marcadas, banco e os servidores (✓ ou ✗).
 - **Selo de estado** do MySQL e do Diário: Não conectado, ✓ Conectado ou ✗ Falhou. Os botões de senha têm um olho para mostrar ou ocultar o que foi digitado; o armazenamento da senha não muda.
 - **Situação** é uma etiqueta colorida; os cartões de contagem filtram a tabela (inclui Já rodados e Destrutivos).
-- **Botões:** Varrer à esquerda; à direita Rodar em ordem, Marcar como rodados, Gerar .sql único e Exportar e opções, depois Fechar. Botão desabilitado explica o motivo no tooltip.
+- **Botões:** Varrer à esquerda; à direita **Mais ▾** (Gerar .sql único, Rodar em ordem, Marcar como rodados, CSV e opções) e Fechar. Botão desabilitado explica o motivo no tooltip.
 - **Faixa de status** embaixo com progresso, mensagem e Cancelar. **Enter** na tabela abre o script e **Ctrl+F** foca a busca.
 - A janela só lê: nada é executado no banco.
 

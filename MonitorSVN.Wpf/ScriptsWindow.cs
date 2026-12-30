@@ -115,9 +115,10 @@ public sealed class ScriptsWindow : Window
 
     private readonly ComboBox _filter = new() { Width = 230, Height = 28, ToolTip = "Filtra a tabela e o CSV por situação. O .sql único não usa o filtro: sempre leva tudo que falta." };
     private readonly TextBox _find = new() { Width = 320, Height = 28, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Procura no nome do script (ex.: 2856), na versão e no resumo dos comandos. Operadores: tabela:PEDIDO · situação:divergente · banco:AUTCOM · versão:48.2 · texto:DROP (Enter lê o conteúdo dos .sql)." };
+    private readonly TextBlock _findHint = new() { Text = "Script, versão ou comando", IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
     private readonly TextBlock _shown = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly ProgressBar _progress = new() { Height = 6, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 34, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 34, MinHeight = 0, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly MenuItem _csvCmd = new() { Header = "CSV por comando", IsEnabled = false,
         ToolTip = "Uma linha por comando, com o tipo que o script pede e o que o banco tem. Serve para investigar divergências em planilha." };
     private System.ComponentModel.ICollectionView? _view;
@@ -125,11 +126,11 @@ public sealed class ScriptsWindow : Window
     private readonly Button _sql = new() { Content = "Gerar .sql único", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private List<ScriptRow> _rows = new();
     private CancellationTokenSource? _cts;
-    private readonly Button _export = new() { Content = "Exportar e opções ▾", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0),
-        ToolTip = "CSV dos scripts, CSV por comando, o que entra no .sql único (comandos não verificáveis e sugestões) e as tabelas ausentes." };
+    private readonly Button _export = new() { Content = "Mais ▾", Height = 34, MinHeight = 0, MinWidth = 96, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0),
+        ToolTip = "Gerar .sql único (Ctrl+G), rodar em ordem, marcar como rodados, CSV, o que entra no .sql e as tabelas ausentes." };
     private readonly Button _filtersBtn = new() { Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 12, 0),
         ToolTip = "Filtrar por situação, tipo de divergência ou só os comandos destrutivos." };
-    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+    private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 12, 0), MinHeight = 0 };
     private readonly StackPanel _filterRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
     private readonly Button _optToggle = new() { HorizontalAlignment = HorizontalAlignment.Left, Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 10, 0, 0) };
     private readonly StackPanel _optPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0) };
@@ -325,6 +326,7 @@ public sealed class ScriptsWindow : Window
         ApplyColumns();
         _grid.SelectionMode = DataGridSelectionMode.Extended;
         _grid.SelectionUnit = DataGridSelectionUnit.FullRow;
+        _grid.GridLinesVisibility = DataGridGridLinesVisibility.None;   // sem linhas entre os scripts
         _grid.GroupStyle.Add(BuildGroupStyle(s_groupMode));
         _groupCombo.ItemsSource = new[] { "Sem grupo", "Por versão", "Por situação", "Por banco", "Por tabela principal" };
         _groupCombo.SelectedIndex = Math.Clamp(s_groupMode, 0, 4);
@@ -377,6 +379,22 @@ public sealed class ScriptsWindow : Window
         close.Click += (_, _) => Close();   // IsCancel so fecha janela de dialogo; esta e independente (Show)
         // menus: exportar e opcoes do .sql (so abrem ao clicar)
         var exportMenu = new ContextMenu();
+        // as acoes do lote moram no menu; os botoes seguem (fora da tela) guardando o estado habilitado e o motivo
+        var batch = new (Button Source, string Header, Action Do)[]
+        {
+            (_sql, "Gerar .sql único", ExportSql), (_wizard, "Rodar em ordem…", RunWizard), (_markRun, "Marcar como rodados", MarkRun)
+        };
+        var batchItems = new List<(MenuItem Item, Button Source)>();
+        foreach (var (source, header, act) in batch)
+        {
+            var item = new MenuItem { Header = header };
+            if (ReferenceEquals(source, _sql)) item.InputGestureText = "Ctrl+G";
+            ToolTipService.SetShowOnDisabled(item, true);
+            item.Click += (_, _) => act();
+            batchItems.Add((item, source));
+            exportMenu.Items.Add(item);
+        }
+        exportMenu.Items.Add(new Separator());
         exportMenu.Items.Add(_csv);
         exportMenu.Items.Add(_csvCmd);
         exportMenu.Items.Add(new Separator());
@@ -396,13 +414,7 @@ public sealed class ScriptsWindow : Window
         _scan.ToolTip = "Varre as versões marcadas (F5)";
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         // lote: o que fazer com o resultado da varredura; o principal (Gerar .sql) por ultimo, antes de Fechar
-        right.Children.Add(_wizard);
-        right.Children.Add(_markRun);
-        right.Children.Add(_sql);
         right.Children.Add(_export);
-        var sep = new Border { Width = 1, Margin = new Thickness(4, 4, 12, 4) };
-        sep.SetResourceReference(Border.BackgroundProperty, "BorderBrush");
-        right.Children.Add(sep);
         right.Children.Add(close);
         var buttons = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -417,9 +429,12 @@ public sealed class ScriptsWindow : Window
         ExplainDisabled(_copy, "selecione um script que ainda tenha comando a rodar");
         ExplainDisabled(_unmark, "selecione um script já marcado como rodado");
         ExplainDisabled(_markSel, "selecione, na tabela, scripts conferidos com um banco");
+        foreach (var (item, source) in batchItems) Mirror(item, source);
+        // ferramentas em 28 px: o estilo global tem altura minima de 32
+        foreach (var b in new[] { _filtersBtn, _colsBtn, _setSave, _setMenu, _optToggle, _cfgToggle, all, none }) b.MinHeight = 0;
 
         // acoes do script selecionado ficam junto do detalhe
-        foreach (var b in new[] { _open, _copy, _unmark, _markSel }) { b.Height = 28; b.Padding = new Thickness(12, 0, 12, 0); b.Margin = new Thickness(0, 0, 8, 0); }
+        foreach (var b in new[] { _open, _copy, _unmark, _markSel }) { b.Height = 28; b.MinHeight = 0; b.Padding = new Thickness(12, 0, 12, 0); b.Margin = new Thickness(0, 0, 8, 0); }
         _unmark.Content = "Desmarcar como rodado";
         _selName.Text = "Script selecionado: nenhum";
         _selName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
@@ -429,8 +444,19 @@ public sealed class ScriptsWindow : Window
         var detailBtns = new StackPanel { Orientation = Orientation.Horizontal };
         detailBtns.Children.Add(_open);
         detailBtns.Children.Add(_copy);
-        detailBtns.Children.Add(_unmark);
-        detailBtns.Children.Add(_markSel);
+        var rowMenu = new ContextMenu();
+        foreach (var (source, header, act) in new (Button, string, Action)[] { (_unmark, "Desmarcar como rodado", Unmark), (_markSel, "Marcar selecionados como rodados", () => MarkRows(Selected())) })
+        {
+            var item = new MenuItem { Header = header };
+            ToolTipService.SetShowOnDisabled(item, true);
+            item.Click += (_, _) => act();
+            Mirror(item, source);
+            rowMenu.Items.Add(item);
+        }
+        var rowMore = new Button { Content = "Mais ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Marcar ou desmarcar os scripts selecionados como rodados." };
+        rowMore.Click += (_, _) => { rowMenu.PlacementTarget = rowMore; rowMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; rowMenu.IsOpen = true; };
+        System.Windows.Automation.AutomationProperties.SetName(rowMore, "Mais ações do script selecionado");
+        detailBtns.Children.Add(rowMore);
         detailBtns.Children.Add(_detailToggle);
         _detailToggle.Click += (_, _) => { s_detailOpen = !s_detailOpen; ApplyDetailOpen(); };
         System.Windows.Automation.AutomationProperties.SetName(_detailToggle, "Mostrar ou esconder o detalhe do script");
@@ -445,27 +471,23 @@ public sealed class ScriptsWindow : Window
             return l;
         }
 
-        TextBlock Hint(string t)
-        {
-            var h = new TextBlock { Text = t, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -2, 0, 6) };
-            h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-            return h;
-        }
-
         // ---- Versoes
         var pageVersions = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        pageVersions.Children.Add(Lbl("Pasta das versões"));
-        pageVersions.Children.Add(Hint("Cada subpasta é uma versão."));
+        var rootLbl = Lbl("Pasta das versões");
+        rootLbl.ToolTip = "Cada subpasta é uma versão.";
+        pageVersions.Children.Add(rootLbl);
         pageVersions.Children.Add(rootRow);
-        pageVersions.Children.Add(Lbl("Versões a varrer", 10));
-        pageVersions.Children.Add(Hint("O combo de cada versão escolhe o banco; “automático” usa o sugerido pelo nome."));
+        var versionsLbl = Lbl("Versões a varrer", 10);
+        versionsLbl.ToolTip = "O combo de cada versão escolhe o banco; “automático” usa o sugerido pelo nome.";
+        pageVersions.Children.Add(versionsLbl);
         var onlyNew = new Button { Content = "Só as novas", Height = 28, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 0),
             ToolTip = "Marca só as versões que ainda não foram marcadas numa varredura anterior (e desmarca as outras)." };
         var invert = new Button { Content = "Inverter", Height = 28, Padding = new Thickness(10, 0, 10, 0), ToolTip = "Marca o que está desmarcado e desmarca o que está marcado (só as versões visíveis)." };
         onlyNew.Click += (_, _) => { foreach (var f in VisibleFolders()) f.Checked = !_knownFolders.Contains(f.Name); _folders.Items.Refresh(); };
+        onlyNew.MinHeight = invert.MinHeight = 0;
         invert.Click += (_, _) => { foreach (var f in VisibleFolders()) f.Checked = !f.Checked; _folders.Items.Refresh(); };
         var vBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        var vLbl = new TextBlock { Text = "Filtrar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var vLbl = new TextBlock { Text = "Filtrar", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         vLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _vCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         vBar.Children.Add(vLbl); vBar.Children.Add(_vFind); vBar.Children.Add(_vCount); vBar.Children.Add(onlyNew); vBar.Children.Add(invert); vBar.Children.Add(_setSave); vBar.Children.Add(_setMenu);
@@ -535,26 +557,28 @@ public sealed class ScriptsWindow : Window
         config.Children.Add(_cfgToggle);
         config.Children.Add(_topScroll);
 
-        var findLbl = new TextBlock { Text = "Buscar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-        findLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _findHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _find.TextChanged += (_, _) => _findHint.Visibility = _find.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var findBox = new Grid();
+        findBox.Children.Add(_find);
+        findBox.Children.Add(_findHint);
         _shown.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
         filterBar.Children.Add(_filtersBtn);
-        filterBar.Children.Add(findLbl);
-        filterBar.Children.Add(_find);
+        filterBar.Children.Add(_clearFilters);
+        filterBar.Children.Add(findBox);
         filterBar.Children.Add(_shown);
-        var groupLbl = new TextBlock { Text = "Agrupar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        var groupLbl = new TextBlock { Text = "Agrupar", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         groupLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         filterBar.Children.Add(groupLbl);
         filterBar.Children.Add(_groupCombo);
         filterBar.Children.Add(_colsBtn);
-        var showLbl = new TextBlock { Text = "Situação", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var showLbl = new TextBlock { Text = "Situação", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         showLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filterRow.Children.Add(showLbl);
         _filterRow.Children.Add(_filter);
         _filterRow.Children.Add(_divFilter);
         _filterRow.Children.Add(_dangerOnly);
-        _filterRow.Children.Add(_clearFilters);
         _filtersBtn.Click += (_, _) =>
         {
             _filterRow.Visibility = _filterRow.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
@@ -587,7 +611,6 @@ public sealed class ScriptsWindow : Window
         _status.Margin = new Thickness(0);
         _status.VerticalAlignment = VerticalAlignment.Center;
         _cancel.Margin = new Thickness(12, 0, 0, 0);
-        _cancel.Height = 28;
         DockPanel.SetDock(_cancel, Dock.Right);
         var statusRow = new DockPanel { LastChildFill = true };
         statusRow.Children.Add(_cancel);
@@ -606,8 +629,8 @@ public sealed class ScriptsWindow : Window
         var stepsPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         for (var i = 0; i < ScriptsView.Steps.Length; i++)
         {
-            var st = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold };
-            var sb = new Border { Child = st, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 6, 0) };
+            var st = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            var sb = new Border { Child = st, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 6, 0), BorderThickness = new Thickness(1) };
             _stepBoxes.Add((sb, st));
             stepsPanel.Children.Add(sb);
         }
@@ -696,7 +719,7 @@ public sealed class ScriptsWindow : Window
             (_dVersion, "Versão do DDL"), (_dReq, "Requisito"), (_dLoad, "Carregar versões do Diário"), (_dCheck, "Conferir requisitos do Diário"),
             (_find, "Buscar scripts"), (_filter, "Filtrar por situação"), (_divFilter, "Filtrar por tipo de divergência"), (_grid, "Scripts encontrados"),
             (_detail, "Detalhe do script selecionado"), (_scan, "Varrer"), (_cancel, "Cancelar a varredura"), (_sql, "Gerar .sql único"),
-            (_markRun, "Marcar como rodados"), (_export, "Exportar e opções"), (_open, "Abrir script"), (_copy, "Copiar comandos"),
+            (_markRun, "Marcar como rodados"), (_export, "Mais ações da varredura"), (_open, "Abrir script"), (_copy, "Copiar comandos"),
             (_unmark, "Desmarcar como rodado"), (_absentBtn, "Tabelas ausentes"), (_filtersBtn, "Filtros"), (_clearFilters, "Limpar filtros"),
         })
             System.Windows.Automation.AutomationProperties.SetName(el, name);
@@ -732,7 +755,7 @@ public sealed class ScriptsWindow : Window
 
     private static Border NewBadge()
     {
-        var t = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+        var t = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold };
         return new Border { Child = t, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
     }
 
@@ -770,7 +793,7 @@ public sealed class ScriptsWindow : Window
             sp.VerticalAlignment = VerticalAlignment.Bottom;   // botao ao lado de um campo: alinha pela base, sem rotulo vazio
         else
         {
-            var l = new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 8, 0, 4) };
+            var l = new TextBlock { Text = label, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 4) };
             l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(l);
         }
@@ -796,6 +819,14 @@ public sealed class ScriptsWindow : Window
             g.Children.Add(cols[i].El);
         }
         return g;
+    }
+
+    /// <summary>Item de menu que acompanha o habilitado e o tooltip (motivo) do botao guardado fora da tela.</summary>
+    private static void Mirror(MenuItem item, Button source)
+    {
+        void Apply() { item.IsEnabled = source.IsEnabled; item.ToolTip = source.ToolTip; }
+        source.IsEnabledChanged += (_, _) => Apply();
+        Apply();
     }
 
     /// <summary>Quando o botao esta desabilitado, o tooltip diz o motivo (e o que fazer).</summary>
@@ -895,11 +926,13 @@ public sealed class ScriptsWindow : Window
             var n = key.Length == 0 ? _rows.Count : key == DangerKey ? _rows.Count(r => r.HasDanger) : _rows.Count(r => r.Status == key);
             count.Text = n.ToString("N0");
             var on = key.Length == 0 ? SelectedStatus is null : key == DangerKey ? _dangerOnly.IsChecked == true : SelectedStatus == key;
-            System.Windows.Automation.AutomationProperties.SetName(box, $"Filtro {(key.Length == 0 ? "Todos" : ((TextBlock)((StackPanel)box.Child).Children[1]).Text)}: {n}{(on ? " (ativo)" : "")}");
+            System.Windows.Automation.AutomationProperties.SetName(box, $"Filtro {(key.Length == 0 ? "Todos" : ((TextBlock)((StackPanel)box.Child).Children[1]).Text.TrimStart('✓', ' '))}: {n}{(on ? " (ativo)" : "")}");
             box.SetResourceReference(Border.BorderBrushProperty, on ? "PrimaryBrush" : "BorderBrush");
             box.BorderThickness = new Thickness(on ? 2 : 1);
             box.Opacity = n == 0 && key.Length > 0 ? 0.5 : 1;
-            var bg = n > 0 && key == "Rodar" ? "PrimarySoftBrush"
+            var label = (TextBlock)((StackPanel)box.Child).Children[1];
+            label.Text = (on ? "✓ " : "") + label.Text.TrimStart('✓', ' ');
+            var bg = on || n > 0 && key == "Rodar" ? "PrimarySoftBrush"
                 : n > 0 && (key == "Divergente" || key == "Tabela ausente" || key == DangerKey) ? "DangerSoftBrush" : "SurfaceBrush";
             box.SetResourceReference(Border.BackgroundProperty, bg);
         }
@@ -916,8 +949,8 @@ public sealed class ScriptsWindow : Window
     {
         var active = (SelectedStatus is not null ? 1 : 0) + (SelectedDivergence is not null ? 1 : 0) + (_dangerOnly.IsChecked == true ? 1 : 0);
         var open = _filterRow.Visibility == Visibility.Visible;
-        _filtersBtn.Content = $"Filtros{(active > 0 ? $" ({active})" : "")} {(open ? "▴" : "▾")}";
-        _clearFilters.IsEnabled = active > 0;
+        _filtersBtn.Content = $"Filtros{(active > 0 ? $" · {active} {(active == 1 ? "ativo" : "ativos")}" : "")} {(open ? "▴" : "▾")}";
+        _clearFilters.Visibility = active > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private DataTemplate FolderTemplate()
@@ -1359,6 +1392,7 @@ public sealed class ScriptsWindow : Window
             var cur = i == info.Index;
             text.Text = (done ? "✓ " : $"{i + 1}. ") + ScriptsView.Steps[i];
             box.SetResourceReference(Border.BackgroundProperty, cur ? "PrimarySoftBrush" : "SurfaceAltBrush");
+            box.SetResourceReference(Border.BorderBrushProperty, cur ? "PrimaryBrush" : "SurfaceAltBrush");
             text.SetResourceReference(TextBlock.ForegroundProperty, cur ? "PrimaryBrush" : done ? "SuccessBrush" : "TextMutedBrush");
             System.Windows.Automation.AutomationProperties.SetName(box, $"Etapa {i + 1}: {ScriptsView.Steps[i]}" + (cur ? " (atual)" : done ? " (feita)" : ""));
         }
@@ -1396,11 +1430,11 @@ public sealed class ScriptsWindow : Window
         _bannerActions.Children.Clear();
         foreach (var (label, act) in actions)
         {
-            var b = new Button { Content = label, Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
+            var b = new Button { Content = label, Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
             b.Click += (_, _) => act();
             _bannerActions.Children.Add(b);
         }
-        var x = new Button { Content = "✕", Width = 28, Height = 28, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Fechar o aviso" };
+        var x = new Button { Content = "✕", Width = 28, Height = 28, MinHeight = 0, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Fechar o aviso" };
         System.Windows.Automation.AutomationProperties.SetName(x, "Fechar o aviso");
         x.Click += (_, _) => HideBanner();
         _bannerActions.Children.Add(x);
