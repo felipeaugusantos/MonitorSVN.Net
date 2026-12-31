@@ -162,6 +162,38 @@
         </Setter>
     </Style>
 
+    <!-- cabecalho das grades: sem o realce claro do sistema; mantem a seta de ordem e o redimensionamento -->
+    <ControlTemplate x:Key="FlatHeaderTemplate" TargetType="DataGridColumnHeader">
+        <Grid>
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                <DockPanel>
+                    <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Margin="4,0,0,0" FontSize="9" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                </DockPanel>
+            </Border>
+            <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Width="6" Cursor="SizeWE">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+            <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Width="6" Cursor="SizeWE">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="SortDirection" Value="Ascending">
+                <Setter TargetName="Arrow" Property="Text" Value="▲"/>
+                <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="SortDirection" Value="Descending">
+                <Setter TargetName="Arrow" Property="Text" Value="▼"/>
+                <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}"/>

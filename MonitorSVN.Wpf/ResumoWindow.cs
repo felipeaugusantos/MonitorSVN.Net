@@ -710,6 +710,8 @@ public sealed class ResumoWindow : Window
         header.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("TextMutedBrush")));
         header.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
         header.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
+        // o modelo padrao do sistema pinta de claro a coluna ordenada, mesmo no tema escuro
+        header.Setters.Add(new Setter(Control.TemplateProperty, new DynamicResourceExtension("FlatHeaderTemplate")));
         grid.ColumnHeaderStyle = header;
 
         var cell = new Style(typeof(DataGridCell));
@@ -736,7 +738,9 @@ public sealed class ResumoWindow : Window
         {
             var empty = grid.Items.Count == 0;
             foreach (var c in grid.Columns)
-                if (c.Width.IsAbsolute) c.MinWidth = empty ? c.Width.Value : grid.MinColumnWidth;
+                c.MinWidth = !empty ? grid.MinColumnWidth
+                    : c.Width.IsAbsolute ? c.Width.Value
+                    : c.Width.IsStar ? 160 : grid.MinColumnWidth;
         }
         grid.Loaded += (_, _) => KeepWidths();
         ((System.Collections.Specialized.INotifyCollectionChanged)grid.Items).CollectionChanged += (_, _) => KeepWidths();

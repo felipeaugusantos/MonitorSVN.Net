@@ -60,7 +60,7 @@ public sealed class VersionFoldersWindow : Window
         // linha com problema fica em vermelho
         var rowStyle = new Style(typeof(DataGridRow));
         var trigger = new DataTrigger { Binding = new System.Windows.Data.Binding(nameof(Row.Problem)), Value = true };
-        trigger.Setters.Add(new Setter(Control.ForegroundProperty, new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB9, 0x1C, 0x1C))));
+        trigger.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("DangerBrush")));
         rowStyle.Triggers.Add(trigger);
         _grid.RowStyle = rowStyle;
 
