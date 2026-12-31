@@ -269,7 +269,7 @@ public sealed class ClosingService
         }, job.Cts.Token).ConfigureAwait(false);
 
         var pending = PendingFiles(job.ProjectPath);
-        var detail = $"codigo_bat={code}; duracao={ClosingRunner.FormatElapsed(DateTime.Now - job.StartedAt.Value)}; log={job.LogPath}";
+        var detail = $"{ClosingRunner.DescribeExitCode(code)}; duracao={ClosingRunner.FormatElapsed(DateTime.Now - job.StartedAt.Value)}; log={job.LogPath}";
         if (pending.Count > 0)
         {
             job.Percent = ClosingRunner.ZippedPercent(initial, pending.Select(n => n.ToLowerInvariant()).ToHashSet());

@@ -884,7 +884,7 @@ reabrir o app, e cada operador tem a sua lista.
 | *Fechamento não iniciado: N ZIP(s) com nome incorreto* | Algum `.zip` tem nome diferente do arquivo dentro dele (por exemplo, `autcom_novo.zip` contendo `autcom.exe`). Renomeie o ZIP. |
 | *Fechamento não iniciado: BAT não encontrado* | A pasta da versão não tem `comandosCMD\_FechamentoArquivos.bat`. Veja se o build gerou a pasta corretamente. |
 | *Projeto em uso: … em andamento por fulano desde …* | Outro operador está fechando ou copiando a mesma versão. Espere terminar. Se o programa dele caiu, a trava expira em 3 minutos. |
-| Fechamento terminou em **Erro: N arquivo(s) não compactado(s)** | O BAT não compactou tudo. Abra o log do fechamento (veja abaixo) e rode de novo. |
+| Fechamento terminou em **Erro: N arquivo(s) não compactado(s)** | O BAT não compactou tudo. Abra o log do fechamento (veja abaixo) e rode de novo. Se o aviso trouxer `codigo_bat=-1073741510`, o BAT foi interrompido por fora (Ctrl+C, console fechado ou sessão encerrada). |
 | **Cancelado** | Os arquivos sobraram na pasta. Feche a versão de novo. |
 | *Nenhum destino de rede configurado foi encontrado* | O app não alcança as pastas de rede. Confira a conexão com o servidor de arquivos. |
 | *Não foi encontrada pasta de destino…* | Não há pasta com o nome da versão. Se for uma versão normal, a janela oferece criar; cópias específicas de 5 partes não têm essa regra e precisam do destino já existente. |
