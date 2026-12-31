@@ -36,6 +36,9 @@ public class VisualRegressionTests
         var grid = (DataGrid)type.GetField("_grid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
         var narrow = grid.Columns.Where(c => c.Visibility == Visibility.Visible && c.Width.IsAbsolute && c.ActualWidth < c.Width.Value - 1)
             .Select(c => $"{c.Header}: {c.ActualWidth:0} de {c.Width.Value:0}").ToList();
+        // HeaderStyle = null numa coluna descarta o estilo da grade e volta o cabecalho claro do sistema
+        narrow.AddRange(grid.Columns.Where(c => c.ReadLocalValue(DataGridColumn.HeaderStyleProperty) is null)
+            .Select(c => $"{c.Header}: sem o estilo de cabecalho"));
         // a coluna elastica tambem nao pode sumir
         narrow.AddRange(grid.Columns.Where(c => c.Visibility == Visibility.Visible && c.Width.IsStar && c.ActualWidth < 159)
             .Select(c => $"{c.Header} (elastica): {c.ActualWidth:0}"));

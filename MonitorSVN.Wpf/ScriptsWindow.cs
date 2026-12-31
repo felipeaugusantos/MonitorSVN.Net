@@ -321,8 +321,7 @@ public sealed class ScriptsWindow : Window
         _grid.Columns.Insert(1, new DataGridTextColumn { Header = "⚠", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.DangerMark)), Width = 38, ElementStyle = warnStyle, SortMemberPath = nameof(ScriptRow.DangerMark) });
         _grid.Columns.Insert(4, new DataGridTextColumn { Header = "Banco", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.Database)), Width = 190, SortMemberPath = nameof(ScriptRow.Database) });
         _grid.Columns.Insert(5, new DataGridTextColumn { Header = "A rodar", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.PendingCommands)), Width = 74, SortMemberPath = nameof(ScriptRow.PendingCommands) });
-        _grid.Columns.Insert(2, new DataGridTextColumn { Header = "Ordem", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.OrderMark)), Width = 86, SortMemberPath = nameof(ScriptRow.OrderMark),
-            HeaderStyle = null });
+        _grid.Columns.Insert(2, new DataGridTextColumn { Header = "Ordem", Binding = new System.Windows.Data.Binding(nameof(ScriptRow.OrderMark)), Width = 86, SortMemberPath = nameof(ScriptRow.OrderMark) });
         ApplyColumns();
         _grid.SelectionMode = DataGridSelectionMode.Extended;
         _grid.SelectionUnit = DataGridSelectionUnit.FullRow;
