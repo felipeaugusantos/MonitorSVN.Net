@@ -49,10 +49,10 @@ public sealed class DdlWindow : Window
     private readonly Button _histBtn = new() { Content = "▾", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0),
         ToolTip = "Últimos requisitos consultados" };
     private readonly List<int> _history = new();
-    private readonly Button _ignore = new() { Content = "Ignorar este requisito…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12.5, Margin = new Thickness(8, 0, 0, 0),
+    private readonly Button _ignore = new() { Content = "Ignorar este requisito…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13, Margin = new Thickness(8, 0, 0, 0),
         ToolTip = "Para de conferir e avisar este requisito (ou só uma pasta de versão). Dá para desfazer." };
     private readonly Button _refresh = new() { Content = "Atualizar", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Relê os acompanhamentos (F5)" };
-    private readonly TextBlock _updated = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _updated = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly TextBox _pendingSearch = NewSearch(DdlPlan.SearchHint);
     private readonly TextBox _appliedSearch = NewSearch(DdlPlan.SearchHint);
     private readonly TextBlock _pendingCount = new(), _appliedCount = new();
@@ -68,7 +68,7 @@ public sealed class DdlWindow : Window
     private static TextBox NewSearch(string tip) => new() { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = tip };
     private static TextBlock NewEmpty() => new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center, MaxWidth = 440, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-    private static TextBlock NewDetailTitle() => new() { FontWeight = FontWeights.SemiBold, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private static TextBlock NewDetailTitle() => new() { FontWeight = FontWeights.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private static TextBox NewDetailBox() => new()
     {
         IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
@@ -97,9 +97,9 @@ public sealed class DdlWindow : Window
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
         Height = 280, VerticalContentAlignment = VerticalAlignment.Top
     };
-    private readonly Button _copy = new() { Content = "Copiar resultado", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12.5,
+    private readonly Button _copy = new() { Content = "Copiar resultado", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13,
                                             ToolTip = "Copia a análise para mandar ao suporte" };
-    private readonly Button _openFolder = new() { Content = "Abrir pasta do último script", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12.5,
+    private readonly Button _openFolder = new() { Content = "Abrir pasta do último script", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13,
                                                   Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Abre a pasta do último .sql gerado" };
 
     private readonly DataGrid _pendingGrid = ResumoWindow.NewGrid(double.PositiveInfinity);
@@ -137,7 +137,7 @@ public sealed class DdlWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
 
     private readonly TextBlock _reqHint = new() { Text = "Nº do req", IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-    private readonly TextBlock _reqError = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
+    private readonly TextBlock _reqError = new() { FontSize = 13, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
     private readonly Button _reqClear = new() { Content = "✕", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Limpar o campo" };
     private readonly WrapPanel _recent = new() { MaxWidth = 300 };
     private readonly StackPanel _recentBox = new() { Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed };
@@ -160,7 +160,7 @@ public sealed class DdlWindow : Window
     private readonly Button _rowCopyReqs = new() { Content = "Copiar nº dos req", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0), IsEnabled = false, ToolTip = "Copia só os números dos requisitos selecionados (ex.: 1234, 1240), para colar no chat" };
     private readonly Button _pendingCopyDetail = new() { Content = "Copiar detalhe", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _appliedCopyDetail = new() { Content = "Copiar detalhe", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(8, 0, 0, 0) };
-    private readonly Button _copyShort = new() { Content = "Copiar resumo", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12.5, IsEnabled = false, Margin = new Thickness(0, 0, 8, 0),
+    private readonly Button _copyShort = new() { Content = "Copiar resumo", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13, IsEnabled = false, Margin = new Thickness(0, 0, 8, 0),
         ToolTip = "Uma linha por pasta, para colar no chat ou num e-mail" };
     private DdlCore.Analysis.ReqSummary? _lastSummary;
     private int _lastReq;
@@ -723,7 +723,7 @@ public sealed class DdlWindow : Window
         var chip = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
         chip.SetResourceReference(Border.BackgroundProperty, back);
         _lastStatusText = text;
-        var chipText = new TextBlock { Text = $"Req {req}: {text}", FontWeight = FontWeights.SemiBold, FontSize = 12.5 };
+        var chipText = new TextBlock { Text = $"Req {req}: {text}", FontWeight = FontWeights.SemiBold, FontSize = 13 };
         chipText.SetResourceReference(TextBlock.ForegroundProperty, fore);
         chip.Child = chipText;
         AutomationProperties.SetName(chip, $"Req {req}: {text}");
@@ -766,7 +766,7 @@ public sealed class DdlWindow : Window
         if (pills.Children.Count > 0) box.Children.Add(pills);
         if (f.Note is not null)
         {
-            var note = new TextBlock { Text = f.Note, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            var note = new TextBlock { Text = f.Note, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             Muted(note);
             box.Children.Add(note);
         }
@@ -775,7 +775,7 @@ public sealed class DdlWindow : Window
             .SelectMany(r => r.ObjectList).Distinct().ToList();
         if (objects.Count > 0)
         {
-            var o = new TextBlock { Text = "Objetos pendentes: " + string.Join(", ", objects), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontFamily = new System.Windows.Media.FontFamily("Consolas") };
+            var o = new TextBlock { Text = "Objetos pendentes: " + string.Join(", ", objects), FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontFamily = new System.Windows.Media.FontFamily("Consolas") };
             box.Children.Add(o);
         }
         var card = Card(box, new Thickness(0, 8, 0, 0));
@@ -984,7 +984,7 @@ public sealed class DdlWindow : Window
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(path));
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(path));
-        text.SetValue(TextBlock.FontSizeProperty, 12.5);
+        text.SetValue(TextBlock.FontSizeProperty, 13d);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetResourceReference(TextBlock.ForegroundProperty, fg);
         border.AppendChild(text);
@@ -1399,7 +1399,7 @@ public sealed class DdlWindow : Window
             MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8, 6, 8, 6) };
         text.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         AutomationProperties.SetName(text, "Conteúdo do script " + f.Name);
-        var note = new TextBlock { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var note = new TextBlock { FontSize = 13, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         Muted(note);
         var copy = new Button { Content = "Copiar script", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
             ToolTip = "Copia o script inteiro (do arquivo), para colar no Workbench" };
@@ -1441,7 +1441,7 @@ public sealed class DdlWindow : Window
         _genCard.Children.Add(ok);
 
         var box = new StackPanel();
-        var path = new TextBlock { Text = folder, TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
+        var path = new TextBlock { Text = folder, TextWrapping = TextWrapping.Wrap, FontSize = 13 };
         Muted(path);
         box.Children.Add(FieldLabel("Pasta"));
         box.Children.Add(path);
@@ -1459,7 +1459,7 @@ public sealed class DdlWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var info = new StackPanel();
             info.Children.Add(new TextBlock { Text = f.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = f.Path });
-            var meta = new TextBlock { Text = $"{f.SizeText}  ·  aprox. {f.Commands} comando(s)", FontSize = 12.5 };
+            var meta = new TextBlock { Text = $"{f.SizeText}  ·  aprox. {f.Commands} comando(s)", FontSize = 13 };
             Muted(meta);
             info.Children.Add(meta);
             var acts = new StackPanel { Orientation = Orientation.Horizontal };

@@ -40,8 +40,8 @@ public sealed class NoticesWindow : Window
         IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6)
     };
-    private readonly TextBlock _detailTitle = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _detailMeta = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+    private readonly TextBlock _detailTitle = new() { FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _detailMeta = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
     private readonly WrapPanel _reqPanel = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _copy = new() { Content = "Copiar ▾", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
     private readonly Button _toggle = new() { Content = "Marcar como lido", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
@@ -54,7 +54,7 @@ public sealed class NoticesWindow : Window
         ToolTip = "Ao selecionar um aviso não lido, ele passa a lido. Desligue para só ler sem marcar." };
     private readonly Button _undo = new() { Content = "Desfazer", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _retention = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _retention = new() { FontSize = 13, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _empty = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center, MaxWidth = 460, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly WrapPanel _cards = new() { Margin = new Thickness(0, 0, 0, 4) };
@@ -170,7 +170,7 @@ public sealed class NoticesWindow : Window
         pill.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
         var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
         pillText.SetBinding(TextBlock.TextProperty, new Binding(nameof(NoticeItem.SeverityLabel)));
-        pillText.SetValue(TextBlock.FontSizeProperty, 12.5);
+        pillText.SetValue(TextBlock.FontSizeProperty, 13d);
         pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         pill.AppendChild(pillText);
@@ -190,7 +190,7 @@ public sealed class NoticesWindow : Window
             Header = "Aviso", Width = new DataGridLength(1, DataGridLengthUnitType.Star), SortMemberPath = nameof(NoticeItem.Title),
             CellTemplate = Template(@"<StackPanel Margin=""0,5"" VerticalAlignment=""Center"">
   <TextBlock Text=""{Binding Title}"" TextWrapping=""Wrap"" ToolTip=""{Binding Title}""/>
-  <TextBlock Text=""{Binding PreviewText}"" FontSize=""12.5"" FontWeight=""Normal"" Opacity=""0.85"" TextWrapping=""Wrap"" MaxHeight=""36"" ToolTip=""{Binding PreviewText}""/>
+  <TextBlock Text=""{Binding PreviewText}"" FontSize=""13"" FontWeight=""Normal"" Opacity=""0.85"" TextWrapping=""Wrap"" MaxHeight=""36"" ToolTip=""{Binding PreviewText}""/>
 </StackPanel>")
         });
         _grid.RowHeight = double.NaN;
@@ -392,10 +392,10 @@ public sealed class NoticesWindow : Window
     {
         foreach (var chip in Enum.GetValues<NoticeChip>())
         {
-            var count = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, Text = "0" };
+            var count = new TextBlock { FontSize = 22, FontWeight = FontWeights.SemiBold, Text = "0" };
             var brush = chip switch { NoticeChip.Errors => "DangerBrush", NoticeChip.Unread => "PrimaryBrush", _ => "TextBrush" };
             count.SetResourceReference(TextBlock.ForegroundProperty, brush);
-            var text = new TextBlock { Text = NoticeFilter.Label(chip), FontSize = 12.5 };
+            var text = new TextBlock { Text = NoticeFilter.Label(chip), FontSize = 13 };
             text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             var inner = new StackPanel();
             inner.Children.Add(count);

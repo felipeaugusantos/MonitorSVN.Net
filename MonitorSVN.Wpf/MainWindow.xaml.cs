@@ -420,7 +420,7 @@ public partial class MainWindow : Window
     /// A pasta de controle define o papel de monitor, o padrao de arquivos e a memoria de ZIPs, todos criados ao abrir o
     /// app: a mudanca so vale na proxima abertura. Avisa isso (e se a pasta nao for encontrada).
     /// </summary>
-    private void TxtControl_LostFocus(object sender, RoutedEventArgs e)
+    private async void TxtControl_LostFocus(object sender, RoutedEventArgs e)
     {
         var typed = txtControl.Text.Trim();
         if (string.Equals(typed, _role.Folder, StringComparison.Ordinal)) return;
@@ -429,7 +429,7 @@ public partial class MainWindow : Window
         var text = typed.Length == 0
             ? "O monitoramento compartilhado será desligado. Feche e abra o Monitor SVN para aplicar."
             : "A pasta de controle foi salva. Feche e abra o Monitor SVN para aplicar.";
-        if (typed.Length > 0 && !Directory.Exists(typed))
+        if (typed.Length > 0 && (await Reachability.ExistingAsync(new[] { typed }, Reachability.DefaultTimeout)).Count == 0)
             text += $"{Environment.NewLine}{Environment.NewLine}Atenção: não foi possível acessar essa pasta agora ({typed}). " +
                     "Sem acesso a ela, o programa abre em somente leitura.";
         MessageDialog.Info(this, "Pasta de controle", text);
@@ -625,7 +625,7 @@ public partial class MainWindow : Window
         SaveAll();
     }
 
-    private void BtnAddTarget_Click(object sender, RoutedEventArgs e)
+    private async void BtnAddTarget_Click(object sender, RoutedEventArgs e)
     {
         var text = InputDialog.Prompt(this, "Incluir destino de cópia", "Pasta de rede (para várias, separe com ;):");
         if (text is null) return;
@@ -641,11 +641,14 @@ public partial class MainWindow : Window
         if (valid.Count == 0) return;
 
         // rede fora do ar nao deve impedir de cadastrar: so confirma
-        var unreachable = valid.Where(v => !Directory.Exists(v)).ToList();
+        var reachable = await Reachability.ExistingAsync(valid, Reachability.DefaultTimeout);
+        var unreachable = valid.Except(reachable).ToList();
         if (unreachable.Count > 0 && !MessageDialog.Confirm(this, "Atenção",
                 $"Não foi possível acessar agora:{Environment.NewLine}{string.Join(Environment.NewLine, unreachable)}{Environment.NewLine}{Environment.NewLine}Incluir mesmo assim?"))
             valid = valid.Except(unreachable).ToList();
 
+        // enquanto esperava a rede, a mesma pasta pode ter sido incluida por outro clique
+        valid = valid.Where(v => !_extraTargets.Contains(v, StringComparer.OrdinalIgnoreCase)).ToList();
         foreach (var v in valid) _extraTargets.Add(v);
         if (valid.Count > 0) SaveAll();
     }
@@ -1584,9 +1587,9 @@ public partial class MainWindow : Window
         {
             var n = ListFilter.Count(_entries, chip);
             var on = chip == _chip;
-            var count = new System.Windows.Controls.TextBlock { Text = n.ToString("N0"), FontSize = 18, FontWeight = FontWeights.SemiBold };
+            var count = new System.Windows.Controls.TextBlock { Text = n.ToString("N0"), FontSize = 17, FontWeight = FontWeights.SemiBold };
             count.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, n == 0 && chip != ListChip.All ? "TextMutedBrush" : ChipBrush(chip));
-            var label = new System.Windows.Controls.TextBlock { Text = (on ? "✓ " : "") + ListFilter.Label(chip), FontSize = 12.5, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
+            var label = new System.Windows.Controls.TextBlock { Text = (on ? "✓ " : "") + ListFilter.Label(chip), FontSize = 13, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
             label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, on ? "PrimaryBrush" : "TextMutedBrush");
             var stack = new System.Windows.Controls.StackPanel();
             stack.Children.Add(count);

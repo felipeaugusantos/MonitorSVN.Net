@@ -122,7 +122,7 @@ public sealed class RemoverLibWindow : Window
         var icon = new TextBlock { Text = "\uE74D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         icon.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         AutomationProperties.SetName(icon, "Lixeira");
-        var nameText = new TextBlock { Text = lib, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var nameText = new TextBlock { Text = lib, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         nameText.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         libInner.Children.Add(icon);
         libInner.Children.Add(nameText);

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: windows-latest   # o app e WPF
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # a janela de Avisos so usa o layout largo a partir de 1080 px; a tela do servidor pode ser menor
+      - name: Ajustar a resolucao da tela
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          "antes: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - run: dotnet test MonitorSVN.slnx -c Release
+      # capturas das janelas (dados ficticios) para revisar o visual; em separado porque cria a Application do WPF
+      - name: Capturar as telas
+        run: dotnet test MonitorSVN.Tests -c Release --no-build --filter FullyQualifiedName~ScreenshotTests
+        env:
+          MSVN_SHOTS: ${{ github.workspace }}\telas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas
+          path: telas
+          if-no-files-found: ignore

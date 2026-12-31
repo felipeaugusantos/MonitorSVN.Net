@@ -332,6 +332,8 @@ estrutura desse banco. A opção *(não comparar com o banco)* volta ao modo sem
     `INSERT` com mais de 500 linhas. Se a consulta falhar, o detalhe diz o motivo.
   - **Só leitura:** o app envia apenas `SELECT`, e a sessão abre com `SET SESSION TRANSACTION READ ONLY` (o servidor
     recusa qualquer escrita). Deixa a varredura mais lenta; desligue a caixa se não precisar.
+    Um `WHERE` que sai da própria condição (`;`, `INTO`, parênteses ou aspas sem par) não é enviado ao banco e o comando
+    fica *Não verificável*. Como proteção extra, use um usuário MySQL que só tenha permissão de `SELECT`.
 - **Comandos destrutivos.** `DROP TABLE`, `DROP COLUMN`, `DROP DATABASE`, `TRUNCATE`, `DELETE` e `UPDATE` sem `WHERE`
   ganham um aviso: *⚠ N destrutivo(s)* no resumo do script, *ATENÇÃO* no detalhe, a coluna *Atenção* no CSV por comando e
   um comentário `-- ATENCAO: …` antes do comando no `.sql` único. Só contam os que ainda rodariam (um já aplicado não
@@ -951,7 +953,7 @@ Requer o .NET SDK (testado com o 10.0). Não precisa de Visual Studio.
 
 ```text
 dotnet build MonitorSVN.slnx
-dotnet test  MonitorSVN.Tests
+dotnet test  MonitorSVN.slnx
 dotnet run --project MonitorSVN.Wpf
 ```
 

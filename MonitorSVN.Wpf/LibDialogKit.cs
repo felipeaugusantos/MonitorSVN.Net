@@ -161,8 +161,14 @@ public static class LibDialogKit
         var box = new RichTextBox
         {
             IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(8, 6, 8, 6), Visibility = Visibility.Collapsed, FontFamily = new FontFamily("Consolas"), FontSize = 13
+            Padding = new Thickness(8, 6, 8, 6), Visibility = Visibility.Collapsed, FontFamily = new FontFamily("Consolas"), FontSize = 13,
+            // altura limitada: a barra horizontal fica sempre a vista
+            MaxHeight = 420
         };
+        // sem isto a caixa usa o fundo branco do Windows, e no tema escuro o texto claro some
+        box.SetResourceReference(Control.BackgroundProperty, "SurfaceBrush");
+        box.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+        box.SetResourceReference(Control.BorderBrushProperty, "BorderStrongBrush");
         AutomationProperties.SetName(box, "O que muda neste destino");
         return box;
     }

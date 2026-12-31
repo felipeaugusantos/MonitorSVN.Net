@@ -28,7 +28,7 @@ public sealed class AboutWindow : Window
     private readonly Button _hashCompare = new() { Content = "Comparar com…", Height = 28, MinHeight = 0, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = false };
     private readonly TextBox _compareBox = new() { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
         ToolTip = "Cole aqui o SHA-256 esperado (com ou sem espaços, em maiúsculas ou minúsculas)" };
-    private readonly TextBlock _compareResult = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontSize = 12.5 };
+    private readonly TextBlock _compareResult = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontSize = 13 };
     private readonly StackPanel _compareRow = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6) };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly Button _copyAll = new() { Content = "Copiar informações", Height = 34, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0),
@@ -92,14 +92,14 @@ public sealed class AboutWindow : Window
             head.Children.Add(img);
         }
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(new TextBlock { Text = AppInfo.Name, FontSize = 24, FontWeight = FontWeights.SemiBold });
+        titles.Children.Add(new TextBlock { Text = AppInfo.Name, FontSize = 22, FontWeight = FontWeights.SemiBold });
         var verRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         verRow.Children.Add(Chip("v" + AppInfo.Version, "PrimaryBrush", "PrimarySoftBrush", "Versão " + AppInfo.Version));
-        var copyVer = new Button { Content = "Copiar", Height = 28, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Copia o número da versão" };
+        var copyVer = new Button { Content = "Copiar", Height = 28, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Copia o número da versão" };
         copyVer.Click += (_, _) => { if (CopyText(AppInfo.Version, "Versão copiada.")) Flash(copyVer, "Copiar"); };
         System.Windows.Automation.AutomationProperties.SetName(copyVer, "Copiar a versão");
         verRow.Children.Add(copyVer);
-        var built = new TextBlock { Text = AppInfo.BuiltAt is { } bt ? "compilado em " + bt.ToString("dd/MM/yyyy HH:mm") + " (" + AboutView.Age(bt, DateTime.Now) + ")" : "", Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+        var built = new TextBlock { Text = AppInfo.BuiltAt is { } bt ? "compilado em " + bt.ToString("dd/MM/yyyy HH:mm") + " (" + AboutView.Age(bt, DateTime.Now) + ")" : "", Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
         built.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         verRow.Children.Add(built);
         titles.Children.Add(verRow);
@@ -257,7 +257,7 @@ public sealed class AboutWindow : Window
 
     private static Border Chip(string text, string fg, string bg, string name)
     {
-        var t = new TextBlock { Text = text, FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+        var t = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold };
         t.SetResourceReference(TextBlock.ForegroundProperty, fg);
         var b = new Border { Child = t, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         b.SetResourceReference(Border.BackgroundProperty, bg);
@@ -333,14 +333,14 @@ public sealed class AboutWindow : Window
         }
         var t = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
         t.SetResourceReference(TextBlock.ForegroundProperty, fg);
-        var d = new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), FontSize = 12.5 };
+        var d = new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), FontSize = 13 };
         d.SetResourceReference(TextBlock.ForegroundProperty, fg);
         var stack = new StackPanel();
         stack.Children.Add(t);
         if (detail.Length > 0) stack.Children.Add(d);
         if (_newVersion is not null && _newPath is not null)
         {
-            var fileLine = new TextBlock { Text = "Lendo dados do arquivo novo…", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontSize = 12.5 };
+            var fileLine = new TextBlock { Text = "Lendo dados do arquivo novo…", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontSize = 13 };
             fileLine.SetResourceReference(TextBlock.ForegroundProperty, fg);
             stack.Children.Add(fileLine);
             var hashBtn = new Button { Content = "SHA-256 do arquivo novo", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0),
@@ -636,12 +636,12 @@ public sealed class AboutWindow : Window
         };
         _diagBox.Children.Add(bar);
 
-        var note = new TextBlock { Text = "Só leitura. Senhas nunca aparecem; usuário e senha embutidos em URLs são removidos.", FontSize = 12.5, Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { Text = "Só leitura. Senhas nunca aparecem; usuário e senha embutidos em URLs são removidos.", FontSize = 13, Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap };
         note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _diagBox.Children.Add(note);
 
         // fim do log (escondido ate clicar)
-        var logTitle = new TextBlock { FontSize = 12.5, Margin = new Thickness(0, 0, 0, 4) };
+        var logTitle = new TextBlock { FontSize = 13, Margin = new Thickness(0, 0, 0, 4) };
         logTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         var logText = new TextBox { IsReadOnly = true, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13, MaxHeight = 220, MinHeight = 80, TextWrapping = TextWrapping.NoWrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -702,21 +702,21 @@ public sealed class AboutWindow : Window
             var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0), LastChildFill = true };
             if (item.Section is not null)
             {
-                var go = new Button { Content = "Ver", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(8, 0, 0, 0), FontSize = 12.5 };
+                var go = new Button { Content = "Ver", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(8, 0, 0, 0), FontSize = 13 };
                 System.Windows.Automation.AutomationProperties.SetName(go, "Ir para a seção " + item.Section);
                 var target = item.Section;
                 go.Click += (_, _) => { if (_anchors.TryGetValue(target, out var el)) el.BringIntoView(); };
                 DockPanel.SetDock(go, Dock.Right);
                 line.Children.Add(go);
             }
-            var text = new TextBlock { Text = (item.Level == HealthLevel.Problem ? "✗ " : "⚠ ") + item.Text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+            var text = new TextBlock { Text = (item.Level == HealthLevel.Problem ? "✗ " : "⚠ ") + item.Text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
             text.SetResourceReference(TextBlock.ForegroundProperty, fg);
             line.Children.Add(text);
             stack.Children.Add(line);
         }
         if (worst == HealthLevel.Ok)
         {
-            var ok = new TextBlock { Text = items[0].Text, FontSize = 12.5, Margin = new Thickness(0, 2, 0, 0) };
+            var ok = new TextBlock { Text = items[0].Text, FontSize = 13, Margin = new Thickness(0, 2, 0, 0) };
             ok.SetResourceReference(TextBlock.ForegroundProperty, fg);
             stack.Children.Add(ok);
         }
@@ -818,10 +818,10 @@ public sealed class AboutWindow : Window
     private StackPanel BuildNewsTab()
     {
         var box = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var note = new TextBlock { Text = "O que mudou em cada publicação, da mais nova para a mais antiga.", FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { Text = "O que mudou em cada publicação, da mais nova para a mais antiga.", FontSize = 13, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
         note.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         box.Children.Add(note);
-        TextBlock Item(string item) => new() { Text = "•  " + item, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontSize = 12.5 };
+        TextBlock Item(string item) => new() { Text = "•  " + item, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontSize = 13 };
         for (var i = 0; i < AboutView.Notes.Length; i++)
         {
             var n = AboutView.Notes[i];
@@ -877,7 +877,7 @@ public sealed class AboutWindow : Window
 
         var search = new TextBox { Height = 32, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Filtra os atalhos pelo nome da tecla, pelo que fazem ou pela janela. Esc limpa." };
         System.Windows.Automation.AutomationProperties.SetName(search, "Buscar atalho");
-        var count = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        var count = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         count.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(count, System.Windows.Automation.AutomationLiveSetting.Polite);
         var copyList = new Button { Content = "Copiar lista", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(10, 0, 0, 0), ToolTip = "Copia os atalhos mostrados, um por linha" };
@@ -899,7 +899,7 @@ public sealed class AboutWindow : Window
                 if (group != current)
                 {
                     current = group;
-                    var h = new TextBlock { Text = group, FontWeight = FontWeights.SemiBold, FontSize = 12.5, Margin = new Thickness(0, keysList.Children.Count == 0 ? 0 : 12, 0, 2) };
+                    var h = new TextBlock { Text = group, FontWeight = FontWeights.SemiBold, FontSize = 13, Margin = new Thickness(0, keysList.Children.Count == 0 ? 0 : 12, 0, 2) };
                     h.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
                     keysList.Children.Add(h);
                 }
@@ -1030,7 +1030,7 @@ public sealed class AboutWindow : Window
 
     private Button OpenButton(string folder, string text, string name)
     {
-        var icon = new TextBlock { Text = "", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 12.5, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        var icon = new TextBlock { Text = "", FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 13, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
         var content = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, label } };
         var b = new Button { Content = content, Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0) };

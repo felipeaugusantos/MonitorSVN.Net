@@ -70,7 +70,7 @@ public partial class MainWindow
         foreach (var s in SettingsView.Sections)
         {
             var title = new TextBlock { Text = SettingsView.Title(s) };
-            var state = new TextBlock { Margin = new Thickness(8, 0, 0, 0), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            var state = new TextBlock { Margin = new Thickness(8, 0, 0, 0), FontSize = 13, FontWeight = FontWeights.SemiBold };
             NavBtn(s).Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { title, state } };
             _navTitle[s] = title;
             _navState[s] = state;

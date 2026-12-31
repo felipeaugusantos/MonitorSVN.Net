@@ -187,8 +187,22 @@ public static class LibPlan
 
     private static string Read(string? path)
     {
-        try { return path is not null && File.Exists(path) ? File.ReadAllText(path) : ""; }
+        // Latin1, como o plano le e grava: as duas pontas da comparacao precisam da mesma leitura
+        try { return path is not null && File.Exists(path) ? File.ReadAllText(path, Encoding.Latin1) : ""; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+    /// <summary>
+    /// Uma linha lida em Latin1 (byte a byte) como o usuario a ve no editor: se os bytes sao UTF-8, decodifica;
+    /// senao o arquivo e ANSI e o texto ja esta certo. So para a previa: a gravacao continua byte a byte.
+    /// </summary>
+    private static string ForDisplay(string line)
+    {
+        if (line.Any(c => c > 0xFF)) return line;   // arquivo com BOM: ja veio decodificado
+        try { return StrictUtf8.GetString(Encoding.Latin1.GetBytes(line)); }
+        catch (DecoderFallbackException) { return line; }
     }
 
     /// <summary>Diferenca de um destino: arquivos do modelo (.bat, .txt, .cmd) e o job do Jenkins. So le; nada e gravado.</summary>
@@ -196,13 +210,13 @@ public static class LibPlan
     {
         var lines = new List<LibDiffLine>();
         int add = 0, del = 0;
-        void One(string title, string oldText, string newText)
+        void One(string title, string oldText, string newText, bool bytes = true)
         {
             var d = Diff(oldText, newText);
             if (d.Added == 0 && d.Removed == 0) return;
             if (lines.Count > 0) lines.Add(new LibDiffLine(LibDiffKind.Gap, ""));
             lines.Add(new LibDiffLine(LibDiffKind.Gap, "— " + title + " —"));
-            lines.AddRange(d.Lines);
+            lines.AddRange(bytes ? d.Lines.Select(l => l with { Text = ForDisplay(l.Text) }) : d.Lines);
             add += d.Added; del += d.Removed;
         }
         if (p.Error is not null || p.AlreadyExists || p.NotFound) return new PlanDiff(lines, 0, 0);
@@ -213,7 +227,7 @@ public static class LibPlan
             if (p.DeleteCmd) One(p.CmdPath + " (removido)", Read(p.CmdPath), "");
             else if (p.NewCmd is not null) One(p.CmdPath + " (novo)", Read(p.CmdPath), p.NewCmd);
         }
-        if (p.NewJobConfig is not null) One($"Jenkins: job '{p.Template}'", p.OldJobConfig ?? "", p.NewJobConfig);
+        if (p.NewJobConfig is not null) One($"Jenkins: job '{p.Template}'", p.OldJobConfig ?? "", p.NewJobConfig, bytes: false);
         return new PlanDiff(lines, add, del);
     }
 

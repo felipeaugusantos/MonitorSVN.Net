@@ -141,7 +141,7 @@ public sealed class MySqlProbe : IDisposable
 
     public (long[]? Values, string? Error) Query(string select)
     {
-        if (!select.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)) return (null, "só SELECT é permitido");
+        if (!SqlGuard.IsReadOnlyQuery(select)) return (null, "só uma consulta SELECT simples é permitida");
         return _cache.GetOrAdd(select, Run);
     }
 
