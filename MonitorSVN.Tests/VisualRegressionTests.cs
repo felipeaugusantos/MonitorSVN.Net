@@ -36,6 +36,9 @@ public class VisualRegressionTests
         var grid = (DataGrid)type.GetField("_grid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
         var narrow = grid.Columns.Where(c => c.Visibility == Visibility.Visible && c.Width.IsAbsolute && c.ActualWidth < c.Width.Value - 1)
             .Select(c => $"{c.Header}: {c.ActualWidth:0} de {c.Width.Value:0}").ToList();
+        // a coluna elastica tambem nao pode sumir
+        narrow.AddRange(grid.Columns.Where(c => c.Visibility == Visibility.Visible && c.Width.IsStar && c.ActualWidth < 159)
+            .Select(c => $"{c.Header} (elastica): {c.ActualWidth:0}"));
         if (w is ConsultaSvnWindow)
         {
             // chegando linhas, as larguras continuam
@@ -48,6 +51,13 @@ public class VisualRegressionTests
         }
         w.Close();
         Assert.True(narrow.Count == 0, $"grade {grid.ActualWidth:0}px; " + string.Join(", ", narrow));
+    });
+
+    [Fact]
+    public void Theme_has_flat_grid_header() => Sta(() =>
+    {
+        var controls = new ResourceDictionary { Source = new Uri("/MonitorSVN;component/Themes/Controls.xaml", UriKind.Relative) };
+        Assert.True(controls.Contains("FlatHeaderTemplate"), "o cabecalho padrao do sistema fica claro na coluna ordenada");
     });
 
     [Fact]
