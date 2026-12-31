@@ -118,6 +118,10 @@ public sealed class CopyWindow : Window
         _checksBox.Children.Add(UiKit.FieldLabel("Validações de segurança"));
         _checksBox.Children.Add(_checkSummary);
         _checkDetails.Content = _checkRows;
+        // sem rolagem horizontal, o caminho do destino quebra linha
+        ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
+        // a coluna do selo acompanha o maior ("Bloqueado" nao cabia em largura fixa)
+        Grid.SetIsSharedSizeScope(_checkRows, true);
         _checksBox.Children.Add(_checkDetails);
         _checksBox.Children.Add(_revalidate);
 
@@ -205,7 +209,9 @@ public sealed class CopyWindow : Window
         var mark = new TextBlock { Text = "✓ ", FontWeight = FontWeights.SemiBold, Visibility = Visibility.Collapsed };
         mark.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
         _marks[o] = mark;
-        var pathLine = new StackPanel { Orientation = Orientation.Horizontal };
+        // DockPanel: num StackPanel horizontal o caminho nao quebra linha e sai cortado
+        var pathLine = new DockPanel();
+        DockPanel.SetDock(mark, Dock.Left);
         pathLine.Children.Add(mark);
         pathLine.Children.Add(path);
         left.Children.Add(pathLine);
@@ -420,10 +426,10 @@ public sealed class CopyWindow : Window
         foreach (var c in checks)
         {
             var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "selo", MinWidth = 100 });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.Children.Add(c.Ok ? Pill("✔ OK", "SuccessSoftBrush", "SuccessBrush") : Pill("✖ Bloqueado", "DangerSoftBrush", "DangerBrush"));
-            var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 0, 0, 0) };
             text.Inlines.Add(new System.Windows.Documents.Run(c.Label + ": ") { FontWeight = FontWeights.SemiBold });
             text.Inlines.Add(new System.Windows.Documents.Run(c.Detail));
             if (!c.Ok) text.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");

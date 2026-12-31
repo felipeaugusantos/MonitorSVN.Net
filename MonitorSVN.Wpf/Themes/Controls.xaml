@@ -378,6 +378,11 @@
         </Setter>
     </Style>
 
+    <!-- o Expander padrao impoe texto preto ao titulo e ao conteudo, que some no tema escuro -->
+    <Style TargetType="Expander">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    </Style>
+
     <Style TargetType="ListBoxItem">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Padding" Value="10,6"/>
