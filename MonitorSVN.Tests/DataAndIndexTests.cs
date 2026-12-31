@@ -233,4 +233,40 @@ public class DataAndIndexTests
         Assert.Equal(new[] { "c" }, cmds[1].KeyColumns);
         Assert.Equal(new[] { "d", "e" }, cmds[2].KeyColumns);
     }
+
+    [Theory]
+    [InlineData("DELETE FROM PARAM WHERE 1=1); SET SESSION TRANSACTION READ WRITE; DROP TABLE VITIMA; SELECT (1")]
+    [InlineData("UPDATE PARAM SET ATIVO = 1 WHERE 1=1); SET SESSION TRANSACTION READ WRITE; DROP TABLE VITIMA; SELECT (1")]
+    [InlineData("DELETE FROM PARAM WHERE 1) UNION SELECT 'x' INTO OUTFILE '/tmp/x' FROM PARAM WHERE (1")]
+    [InlineData("DELETE FROM PARAM WHERE 1) UNION SELECT (1")]
+    [InlineData("DELETE FROM PARAM WHERE ID = 1; DROP TABLE VITIMA")]
+    [InlineData("DELETE FROM PARAM WHERE NOME = 'sem fim")]
+    public void Where_that_escapes_the_condition_is_never_sent_to_the_database(string sql)
+    {
+        var db = new Fake();
+        var c = One($"DELIMITER $$\n{sql}$$\n", db);
+        Assert.Equal(CmdState.Unverifiable, c.State);
+        Assert.Empty(db.Sql);
+    }
+
+    [Fact]
+    public void Where_with_semicolon_parenthesis_and_into_inside_quotes_is_still_checked()
+    {
+        var db = new Fake();
+        var c = One("DELETE FROM PARAM WHERE (NOME = 'a;b) into' OR `ID` IN (1, 2)) AND NOME <> \"x\\\";(\";", db);
+        Assert.Equal(CmdState.Exists, c.State);
+        Assert.Single(db.Sql);
+    }
+
+    [Theory]
+    [InlineData("SELECT 1; DROP TABLE VITIMA")]
+    [InlineData("SELECT 1 INTO OUTFILE '/tmp/x'")]
+    [InlineData("DROP TABLE VITIMA")]
+    public void Probe_refuses_anything_but_one_plain_select_before_connecting(string sql)
+    {
+        using var probe = new MySqlProbe("host.invalido", 3306, "u", "p", "d", CancellationToken.None);
+        var (values, error) = probe.Query(sql);
+        Assert.Null(values);
+        Assert.Equal("só uma consulta SELECT simples é permitida", error);
+    }
 }

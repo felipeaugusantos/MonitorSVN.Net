@@ -52,6 +52,9 @@ public static class DataChecker
     private static CheckedCommand Skip(SqlCommand cmd, string why, string table = "") =>
         Result(cmd, CmdState.Unverifiable, why, table);
 
+    private static CheckedCommand UnsafeWhere(SqlCommand cmd, string table) =>
+        Skip(cmd, "O WHERE não é uma condição simples (tem \";\", INTO, parênteses ou aspas sem par): não é conferido.", table);
+
     /// <summary>Divide em virgulas fora de aspas e parenteses.</summary>
     private static List<string> SplitTop(string s)
     {
@@ -158,6 +161,7 @@ public static class DataChecker
         var w = WhereOf(m);
         if (HasOrderLimit(w)) return null;
         if (!schema.Canonical.TryGetValue(t, out var real)) return Skip(cmd, $"A tabela {t} não existe no banco.", t);
+        if (w is not null && !SqlGuard.IsContained(w)) return UnsafeWhere(cmd, real);
         var sets = new List<(string Col, string Val)>();
         foreach (var part in SplitTop(m.Groups["set"].Value))
         {
@@ -183,6 +187,7 @@ public static class DataChecker
         var w = WhereOf(m);
         if (HasOrderLimit(w)) return null;
         if (!schema.Canonical.TryGetValue(t, out var real)) return Skip(cmd, $"A tabela {t} não existe no banco.", t);
+        if (w is not null && !SqlGuard.IsContained(w)) return UnsafeWhere(cmd, real);
         var sql = $"SELECT COUNT(*) FROM `{real}`" + (w is null ? "" : $" WHERE ({w})");
         var (values, error) = probe(sql);
         if (values is null || values.Length != 1) return Skip(cmd, "Não foi possível consultar o banco: " + (error ?? "resposta inesperada") + ".", real);
@@ -190,6 +195,54 @@ public static class DataChecker
             ? Result(cmd, CmdState.Exists, $"Não há linhas de {real} para apagar: o DELETE já foi aplicado.", real, "0 linha(s) a apagar", "0 linha(s)")
             : Result(cmd, CmdState.Missing, $"{values[0]} linha(s) de {real} ainda existem e seriam apagadas.", real, "0 linha(s) a apagar", $"{values[0]} linha(s)");
     }
+}
+
+/// <summary>
+/// O texto dos scripts entra nos SELECT da conferencia, e o servidor aceita varios comandos numa consulta so.
+/// Por isso nada que saia da posicao em que foi colocado pode ser enviado.
+/// </summary>
+public static class SqlGuard
+{
+    /// <summary>
+    /// True quando, fora de textos e nomes entre aspas, o trecho nao tem ";" (outro comando) nem INTO (gravar
+    /// arquivo no servidor), e todos os parenteses e aspas fecham sem sair do trecho (ex.: um UNION solto).
+    /// Recebe o SQL ja sem comentarios.
+    /// </summary>
+    public static bool IsContained(string sql)
+    {
+        var depth = 0;
+        var outside = new System.Text.StringBuilder(sql.Length);
+        for (var i = 0; i < sql.Length; i++)
+        {
+            var c = sql[i];
+            if (c is '\'' or '"' or '`')
+            {
+                var closed = false;
+                for (i++; i < sql.Length && !closed; i++)
+                {
+                    if (sql[i] == '\\' && c != '`') i++;
+                    else if (sql[i] == c)
+                    {
+                        if (i + 1 < sql.Length && sql[i + 1] == c) i++;   // aspas dobradas
+                        else closed = true;
+                    }
+                }
+                if (!closed) return false;
+                i--;
+                outside.Append(' ');
+                continue;
+            }
+            if (c == ';') return false;
+            if (c == '(') depth++;
+            else if (c == ')' && --depth < 0) return false;
+            outside.Append(c);
+        }
+        return depth == 0 && !Regex.IsMatch(outside.ToString(), @"\bINTO\b", RegexOptions.IgnoreCase);
+    }
+
+    /// <summary>Um unico SELECT, sem gravar nada.</summary>
+    public static bool IsReadOnlyQuery(string sql) =>
+        sql.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) && IsContained(sql);
 }
 
 /// <summary>Avisa de comandos que apagam ou alteram dados em massa.</summary>
