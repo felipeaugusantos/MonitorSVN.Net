@@ -113,6 +113,28 @@ public class ScreenshotTests
             Shot("resumo", () => new ResumoWindow(null!, entries));
             Shot("email", () => new EmailWindow(null!, settings));
             Shot("sobre", () => new AboutWindow(null!, data, null, null, settings, "Monitorando"));
+            Shot("previa-script", () => new Window
+            {
+                Width = 700, Height = 420, Background = (Brush)app.Resources["SurfaceBrush"], Foreground = (Brush)app.Resources["TextBrush"],
+                Content = new System.Windows.Controls.StackPanel
+                {
+                    Margin = new Thickness(16),
+                    Children =
+                    {
+                        new System.Windows.Controls.Expander
+                        {
+                            Header = "Ver script: BANCO_AUTCOM_379_48.sql", IsExpanded = true,
+                            Content = new System.Windows.Controls.TextBox
+                            {
+                                IsReadOnly = true, AcceptsReturn = true, MaxHeight = 280, FontFamily = new FontFamily("Consolas"),
+                                VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                                Text = "-- exemplo\r\nALTER TABLE TABELA_EXEMPLO\r\n  ADD COLUMN CAMPO_A INT NULL,\r\n  ADD COLUMN CAMPO_B VARCHAR(20);\r\n\r\nUPDATE TABELA_EXEMPLO SET CAMPO_A = 0;"
+                            }
+                        },
+                        new System.Windows.Controls.Expander { Header = "Texto completo (para copiar ou mandar ao suporte)", Margin = new Thickness(0, 8, 0, 0) }
+                    }
+                }
+            });
             Shot("entrada", () => Private<InputDialog>("Ignorar usuário", "Usuário (para vários, separe com ;):", ""));
             Shot("mensagem", () => Private<MessageDialog>("Atenção", "Deseja continuar com a cópia?", "", "WarningBrush", true));
         }
