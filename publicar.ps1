@@ -33,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot
 if (-not $Saida) { $Saida = Join-Path $raiz 'publish' }
 $projeto = Join-Path $raiz 'MonitorSVN.Wpf\MonitorSVN.Wpf.csproj'
-$testes = Join-Path $raiz 'MonitorSVN.Tests'
+$testes = Join-Path $raiz 'MonitorSVN.slnx'
 $exeFinal = Join-Path $Saida 'MonitorSVN.exe'
 
 function Falhar([string]$mensagem) {

@@ -281,7 +281,14 @@ public sealed class CopyWindow : Window
     private async Task SearchAsync()
     {
         _info.Text = $"Procurando destino para {_name}…";
-        var roots = _roots.Where(Directory.Exists).ToList();
+        List<string> roots;
+        try { roots = await Reachability.ExistingAsync(_roots, Reachability.DefaultTimeout, ct: _cts.Token); }
+        catch (OperationCanceledException)
+        {
+            Audit("cancelado", reason: "busca de destino cancelada");
+            Close();
+            return;
+        }
         if (roots.Count == 0)
         {
             Fail("Nenhum destino de rede configurado foi encontrado:\n\n" + string.Join("\n", _roots), "destinos de rede nao encontrados");

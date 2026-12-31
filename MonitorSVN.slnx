@@ -1,4 +1,7 @@
 <Solution>
+  <Project Path="DdlMonitor/src/DdlMonitor.Core/DdlMonitor.Core.csproj" />
+  <Project Path="DdlMonitor/src/DdlMonitor/DdlMonitor.csproj" />
+  <Project Path="DdlMonitor/tests/DdlMonitor.Tests/DdlMonitor.Tests.csproj" />
   <Project Path="MonitorSVN.Tests/MonitorSVN.Tests.csproj" />
   <Project Path="MonitorSVN.Wpf/MonitorSVN.Wpf.csproj" />
 </Solution>

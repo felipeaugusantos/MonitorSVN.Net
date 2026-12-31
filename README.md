@@ -953,7 +953,7 @@ Requer o .NET SDK (testado com o 10.0). Não precisa de Visual Studio.
 
 ```text
 dotnet build MonitorSVN.slnx
-dotnet test  MonitorSVN.Tests
+dotnet test  MonitorSVN.slnx
 dotnet run --project MonitorSVN.Wpf
 ```
 
