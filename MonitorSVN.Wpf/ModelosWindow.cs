@@ -36,10 +36,10 @@ public sealed class ModelosWindow : Window
         TextAlignment = TextAlignment.Center, Visibility = Visibility.Collapsed };
 
     // cartao do modelo
-    private readonly TextBlock _modelTitle = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _modelTitle = new() { FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _folderText = new() { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock _stamp = new() { FontSize = 12.5, Margin = new Thickness(0, 2, 0, 0) };
-    private readonly TextBlock _badgeText = new() { FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+    private readonly TextBlock _stamp = new() { FontSize = 13, Margin = new Thickness(0, 2, 0, 0) };
+    private readonly TextBlock _badgeText = new() { FontSize = 13, FontWeight = FontWeights.SemiBold };
     private readonly Border _badge = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _openFolder = new() { Content = "Abrir pasta", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _copyFolder = new() { Content = "Copiar caminho", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0) };
@@ -69,7 +69,7 @@ public sealed class ModelosWindow : Window
     private readonly Button _copyMenu = new() { Content = "Copiar ▾", Padding = new Thickness(16, 0, 16, 0), Height = 34, Margin = new Thickness(0, 0, 8, 8), ToolTip = "Copiar o nome da lib selecionada ou a lista mostrada" };
     private readonly Button _more = new() { Content = "Mais ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Copiar o caminho da pasta e atualizar a leitura (F5)" };
     private readonly Button _compareToggle = new() { Content = "Comparar com outro modelo ▾", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Mostra as libs que um modelo tem e o outro não (só lê)" };
-    private readonly TextBlock _filterHint = new() { Text = "Buscar lib (Ctrl+F)", IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), FontSize = 12.5 };
+    private readonly TextBlock _filterHint = new() { Text = "Buscar lib (Ctrl+F)", IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), FontSize = 13 };
 
     private readonly Dictionary<string, int> _counts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> _chipByModel = new(StringComparer.OrdinalIgnoreCase);
@@ -374,7 +374,7 @@ public sealed class ModelosWindow : Window
 
     private static TextBlock Label(string text)
     {
-        var l = new TextBlock { Text = text, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 4) };
+        var l = new TextBlock { Text = text, FontSize = 13, Margin = new Thickness(0, 10, 0, 4) };
         l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         return l;
     }
@@ -609,7 +609,7 @@ public sealed class ModelosWindow : Window
         }
         if (note is not null)
         {
-            var n = new System.Windows.Documents.Run("   ·  " + note) { FontFamily = new FontFamily("Segoe UI"), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            var n = new System.Windows.Documents.Run("   ·  " + note) { FontFamily = new FontFamily("Segoe UI"), FontSize = 13, FontWeight = FontWeights.SemiBold };
             n.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, ghost ? "WarningBrush" : "PrimaryBrush");
             t.Inlines.Add(n);
         }

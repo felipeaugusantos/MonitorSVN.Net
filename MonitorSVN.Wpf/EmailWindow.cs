@@ -27,11 +27,11 @@ public sealed class EmailWindow : Window
     private readonly TextBlock _mailOff = NewOffNote();
     private readonly TextBlock _chatOff = NewOffNote();
     private string _baseline = "";
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _test = new() { Content = "Testar e-mail", MinWidth = 120, Height = 28, Padding = new Thickness(14, 0, 14, 0) };
     private readonly Button _testChat = new() { Content = "Testar Chat", MinWidth = 120, Height = 28, Padding = new Thickness(14, 0, 14, 0) };
-    private readonly TextBlock _mailResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-    private readonly TextBlock _chatResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _mailResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+    private readonly TextBlock _chatResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly Border _mailBadge = NewBadge();
     private readonly Border _chatBadge = NewBadge();
     private TabControl _tabs = new();
@@ -75,7 +75,7 @@ public sealed class EmailWindow : Window
         chatBody.Children.Add(Field("Endereço do webhook", UiKit.PasswordField(_webhook, "webhook do Chat"),
             "No Chat: espaço > Apps e integrações > Webhooks. Funciona como senha do espaço: não compartilhe."));
         AddTemplate(chatBody, _chatTemplate, _chatPreview);
-        var hook = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0), Text = "No Chat, *texto* fica em negrito." };
+        var hook = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 8, 0, 0), Text = "No Chat, *texto* fica em negrito." };
         hook.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         chatBody.Children.Add(hook);
         var chat = TabPage(_chatEnabled, _chatOff, chatBody, _testChat, _chatResult);
@@ -101,13 +101,13 @@ public sealed class EmailWindow : Window
         }
 
         var panel = new StackPanel { Margin = new Thickness(20, 12, 20, 0) };
-        var allLead = new TextBlock { Text = "Todos os canais", FontWeight = FontWeights.SemiBold, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 2) };
+        var allLead = new TextBlock { Text = "Todos os canais", FontWeight = FontWeights.SemiBold, FontSize = 13, Margin = new Thickness(0, 0, 0, 2) };
         panel.Children.Add(allLead);
         panel.Children.Add(_notifySuccess);
         panel.Children.Add(tabs);
         var note = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0),
+            TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 10, 0, 0),
             Text = "Cada versão gera um aviso só. Gmail e Office 365 pedem senha de aplicativo, não a senha normal.",
             ToolTip = "Cada versão gera um aviso só, igual ao balão da bandeja. Se o envio falhar, o app mostra o motivo na faixa " +
                       "de aviso e não tenta de novo aquele aviso."
@@ -177,7 +177,7 @@ public sealed class EmailWindow : Window
 
     private static TextBlock NewOffNote()
     {
-        var t = new TextBlock { Text = "Desativado: os campos continuam editáveis, mas nada é enviado.", FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+        var t = new TextBlock { Text = "Desativado: os campos continuam editáveis, mas nada é enviado.", FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
         t.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         return t;
     }
@@ -230,7 +230,7 @@ public sealed class EmailWindow : Window
         sp.Children.Add(control);
         if (hint is not null)
         {
-            var h = new TextBlock { Text = hint, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            var h = new TextBlock { Text = hint, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(h);
         }
@@ -252,7 +252,7 @@ public sealed class EmailWindow : Window
 
     private static TextBlock Label(string text)
     {
-        var l = new TextBlock { Text = text, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 4) };
+        var l = new TextBlock { Text = text, FontSize = 13, Margin = new Thickness(0, 10, 0, 4) };
         l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         return l;
     }
@@ -260,7 +260,7 @@ public sealed class EmailWindow : Window
     /// <summary>Validacao ao sair do campo: borda vermelha e mensagem embaixo; so avisa, o Salvar continua com as suas regras.</summary>
     private void Hook(FrameworkElement box, Func<string, string?> check)
     {
-        var err = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+        var err = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
         err.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         // a mensagem entra logo apos o campo no StackPanel do Field (o campo pode estar dentro de uma Grid, como a senha)
         DependencyObject child = box;
@@ -287,12 +287,12 @@ public sealed class EmailWindow : Window
         parent.Children.Add(box);
 
         var chips = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var lead = new TextBlock { Text = "Inserir campo:", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) };
+        var lead = new TextBlock { Text = "Inserir campo:", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) };
         lead.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         chips.Children.Add(lead);
         foreach (var f in AlertTemplate.Fields)
         {
-            var chip = new Button { Content = "{" + f + "}", Height = 28, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 12.5,
+            var chip = new Button { Content = "{" + f + "}", Height = 28, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 13,
                 ToolTip = "Insere {" + f + "} onde está o cursor" };
             System.Windows.Automation.AutomationProperties.SetName(chip, "Inserir campo " + f);
             chip.Click += (_, _) => { box.SelectedText = "{" + f + "}"; box.CaretIndex = box.SelectionStart + box.SelectionLength; box.Focus(); };
@@ -301,7 +301,7 @@ public sealed class EmailWindow : Window
         parent.Children.Add(chips);
         var help = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 0),
+            TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 0, 0, 0),
             Text = "Um trecho entre [colchetes] só aparece se o campo tiver valor.",
             ToolTip = "Ex.: [ Responsável: {responsavel}] some quando não há responsável."
         };

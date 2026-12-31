@@ -289,7 +289,7 @@ public sealed class ScriptsWindow : Window
         pillBorder.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
         var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
         pillText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ScriptRow.Status)));
-        pillText.SetValue(TextBlock.FontSizeProperty, 12.5);
+        pillText.SetValue(TextBlock.FontSizeProperty, 13);
         pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         pillBorder.AppendChild(pillText);
@@ -486,7 +486,7 @@ public sealed class ScriptsWindow : Window
         onlyNew.MinHeight = invert.MinHeight = 0;
         invert.Click += (_, _) => { foreach (var f in VisibleFolders()) f.Checked = !f.Checked; _folders.Items.Refresh(); };
         var vBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        var vLbl = new TextBlock { Text = "Filtrar", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var vLbl = new TextBlock { Text = "Filtrar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         vLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _vCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         vBar.Children.Add(vLbl); vBar.Children.Add(_vFind); vBar.Children.Add(_vCount); vBar.Children.Add(onlyNew); vBar.Children.Add(invert); vBar.Children.Add(_setSave); vBar.Children.Add(_setMenu);
@@ -567,12 +567,12 @@ public sealed class ScriptsWindow : Window
         filterBar.Children.Add(_clearFilters);
         filterBar.Children.Add(findBox);
         filterBar.Children.Add(_shown);
-        var groupLbl = new TextBlock { Text = "Agrupar", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        var groupLbl = new TextBlock { Text = "Agrupar", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         groupLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         filterBar.Children.Add(groupLbl);
         filterBar.Children.Add(_groupCombo);
         filterBar.Children.Add(_colsBtn);
-        var showLbl = new TextBlock { Text = "Situação", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var showLbl = new TextBlock { Text = "Situação", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         showLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filterRow.Children.Add(showLbl);
         _filterRow.Children.Add(_filter);
@@ -628,7 +628,7 @@ public sealed class ScriptsWindow : Window
         var stepsPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         for (var i = 0; i < ScriptsView.Steps.Length; i++)
         {
-            var st = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            var st = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold };
             var sb = new Border { Child = st, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 6, 0), BorderThickness = new Thickness(1) };
             _stepBoxes.Add((sb, st));
             stepsPanel.Children.Add(sb);
@@ -754,7 +754,7 @@ public sealed class ScriptsWindow : Window
 
     private static Border NewBadge()
     {
-        var t = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+        var t = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold };
         return new Border { Child = t, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
     }
 
@@ -792,14 +792,14 @@ public sealed class ScriptsWindow : Window
             sp.VerticalAlignment = VerticalAlignment.Bottom;   // botao ao lado de um campo: alinha pela base, sem rotulo vazio
         else
         {
-            var l = new TextBlock { Text = label, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 4) };
+            var l = new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 8, 0, 4) };
             l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(l);
         }
         sp.Children.Add(control);
         if (hint is not null)
         {
-            var h = new TextBlock { Text = hint, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            var h = new TextBlock { Text = hint, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             h.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(h);
         }
@@ -851,16 +851,16 @@ public sealed class ScriptsWindow : Window
     {
         void Add(string? status, string label, string brush, bool primary = false)
         {
-            var count = new TextBlock { FontSize = primary ? 24 : 18, FontWeight = FontWeights.SemiBold, Text = "0" };
+            var count = new TextBlock { FontSize = primary ? 22 : 17, FontWeight = FontWeights.SemiBold, Text = "0" };
             count.SetResourceReference(TextBlock.ForegroundProperty, brush);
-            var text = new TextBlock { Text = label, FontSize = 12.5 };
+            var text = new TextBlock { Text = label, FontSize = 13 };
             text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             var inner = new StackPanel();
             inner.Children.Add(count);
             inner.Children.Add(text);
             if (primary)
             {
-                _cardSub = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
+                _cardSub = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
                 _cardSub.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
                 inner.Children.Add(_cardSub);
             }
@@ -964,7 +964,7 @@ public sealed class ScriptsWindow : Window
         combo.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
             new System.Windows.Data.Binding(nameof(FolderItem.DatabaseChoice)) { Mode = System.Windows.Data.BindingMode.TwoWay });
         combo.SetValue(FrameworkElement.HeightProperty, 26.0);
-        combo.SetValue(Control.FontSizeProperty, 12.5);
+        combo.SetValue(Control.FontSizeProperty, 13);
         combo.SetValue(FrameworkElement.MarginProperty, new Thickness(20, 2, 0, 0));
         combo.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(FolderItem.Tip)));
         var stack = new FrameworkElementFactory(typeof(StackPanel));
@@ -1307,7 +1307,7 @@ public sealed class ScriptsWindow : Window
             try { Clipboard.SetText(c.Cmd.Text.Trim()); SetStatus("Comando copiado."); }
             catch (System.Runtime.InteropServices.ExternalException) { SetStatus("Não foi possível copiar o comando."); }
         };
-        var tag = new TextBlock { Text = c.StateText, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
+        var tag = new TextBlock { Text = c.StateText, FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) };
         tag.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
         var text = new TextBlock { Text = c.Cmd.Preview, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13, TextWrapping = TextWrapping.Wrap };
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");

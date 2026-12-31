@@ -38,11 +38,11 @@ public sealed class ConsultaSvnWindow : Window
     private readonly Button _cancel = new() { Content = "Cancelar", Width = 90, Height = 32, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly StackPanel _periodRow = new() { Orientation = Orientation.Horizontal };
     private readonly Dictionary<int, Button> _periodButtons = new();
-    private readonly Button _custom = new() { Content = "Escolher…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 12.5,
+    private readonly Button _custom = new() { Content = "Escolher…", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 13,
         ToolTip = "Escolher um intervalo de datas (de / até)" };
-    private readonly Button _dirsButton = new() { Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), FontSize = 12.5,
+    private readonly Button _dirsButton = new() { Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 0), FontSize = 13,
         ToolTip = "Escolher em quais diretórios monitorados procurar" };
-    private readonly Button _help = new() { Content = "?", Width = 26, Height = 28, MinHeight = 0, Padding = new Thickness(0), FontSize = 12.5, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Como usar esta janela" };
+    private readonly Button _help = new() { Content = "?", Width = 26, Height = 28, MinHeight = 0, Padding = new Thickness(0), FontSize = 13, Margin = new Thickness(8, 0, 0, 0), ToolTip = "Como usar esta janela" };
     private readonly WrapPanel _recentRow = new() { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly ProgressBar _progress = new() { Height = 3, IsIndeterminate = true, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly DataGrid _grid = ResumoWindow.NewGrid(double.PositiveInfinity);
@@ -58,19 +58,19 @@ public sealed class ConsultaSvnWindow : Window
     private readonly TextBlock _problemText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Border _limitBanner;
     private readonly Border _problemBanner;
-    private readonly Button _loadMore = new() { Content = "Carregar mais", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(12, 0, 0, 0), FontSize = 12.5 };
+    private readonly Button _loadMore = new() { Content = "Carregar mais", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(12, 0, 0, 0), FontSize = 13 };
     private readonly TextBlock _empty = new() { HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 460 };
     private readonly Button _retry = new() { Content = "Tentar de novo", Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly StackPanel _emptyPanel = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _emptyClear = new() { Content = "Limpar filtros", Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed };
-    private readonly TextBlock _detailTitle = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock _detailMeta = new() { FontSize = 12.5, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _detailTitle = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _detailMeta = new() { FontSize = 13, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox _message = new() { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         Height = double.NaN, VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8, 6, 8, 6) };
-    private readonly TextBlock _filesLabel = new() { Text = "Arquivos alterados", FontWeight = FontWeights.SemiBold, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _filesSummary = new() { FontSize = 12.5, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _filesLabel = new() { Text = "Arquivos alterados", FontWeight = FontWeights.SemiBold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _filesSummary = new() { FontSize = 13, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBox _fileSearch = new() { Height = 32, Width = 150, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Filtra os arquivos do commit pelo caminho" };
-    private readonly ListBox _fileList = new() { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12.5, BorderThickness = new Thickness(1), SelectionMode = SelectionMode.Extended };
+    private readonly ListBox _fileList = new() { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13, BorderThickness = new Thickness(1), SelectionMode = SelectionMode.Extended };
     private readonly TextBlock _filesNote = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 6), Visibility = Visibility.Collapsed };
     private readonly Button _diff = new() { Content = "Ver alterações", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
     private readonly Button _goMonitor = new() { Content = "Ver no monitor", Height = 28, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
@@ -114,11 +114,11 @@ public sealed class ConsultaSvnWindow : Window
     private readonly Button _next = new() { Content = "▶", Width = 32, Height = 28, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), IsEnabled = false };
     private readonly Button _detailMore = new() { Content = "Mais ▾", Height = 34, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), ToolTip = "Ver no monitor e abrir no Jenkins" };
     private readonly Button _range = new() { Content = "Alterações entre as 2", Height = 34, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false, Visibility = Visibility.Collapsed };
-    private readonly Button _more = new() { Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 12.5,
+    private readonly Button _more = new() { Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), FontSize = 13,
         ToolTip = "Mostra ou esconde os atalhos, as buscas recentes, os chips de versão e de situação e o gráfico de atividade" };
     private readonly StackPanel _shortcutsBox = new();
     private readonly StackPanel _moreResults = new();
-    private readonly TextBlock _queryHint = new() { Text = "Revisão ou texto: 507109  ·  autor:felipe  ·  versão:379.48  ·  msg:ddl  ·  arquivo:.dpk", IsHitTestVisible = false, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 9, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _queryHint = new() { Text = "Revisão ou texto: 507109  ·  autor:felipe  ·  versão:379.48  ·  msg:ddl  ·  arquivo:.dpk", IsHitTestVisible = false, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 9, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private static bool s_moreOpen;
     private readonly CheckBox _byFolder = new() { Content = "Por pasta", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) };
     private readonly Button _detailToggle = new() { Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 8, 0) };
@@ -167,12 +167,12 @@ public sealed class ConsultaSvnWindow : Window
 
         // ---- periodo (botoes + escolher), diretorios, ajuda e exemplos
         var options = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = true };
-        var periodLabel = new TextBlock { Text = "Período", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var periodLabel = new TextBlock { Text = "Período", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         periodLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _periodRow.Children.Add(periodLabel);
         foreach (var (text, days) in Periods)
         {
-            var b = new Button { Content = text, Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 12.5,
+            var b = new Button { Content = text, Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 6, 0), FontSize = 13,
                 ToolTip = "Até onde olhar para trás na busca por texto e na lista dos mais novos. Não vale para o número da revisão." };
             var d = days;
             b.Click += (_, _) => { _days = d; _from = _until = null; UpdatePeriodButtons(); };
@@ -306,7 +306,7 @@ public sealed class ConsultaSvnWindow : Window
         _fileList.GroupStyle.Add(new GroupStyle { HeaderTemplate = Template(
             @"<TextBlock FontWeight=""SemiBold"" Margin=""0,6,0,2"" Foreground=""{DynamicResource TextMutedBrush}"" FontFamily=""Segoe UI""><Run Text=""{Binding Name, Mode=OneWay}""/><Run Text="" (""/><Run Text=""{Binding ItemCount, Mode=OneWay}""/><Run Text="")""/></TextBlock>") });
         _filesNote.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        var msgLabel = new TextBlock { Text = "Mensagem", FontWeight = FontWeights.SemiBold, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 4) };
+        var msgLabel = new TextBlock { Text = "Mensagem", FontWeight = FontWeights.SemiBold, FontSize = 13, Margin = new Thickness(0, 0, 0, 4) };
         msgLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filesLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _filesSummary.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -516,7 +516,7 @@ public sealed class ConsultaSvnWindow : Window
         border.SetResourceReference(Border.BackgroundProperty, "PrimarySoftBrush");
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(nameof(SvnCommitRow.Versions)));
-        text.SetValue(TextBlock.FontSizeProperty, 12.5);
+        text.SetValue(TextBlock.FontSizeProperty, 13);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(SvnCommitRow.Versions)));
         text.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
@@ -539,7 +539,7 @@ public sealed class ConsultaSvnWindow : Window
         border.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         var text = new FrameworkElementFactory(typeof(TextBlock), "PillText");
         text.SetBinding(TextBlock.TextProperty, new Binding(nameof(SvnCommitRow.MonitorText)));
-        text.SetValue(TextBlock.FontSizeProperty, 12.5);
+        text.SetValue(TextBlock.FontSizeProperty, 13);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(SvnCommitRow.MonitorText)));
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -714,19 +714,19 @@ public sealed class ConsultaSvnWindow : Window
         _recentRow.Children.Clear();
         _recentRow.Visibility = s_recent.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (s_recent.Count == 0) return;
-        var lbl = new TextBlock { Text = "Recentes", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), FontSize = 12.5 };
+        var lbl = new TextBlock { Text = "Recentes", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), FontSize = 13 };
         lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _recentRow.Children.Add(lbl);
         foreach (var t in s_recent)
         {
             var text = t;
-            var chip = new Button { Content = t.Length > 28 ? t[..27] + "…" : t, Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 12.5,
+            var chip = new Button { Content = t.Length > 28 ? t[..27] + "…" : t, Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 13,
                 ToolTip = $"Consultar de novo: {t}" };
             System.Windows.Automation.AutomationProperties.SetName(chip, "Busca recente " + t);
             chip.Click += async (_, _) => { if (_busy) return; _query.Text = text; await SearchAsync(); };
             _recentRow.Children.Add(chip);
         }
-        var clear = new Button { Content = "limpar histórico", Height = 28, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(2, 0, 0, 4), FontSize = 12.5,
+        var clear = new Button { Content = "limpar histórico", Height = 28, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(2, 0, 0, 4), FontSize = 13,
             BorderThickness = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent, ToolTip = "Esquece as buscas recentes desta sessão" };
         clear.SetResourceReference(Control.ForegroundProperty, "TextMutedBrush");
         clear.Click += (_, _) => { s_recent.Clear(); RebuildRecent(); };
@@ -925,7 +925,7 @@ public sealed class ConsultaSvnWindow : Window
         foreach (var (version, count) in counts.Take(10))
         {
             var v = version;
-            var chip = new Button { Content = $"{version} · {count}", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 12.5,
+            var chip = new Button { Content = $"{version} · {count}", Height = 28, MinHeight = 0, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(0, 0, 6, 4), FontSize = 13,
                 ToolTip = "Mostrar só os commits desta versão (clique de novo para ver todos)" };
             System.Windows.Automation.AutomationProperties.SetName(chip, $"Filtrar versão {version}: {count} commits");
             chip.Click += (_, _) => { _versionFilter = _versionFilter == v ? null : v; ApplyView(); };
@@ -934,7 +934,7 @@ public sealed class ConsultaSvnWindow : Window
         }
         if (counts.Count > 10)
         {
-            var more = new TextBlock { Text = $"+{counts.Count - 10} versões", VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5, Margin = new Thickness(2, 0, 0, 4) };
+            var more = new TextBlock { Text = $"+{counts.Count - 10} versões", VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(2, 0, 0, 4) };
             more.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             _chips.Children.Add(more);
         }
@@ -1212,7 +1212,7 @@ public sealed class ConsultaSvnWindow : Window
         _specRow.Children.Clear();
         _specRow.Visibility = spec.HasOperators ? Visibility.Visible : Visibility.Collapsed;
         if (!spec.HasOperators) return;
-        var lbl = new TextBlock { Text = "Entendi", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
+        var lbl = new TextBlock { Text = "Entendi", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
         lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _specRow.Children.Add(lbl);
         foreach (var t in spec.Tokens)
@@ -1235,7 +1235,7 @@ public sealed class ConsultaSvnWindow : Window
     private void RebuildQuick()
     {
         _quickRow.Children.Clear();
-        var lbl = new TextBlock { Text = "Atalhos", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
+        var lbl = new TextBlock { Text = "Atalhos", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
         lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _quickRow.Children.Add(lbl);
         Button Add(string text, string tip, Func<Task> act, string? name = null)
@@ -1338,7 +1338,7 @@ public sealed class ConsultaSvnWindow : Window
         _statusChips.Children.Clear();
         var counts = ConsultaView.StatusCounts(rows);
         if (counts.Count == 0) return;
-        var lbl = new TextBlock { Text = "No monitor", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
+        var lbl = new TextBlock { Text = "No monitor", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
         lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         _statusChips.Children.Add(lbl);
         foreach (var c in counts)

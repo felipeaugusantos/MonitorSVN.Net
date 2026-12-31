@@ -92,7 +92,7 @@ public sealed class AboutWindow : Window
             head.Children.Add(img);
         }
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(new TextBlock { Text = AppInfo.Name, FontSize = 24, FontWeight = FontWeights.SemiBold });
+        titles.Children.Add(new TextBlock { Text = AppInfo.Name, FontSize = 22, FontWeight = FontWeights.SemiBold });
         var verRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         verRow.Children.Add(Chip("v" + AppInfo.Version, "PrimaryBrush", "PrimarySoftBrush", "Versão " + AppInfo.Version));
         var copyVer = new Button { Content = "Copiar", Height = 22, MinHeight = 0, Padding = new Thickness(8, 0, 8, 0), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Copia o número da versão" };

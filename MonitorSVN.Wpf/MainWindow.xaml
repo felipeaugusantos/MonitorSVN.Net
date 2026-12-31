@@ -17,13 +17,13 @@
         </Style>
 
         <Style x:Key="CardTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontSize" Value="17"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
             <Setter Property="Margin" Value="0,16,0,0"/>
@@ -47,7 +47,7 @@
         </Style>
 
         <Style x:Key="Hint" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
@@ -173,9 +173,9 @@
             <Border x:Name="Pill" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="10"
                     Padding="10,2" Background="{DynamicResource NeutralSoftBrush}" ToolTip="{Binding ToolTipText}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="Label" Text="Pendente" FontSize="11.5" FontWeight="SemiBold"
+                    <TextBlock x:Name="Label" Text="Pendente" FontSize="12" FontWeight="SemiBold"
                                Foreground="{DynamicResource NeutralBrush}"/>
-                    <TextBlock x:Name="ResolvedRev" Text="{Binding ResolvedRevText}" FontSize="11.5" Visibility="Collapsed"
+                    <TextBlock x:Name="ResolvedRev" Text="{Binding ResolvedRevText}" FontSize="12" Visibility="Collapsed"
                                Foreground="{DynamicResource TextMutedBrush}"/>
                 </StackPanel>
             </Border>
@@ -295,11 +295,11 @@
                                        VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <DatePicker x:Name="dtpFilter" Width="150" Height="32" SelectedDateChanged="DtpFilter_Changed"
                                         AutomationProperties.Name="Data do commit"/>
-                            <Button x:Name="btnToday" Content="Hoje" Tag="today" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5" Margin="6,0,0,0"
+                            <Button x:Name="btnToday" Content="Hoje" Tag="today" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="13" Margin="6,0,0,0"
                                     ToolTip="Mostrar só os commits de hoje"/>
-                            <Button x:Name="btnYesterday" Content="Ontem" Tag="yesterday" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5" Margin="4,0,0,0"
+                            <Button x:Name="btnYesterday" Content="Ontem" Tag="yesterday" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="13" Margin="4,0,0,0"
                                     ToolTip="Mostrar só os commits de ontem"/>
-                            <Button x:Name="btnAllDays" Content="Todos os dias" Tag="all" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5" Margin="4,0,0,0"
+                            <Button x:Name="btnAllDays" Content="Todos os dias" Tag="all" Click="BtnDay_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="13" Margin="4,0,0,0"
                                     ToolTip="Mostrar os commits de todos os dias carregados"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="18,0,0,6">
@@ -325,12 +325,12 @@
                             </TextBlock>
                             </Grid>
                         </StackPanel>
-                        <Button x:Name="btnClearFilters" Content="Limpar filtros" Click="BtnClearFilters_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5"
+                        <Button x:Name="btnClearFilters" Content="Limpar filtros" Click="BtnClearFilters_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="13"
                                 Margin="12,0,0,6" Visibility="Collapsed" ToolTip="Volta para hoje, sem busca e sem filtro rápido (Ctrl+L)"/>
-                        <Button x:Name="btnColumns" Content="Colunas ▾" Click="BtnColumns_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5"
+                        <Button x:Name="btnColumns" Content="Colunas ▾" Click="BtnColumns_Click" Height="28" MinHeight="0" Padding="10,0" FontSize="13"
                                 Margin="12,0,0,6" ToolTip="Mostrar ou ocultar colunas e deixar as linhas mais compactas"
                                 AutomationProperties.Name="Escolher colunas visíveis"/>
-                        <ToggleButton x:Name="btnLegend" Content="Legenda ▾" Height="28" MinHeight="0" Padding="10,0" FontSize="12.5"
+                        <ToggleButton x:Name="btnLegend" Content="Legenda ▾" Height="28" MinHeight="0" Padding="10,0" FontSize="13"
                                       Margin="12,0,0,6" VerticalAlignment="Center"
                                       AutomationProperties.Name="Legenda da coluna Pastas"
                                       ToolTip="Explica os símbolos da coluna Pastas: ✗ não existe, ● aberta, ✓ fechada (ZIP)"/>
@@ -532,7 +532,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel VerticalAlignment="Center" Margin="6,0">
-                                            <TextBlock Text="{Binding LocalDest.Text}" ToolTip="{Binding LocalDest.Tip}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                            <TextBlock Text="{Binding LocalDest.Text}" ToolTip="{Binding LocalDest.Tip}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -554,7 +554,7 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <TextBlock Text="{Binding CloudDest.Text}" ToolTip="{Binding CloudDest.Tip}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                            <TextBlock Text="{Binding CloudDest.Text}" ToolTip="{Binding CloudDest.Tip}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -597,7 +597,7 @@
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Button Content="Fechar"
-                                                    MinHeight="0" Height="28" Padding="10,0" FontSize="12.5" Margin="0,0,4,0"
+                                                    MinHeight="0" Height="28" Padding="10,0" FontSize="13" Margin="0,0,4,0"
                                                     Click="BtnCloseShortcut_Click" AutomationProperties.Name="Fechar versão"
                                                     ToolTip="Compacta a pasta aberta da versão (se Local e Cloud estiverem abertas, abre o menu para escolher)">
                                                 <Button.Style>
@@ -611,7 +611,7 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
-                                            <Button Content="{Binding NextStep}" MinHeight="0" Height="28" Padding="10,0" FontSize="12.5" Margin="0,0,4,0"
+                                            <Button Content="{Binding NextStep}" MinHeight="0" Height="28" Padding="10,0" FontSize="13" Margin="0,0,4,0"
                                                     Click="BtnNextStep_Click" AutomationProperties.Name="Próximo passo da versão"
                                                     ToolTip="{Binding NextStep}">
                                                 <Button.Style>
@@ -625,7 +625,7 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
-                                            <Button Content="Ações ⋯" MinHeight="0" Height="28" Padding="10,0" FontSize="12.5"
+                                            <Button Content="Ações ⋯" MinHeight="0" Height="28" Padding="10,0" FontSize="13"
                                                     Click="BtnActions_Click" AutomationProperties.Name="Ações da versão"
                                                     ToolTip="Fechar, copiar, limpar, abrir no Jenkins… (só o que vale para esta versão agora)"/>
                                         </StackPanel>
@@ -684,7 +684,7 @@
                     <StackPanel Margin="0,14,12,0" KeyboardNavigation.TabNavigation="Local">
                         <TextBox x:Name="txtSettingsSearch" Margin="0,0,0,10" TextChanged="TxtSettingsSearch_Changed"
                                  AutomationProperties.Name="Buscar configuração" ToolTip="Buscar configuração (Ctrl+F). Ex.: senha, minutos, pasta"/>
-                        <TextBlock Text="SEÇÕES" x:Name="lblSections" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="14,0,0,8"/>
+                        <TextBlock Text="SEÇÕES" x:Name="lblSections" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="14,0,0,8"/>
                         <Button x:Name="navSecSvn" Style="{StaticResource NavButton}" Content="Repositório SVN" Tag="secSvn" Click="SettingsNav_Click" AutomationProperties.Name="Ir para Repositório SVN"/>
                         <Button x:Name="navSecJenkins" Style="{StaticResource NavButton}" Content="Jenkins" Tag="secJenkins" Click="SettingsNav_Click" AutomationProperties.Name="Ir para Jenkins"/>
                         <Button x:Name="navSecPastas" Style="{StaticResource NavButton}" Content="Pastas" Tag="secPastas" Click="SettingsNav_Click" AutomationProperties.Name="Ir para Pastas"/>
@@ -729,7 +729,7 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeSvn" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeSvn" FontSize="13" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                             <Button x:Name="btnTestSvn" Content="Testar conexão" Height="28" Padding="16,0" Click="BtnTestSvn_Click"
@@ -783,7 +783,7 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeJenkins" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeJenkins" FontSize="13" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                             <Button x:Name="btnTestJenkins" Content="Testar conexão" Height="28" Padding="16,0" Click="BtnTestJenkins_Click"
@@ -840,7 +840,7 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgePastas" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgePastas" FontSize="13" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                             <Button x:Name="btnTestFolders" Content="Testar pastas" Height="28" Padding="16,0" Click="BtnTestFolders_Click"
@@ -896,7 +896,7 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeTempos" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeTempos" FontSize="13" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                         </StackPanel>
@@ -930,7 +930,7 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeCopia" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeCopia" FontSize="13" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                         </StackPanel>
@@ -978,12 +978,12 @@
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeMySql" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeMySql" FontSize="13" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                             <Border CornerRadius="10" Padding="10,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                     Background="{DynamicResource NeutralSoftBrush}">
-                                                <TextBlock x:Name="badgeDiario" FontSize="12.5" FontWeight="SemiBold" Text="Não testado"
+                                                <TextBlock x:Name="badgeDiario" FontSize="13" FontWeight="SemiBold" Text="Não testado"
                                                            Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Border>
                                             <Button x:Name="btnTestMySql" Content="Testar MySQL" Margin="0,0,8,0" Height="28" Padding="16,0" Click="BtnTestMySql_Click"

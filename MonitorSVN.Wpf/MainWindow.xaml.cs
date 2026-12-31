@@ -1587,9 +1587,9 @@ public partial class MainWindow : Window
         {
             var n = ListFilter.Count(_entries, chip);
             var on = chip == _chip;
-            var count = new System.Windows.Controls.TextBlock { Text = n.ToString("N0"), FontSize = 18, FontWeight = FontWeights.SemiBold };
+            var count = new System.Windows.Controls.TextBlock { Text = n.ToString("N0"), FontSize = 17, FontWeight = FontWeights.SemiBold };
             count.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, n == 0 && chip != ListChip.All ? "TextMutedBrush" : ChipBrush(chip));
-            var label = new System.Windows.Controls.TextBlock { Text = (on ? "✓ " : "") + ListFilter.Label(chip), FontSize = 12.5, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
+            var label = new System.Windows.Controls.TextBlock { Text = (on ? "✓ " : "") + ListFilter.Label(chip), FontSize = 13, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
             label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, on ? "PrimaryBrush" : "TextMutedBrush");
             var stack = new System.Windows.Controls.StackPanel();
             stack.Children.Add(count);

@@ -134,8 +134,8 @@ public sealed class DdlWindow : Window
         ToolTip = "Volta a conferir e avisar os requisitos selecionados (Delete). Dá para desfazer." };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
 
-    private readonly TextBlock _reqHint = new() { Text = "Enter ou Ctrl+Enter explica", FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock _reqError = new() { FontSize = 12.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
+    private readonly TextBlock _reqHint = new() { Text = "Enter ou Ctrl+Enter explica", FontSize = 13, Margin = new Thickness(0, 4, 0, 0) };
+    private readonly TextBlock _reqError = new() { FontSize = 13, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
     private readonly Button _reqClear = new() { Content = "✕", Width = 30, Height = 32, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "Limpar o campo" };
     private readonly WrapPanel _recent = new() { MaxWidth = 300 };
     private readonly StackPanel _recentBox = new() { Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed };
@@ -969,7 +969,7 @@ public sealed class DdlWindow : Window
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(path));
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(path));
-        text.SetValue(TextBlock.FontSizeProperty, 12.5);
+        text.SetValue(TextBlock.FontSizeProperty, 13);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetResourceReference(TextBlock.ForegroundProperty, fg);
         border.AppendChild(text);
