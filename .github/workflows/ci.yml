@@ -17,4 +17,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      # a janela de Avisos so usa o layout largo a partir de 1080 px; a tela do servidor pode ser menor
+      - name: Ajustar a resolucao da tela
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          "antes: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - run: dotnet test MonitorSVN.slnx -c Release
