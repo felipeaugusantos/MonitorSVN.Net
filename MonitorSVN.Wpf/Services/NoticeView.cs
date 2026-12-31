@@ -24,6 +24,14 @@ public static class NoticeView
 
     public static string CountText(int shown, int total) => shown == total ? $"{total:N0} aviso(s)" : $"{shown:N0} de {total:N0} aviso(s)";
 
+    /// <summary>"último aviso às 14:32" (ou a data); vazio sem avisos.</summary>
+    public static string LastText(IReadOnlyList<NoticeItem> all)
+    {
+        if (all.Count == 0) return "";
+        var last = all.Max(i => i.Time);
+        return "último aviso " + (last.Date == DateTime.Today ? "às " + last.ToString("HH:mm") : "em " + last.ToString("dd/MM HH:mm"));
+    }
+
     /// <summary>"5 não lidos · 2 erros · último aviso às 14:32" (erros = os ainda nao lidos).</summary>
     public static string Summary(IReadOnlyList<NoticeItem> all)
     {
