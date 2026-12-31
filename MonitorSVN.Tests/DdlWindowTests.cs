@@ -82,6 +82,16 @@ public class DdlWindowTests
                 // os botoes de copiar e exportar ficam num menu so
                 var more = (System.Windows.Controls.Button)type.GetField("_pendingMore", F)!.GetValue(w)!;
                 Assert.Contains("Copiar e exportar", (string)more.Content);
+                // sem linhas entre os requisitos; "Limpar filtros" aparece quando a busca esvazia a tabela
+                var pendingGrid = (System.Windows.Controls.DataGrid)type.GetField("_pendingGrid", F)!.GetValue(w)!;
+                Assert.Equal(System.Windows.Controls.DataGridGridLinesVisibility.None, pendingGrid.GridLinesVisibility);
+                var finder = (System.Windows.Controls.TextBox)type.GetField("_pendingSearch", F)!.GetValue(w)!;
+                var clear = (System.Windows.Controls.Button)type.GetField("_pendingClear", F)!.GetValue(w)!;
+                finder.Text = "nada-disso-existe";
+                Assert.Equal(System.Windows.Visibility.Visible, clear.Visibility);
+                clear.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal("", finder.Text);
+                Assert.Equal(System.Windows.Visibility.Collapsed, clear.Visibility);
                 // a dica do campo some quando ha texto
                 var reqBox = (System.Windows.Controls.TextBox)type.GetField("_req", F)!.GetValue(w)!;
                 var hint = (System.Windows.Controls.TextBlock)type.GetField("_reqHint", F)!.GetValue(w)!;

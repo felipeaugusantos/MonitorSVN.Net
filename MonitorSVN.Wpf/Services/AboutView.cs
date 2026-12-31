@@ -169,6 +169,7 @@ public static class AboutView
     [
         new("20261229", "Sobre, Central de avisos, Consulta SVN e Scripts a rodar", new[]
         {
+            "Conferência de DDL: tabelas sem linhas, dicas dentro dos campos, \"Limpar filtros\" na lista vazia, \"Ignorar\" afastado de \"Gerar\" e menu Mais no resultado.",
             "Fechamento: o aviso explica quando o BAT foi interrompido por fora (código -1073741510).",
             "Consulta SVN: tabela sem linhas, escolhidos com ✓, \"Ver no monitor\" e \"Abrir no Jenkins\" no menu Mais, resumo numa linha e \"Limpar filtros\" junto da lista vazia.",
             "Scripts a rodar: tabela sem linhas, ações do lote e do script em menus \"Mais\", busca com dica, \"Limpar filtros\" só quando há filtro, etapa e cartão escolhidos com ✓ e botões de ferramenta menores.",
