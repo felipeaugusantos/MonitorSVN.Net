@@ -108,6 +108,9 @@ public class NoticesUpgradeTests
                 d.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                 var grid = (System.Windows.Controls.DataGrid)typeof(NoticesWindow).GetField("_grid", flags)!.GetValue(w)!;
+                Assert.Equal("", NoticeView.LastText(Array.Empty<NoticeItem>()));
+                Assert.Null(((System.Windows.Controls.Button)typeof(NoticesWindow).GetField("_clear", flags)!.GetValue(w)!).Parent);   // "Limpar lidos" fica no menu
+                Assert.Equal("Limpar ▾", ((System.Windows.Controls.Button)typeof(NoticesWindow).GetField("_older", flags)!.GetValue(w)!).Content);
                 Assert.Equal(System.Windows.Controls.DataGridGridLinesVisibility.None, grid.GridLinesVisibility);   // sem linhas entre os avisos
                 Assert.Equal(System.Windows.Controls.ScrollBarVisibility.Disabled, System.Windows.Controls.ScrollViewer.GetHorizontalScrollBarVisibility(grid));   // sem rolagem horizontal
                 var body = (System.Windows.Controls.Grid)typeof(NoticesWindow).GetField("_body", flags)!.GetValue(w)!;

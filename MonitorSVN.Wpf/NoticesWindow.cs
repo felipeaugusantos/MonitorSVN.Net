@@ -35,7 +35,6 @@ public sealed class NoticesWindow : Window
     private readonly ComboBox _groupBox = new() { Height = 32, MinWidth = 150, Margin = new Thickness(8, 0, 0, 6) };
     private readonly Button _clearFilters = new() { Content = "Limpar filtros", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(8, 0, 0, 6), ToolTip = "Volta a mostrar todos os avisos (Ctrl+L)" };
     private readonly TextBlock _counter = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 6) };
-    private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
     private readonly TextBox _detail = new()
     {
         IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -46,10 +45,10 @@ public sealed class NoticesWindow : Window
     private readonly WrapPanel _reqPanel = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _copy = new() { Content = "Copiar ▾", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
     private readonly Button _toggle = new() { Content = "Marcar como lido", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 0) };
-    private readonly Button _delete = new() { Content = "Excluir", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0) };
+    private readonly Button _delete = new() { Content = "Excluir", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(24, 0, 0, 0) };
     private readonly Button _next = new() { Content = "Próximo não lido (N)", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
     private readonly Button _clear = new() { Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga do histórico os avisos já lidos (dá para desfazer)" };
-    private readonly Button _older = new() { Content = "Limpar antigos ▾", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga avisos mais antigos que X dias (dá para desfazer)" };
+    private readonly Button _older = new() { Content = "Limpar ▾", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6), ToolTip = "Apaga os avisos lidos ou os mais antigos que X dias (dá para desfazer)" };
     private readonly Button _markAll = new() { Content = "Marcar todos como lidos", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 6) };
     private readonly CheckBox _markOnOpen = new() { Content = "Marcar como lido ao abrir", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 6),
         ToolTip = "Ao selecionar um aviso não lido, ele passa a lido. Desligue para só ler sem marcar." };
@@ -80,7 +79,7 @@ public sealed class NoticesWindow : Window
     {
         _center = center;
         _explainReq = explainReq;
-        StyleTool(this, "Central de avisos", Math.Max(1000, s_w), Math.Max(740, s_h), 760, 520);
+        StyleTool(this, "Central de avisos", Math.Min(Math.Max(1140, s_w), SystemParameters.WorkArea.Width - 40), Math.Max(740, s_h), 760, 520);
         if (!double.IsNaN(s_left))
         {
             var work = SystemParameters.WorkArea;
@@ -94,7 +93,7 @@ public sealed class NoticesWindow : Window
             s_w = Width; s_h = Height; s_left = Left; s_top = Top;
         };
 
-        var header = Header("Central de avisos", "Tudo que o Monitor SVN avisou, guardado por 30 dias. O ponto azul marca o que ainda não foi lido.");
+        var header = Header("Central de avisos", "Tudo que o Monitor SVN avisou. O ponto azul marca o que ainda não foi lido.");
         BuildCards();
 
         // ---- filtros: busca, gravidade, periodo, agrupamento
@@ -104,13 +103,16 @@ public sealed class NoticesWindow : Window
         _sevBox.SelectedIndex = 0;
         _periodBox.SelectedIndex = 0;
         _groupBox.SelectedIndex = s_group;
-        var searchLbl = new TextBlock { Text = "Buscar", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-        searchLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        var searchHint = new TextBlock { Text = "Título ou texto", IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 6) };
+        searchHint.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        _search.TextChanged += (_, _) => searchHint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var searchHost = new Grid();
+        searchHost.Children.Add(_search);
+        searchHost.Children.Add(searchHint);
         _counter.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_counter, System.Windows.Automation.AutomationLiveSetting.Polite);
         var filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
-        searchLbl.Margin = new Thickness(0, 0, 6, 6);
-        foreach (UIElement e in new UIElement[] { searchLbl, _search, _sevBox, _periodBox, _groupBox, _clearFilters, _counter })
+        foreach (UIElement e in new UIElement[] { searchHost, _sevBox, _periodBox, _groupBox, _clearFilters, _counter })
         {
             if (e is FrameworkElement fe) fe.VerticalAlignment = VerticalAlignment.Center;
             filterBar.Children.Add(e);
@@ -134,10 +136,7 @@ public sealed class NoticesWindow : Window
         _next.Click += (_, _) => GoToNextUnread();
         var summaryRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
         var actionsBar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
-        foreach (UIElement e in new UIElement[] { _next, _markAll, _clear, _older, _markOnOpen }) actionsBar.Children.Add(e);
-        DockPanel.SetDock(_summary, Dock.Top);
-        _summary.Margin = new Thickness(0, 0, 0, 6);
-        summaryRow.Children.Add(_summary);
+        foreach (UIElement e in new UIElement[] { _next, _markAll, _older, _markOnOpen }) actionsBar.Children.Add(e);
         summaryRow.Children.Add(actionsBar);
 
         // ---- colunas: ponto de nao lido, quando, tipo, gravidade (etiqueta com simbolo) e aviso com previa
@@ -306,7 +305,7 @@ public sealed class NoticesWindow : Window
             (_search, "Buscar avisos"), (_grid, "Avisos"), (_detail, "Texto do aviso selecionado"), (_copy, "Copiar título, texto ou tudo"),
             (_toggle, "Marcar como lido ou não lido"), (_delete, "Excluir aviso"), (_sevBox, "Filtrar por gravidade"), (_periodBox, "Filtrar por período"),
             (_groupBox, "Agrupar avisos"), (_clearFilters, "Limpar filtros"), (_next, "Ir para o próximo aviso não lido"),
-            (_clear, "Limpar avisos lidos"), (_older, "Limpar avisos antigos"), (_markAll, "Marcar todos como lidos"), (_markOnOpen, "Marcar como lido ao abrir"), (_undo, "Desfazer"),
+            (_clear, "Limpar avisos lidos"), (_older, "Limpar avisos lidos ou antigos"), (_markAll, "Marcar todos como lidos"), (_markOnOpen, "Marcar como lido ao abrir"), (_undo, "Desfazer"),
         })
             System.Windows.Automation.AutomationProperties.SetName(el, name);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
@@ -429,6 +428,8 @@ public sealed class NoticesWindow : Window
             box.SetResourceReference(Border.BorderBrushProperty, on ? "PrimaryBrush" : "BorderBrush");
             box.BorderThickness = new Thickness(on ? 2 : 1);
             box.Opacity = n == 0 && chip != NoticeChip.All ? 0.55 : 1;
+            box.SetResourceReference(Border.BackgroundProperty, on ? "PrimarySoftBrush" : "SurfaceBrush");
+            ((TextBlock)((StackPanel)box.Child).Children[1]).Text = (on ? "✓ " : "") + NoticeFilter.Label(chip);
             System.Windows.Automation.AutomationProperties.SetName(box, $"Filtro {NoticeFilter.Label(chip)}: {n}{(on ? " (ativo)" : "")}");
         }
     }
@@ -505,6 +506,10 @@ public sealed class NoticesWindow : Window
     private void ShowOlderMenu()
     {
         var menu = new ContextMenu { PlacementTarget = _older, Placement = PlacementMode.Bottom };
+        var readItem = new MenuItem { Header = _clear.Content, IsEnabled = _clear.IsEnabled };   // _clear fica fora da tela, com o texto e o estado
+        readItem.Click += (_, _) => ClearRead();
+        menu.Items.Add(readItem);
+        menu.Items.Add(new Separator());
         foreach (var days in new[] { 1, 3, 7, 15 })
         {
             var d = days;
@@ -607,8 +612,8 @@ public sealed class NoticesWindow : Window
         _next.IsEnabled = _shown.Any(i => !i.Read);
         _older.IsEnabled = allItems.Count > 0;
         _clearFilters.IsEnabled = NoticeView.IsActive(Query());
-        _counter.Text = NoticeView.CountText(_shown.Count, allItems.Count);
-        _summary.Text = NoticeView.Summary(allItems);
+        var last = NoticeView.LastText(allItems);
+        _counter.Text = NoticeView.CountText(_shown.Count, allItems.Count) + (last.Length > 0 ? " · " + last : "");
         _retention.Text = NoticeView.RetentionText(allItems.Count);
         Title = NoticeView.WindowTitle(_center.Unread);
         _empty.Text = NoticeView.EmptyText(allItems.Count > 0, NoticeView.IsActive(Query()));
@@ -644,7 +649,7 @@ public sealed class NoticesWindow : Window
         {
             _detail.Text = string.Join(Environment.NewLine, sel.Select(n => $"• {n.SeverityText} · {n.KindText} · {n.Title}"));
             _detailTitle.Text = NoticeView.SelectionText(sel.Count);
-            _detailMeta.Text = $"{sel.Count(n => !n.Read)} não lido(s) · use as ações ao lado para todos de uma vez";
+            _detailMeta.Text = $"{sel.Count(n => !n.Read)} não lido(s) · use os botões abaixo para todos de uma vez";
         }
         else
         {
@@ -659,7 +664,7 @@ public sealed class NoticesWindow : Window
                 {
                     var req = r;
                     var b = new Button { Content = $"Explicar req {req}", Height = 28, MinHeight = 0, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 0, 8, 4) };
-                    b.SetResourceReference(StyleProperty, "PrimaryButton");
+                    if (_reqPanel.Children.Count == 0) b.SetResourceReference(StyleProperty, "PrimaryButton");   // so o primeiro em destaque
                     System.Windows.Automation.AutomationProperties.SetName(b, $"Explicar o requisito {req}");
                     b.Click += (_, _) => _explainReq(req);
                     _reqPanel.Children.Add(b);
