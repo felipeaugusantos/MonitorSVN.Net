@@ -67,14 +67,14 @@ public sealed class AlertOutbox
     }
 
     /// <summary>Aviso que nao e de uma versao (ex.: o proprio monitor parou de varrer). Vai pelos mesmos canais.</summary>
-    /// <param name="chatThread">Conversa do Chat: avisos do mesmo assunto ficam juntos (o padrao e a do proprio monitor).</param>
+    /// <param name="chatThread">Conversa do Chat: avisos do mesmo assunto e do mesmo dia ficam juntos (o padrao e a do proprio monitor).</param>
     public void EnqueueNotice(string subject, string text, AppSettings settings, DateTime now, string chatThread = MonitorThread)
     {
         if (settings.EmailEnabled)
             Enqueue(OutboxChannel.Email, subject, text + Environment.NewLine + Environment.NewLine +
                 $"Enviado pelo Monitor SVN v{AppInfo.Version} em {now:dd/MM/yyyy HH:mm} ({Environment.MachineName}).", null, now);
         if (settings.ChatEnabled)
-            Enqueue(OutboxChannel.Chat, "", "*" + subject + "*" + Environment.NewLine + text, chatThread, now);
+            Enqueue(OutboxChannel.Chat, "", "*" + subject + "*" + Environment.NewLine + text, $"{chatThread}-{now:yyyy-MM-dd}", now);
     }
 
     /// <summary>Intervalo ate a proxima tentativa depois de <paramref name="attempts"/> falhas: 2, 4, 8, 16, 30 min.</summary>
