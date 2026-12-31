@@ -206,9 +206,16 @@ public static class SqlGuard
     /// <summary>
     /// True quando, fora de textos e nomes entre aspas, o trecho nao tem ";" (outro comando) nem INTO (gravar
     /// arquivo no servidor), e todos os parenteses e aspas fecham sem sair do trecho (ex.: um UNION solto).
-    /// Recebe o SQL ja sem comentarios.
+    /// Recebe o SQL ja sem comentarios; um que tenha sobrado fora das aspas reprova o trecho.
+    /// O sql_mode do servidor nao e alterado (mudaria o sentido das condicoes), entao o trecho precisa passar
+    /// nas tres formas de ler aspas: padrao, ANSI_QUOTES (nome entre aspas nao usa "\") e NO_BACKSLASH_ESCAPES.
     /// </summary>
-    public static bool IsContained(string sql)
+    public static bool IsContained(string sql) =>
+        IsContained(sql, singleEscapes: true, doubleEscapes: true)
+        && IsContained(sql, singleEscapes: true, doubleEscapes: false)
+        && IsContained(sql, singleEscapes: false, doubleEscapes: false);
+
+    private static bool IsContained(string sql, bool singleEscapes, bool doubleEscapes)
     {
         var depth = 0;
         var outside = new System.Text.StringBuilder(sql.Length);
@@ -220,7 +227,7 @@ public static class SqlGuard
                 var closed = false;
                 for (i++; i < sql.Length && !closed; i++)
                 {
-                    if (sql[i] == '\\' && c != '`') i++;
+                    if (sql[i] == '\\' && (c == '\'' && singleEscapes || c == '"' && doubleEscapes)) i++;
                     else if (sql[i] == c)
                     {
                         if (i + 1 < sql.Length && sql[i + 1] == c) i++;   // aspas dobradas
@@ -232,7 +239,8 @@ public static class SqlGuard
                 outside.Append(' ');
                 continue;
             }
-            if (c == ';') return false;
+            if (c == ';' || c == '#') return false;
+            if (i + 1 < sql.Length && (c == '-' && sql[i + 1] == '-' || c == '/' && sql[i + 1] == '*')) return false;
             if (c == '(') depth++;
             else if (c == ')' && --depth < 0) return false;
             outside.Append(c);

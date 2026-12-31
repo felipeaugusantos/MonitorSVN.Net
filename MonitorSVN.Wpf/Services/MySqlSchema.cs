@@ -134,9 +134,6 @@ public sealed class MySqlProbe : IDisposable
     {
         var c = new MySqlConnection(_connectionString);
         c.Open();
-        // sql_mode vazio: o servidor le aspas e "\" do mesmo jeito que o SqlGuard (NO_BACKSLASH_ESCAPES e ANSI_QUOTES mudariam isso)
-        using var mode = new MySqlCommand("SET SESSION sql_mode = ''", c);
-        mode.ExecuteNonQuery();
         using var ro = new MySqlCommand("SET SESSION TRANSACTION READ ONLY", c);
         ro.ExecuteNonQuery();
         return c;

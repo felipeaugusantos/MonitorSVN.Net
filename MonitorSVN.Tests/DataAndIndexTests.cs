@@ -253,7 +253,7 @@ public class DataAndIndexTests
     public void Where_with_semicolon_parenthesis_and_into_inside_quotes_is_still_checked()
     {
         var db = new Fake();
-        var c = One("DELETE FROM PARAM WHERE (NOME = 'a;b) into' OR `ID` IN (1, 2)) AND NOME <> \"x\\\";(\";", db);
+        var c = One("DELETE FROM PARAM WHERE (NOME = 'a;b) into' OR `ID` IN (1, 2)) AND NOME <> \"x;(\";", db);
         Assert.Equal(CmdState.Exists, c.State);
         Assert.Single(db.Sql);
     }
@@ -269,4 +269,23 @@ public class DataAndIndexTests
         Assert.Null(values);
         Assert.Equal("só uma consulta SELECT simples é permitida", error);
     }
+}
+
+/// <summary>A conferencia usa o sql_mode do servidor, entao o guarda precisa valer em qualquer modo de aspas.</summary>
+public class SqlGuardModeTests
+{
+    [Theory]
+    [InlineData(@"x = 'a\' ; DROP TABLE t; -- '")]            // NO_BACKSLASH_ESCAPES: o texto fecha no segundo '
+    [InlineData(@"x = ""a\"" ; DROP TABLE t; -- """)]         // ANSI_QUOTES: nome entre aspas nao usa "\"
+    [InlineData(@"x = 1 /*'*/ ; DROP TABLE t; /*'*/")]        // aspas dentro de comentario nao abrem texto
+    [InlineData("x = 1 #'\n; DROP TABLE t; #'")]
+    public void Rejects_what_escapes_in_any_mode(string where) =>
+        Assert.False(MonitorSVN.Services.SqlGuard.IsContained(where));
+
+    [Theory]
+    [InlineData(@"""ID"" = 1")]
+    [InlineData(@"Caminho = 'C:\\dados'")]
+    [InlineData("Obs = 'it''s ; # -- /* (' AND ID = 1")]
+    public void Accepts_simple_conditions(string where) =>
+        Assert.True(MonitorSVN.Services.SqlGuard.IsContained(where));
 }
