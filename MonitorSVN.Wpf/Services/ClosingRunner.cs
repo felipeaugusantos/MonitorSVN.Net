@@ -37,6 +37,12 @@ public static class ClosingRunner
         return Math.Min(99, (int)((total - remaining) * 100 / total));
     }
 
+    /// <summary>Codigo de saida do BAT para o aviso; o 0xC000013A (processo interrompido) ganha a explicacao.</summary>
+    public static string DescribeExitCode(int code) =>
+        code == unchecked((int)0xC000013A)
+            ? $"codigo_bat={code} (o BAT foi interrompido por fora: Ctrl+C, console fechado ou sessao encerrada)"
+            : $"codigo_bat={code}";
+
     public static string FormatElapsed(TimeSpan elapsed)
     {
         var seconds = (int)Math.Max(0, elapsed.TotalSeconds);
