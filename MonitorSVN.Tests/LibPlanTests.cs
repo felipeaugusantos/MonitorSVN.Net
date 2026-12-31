@@ -118,4 +118,23 @@ public class LibPlanTests
         Assert.Equal("2 libs incluídas: libA (3), libB (2).", LibPlan.ApplySummary(new[] { ("libA", 3), ("libB", 2) }, Array.Empty<(string, string)>()));
         Assert.StartsWith("Lib libA incluída em 3", LibPlan.ApplySummary(new[] { ("libA", 3) }, Array.Empty<(string, string)>()));
     }
+
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("iso-8859-1")]   // arquivo ANSI
+    public void Diff_preview_shows_accents_and_does_not_mark_untouched_lines(string encoding)
+    {
+        var bat = Path.Combine(Path.GetTempPath(), "msvn_lp_" + Guid.NewGuid().ToString("N") + ".bat");
+        File.WriteAllBytes(bat, System.Text.Encoding.GetEncoding(encoding).GetBytes(":: extensão\r\necho geração\r\n"));
+        // o plano le e grava em Latin1 (byte a byte), como o TemplateLibService
+        var novo = File.ReadAllText(bat, System.Text.Encoding.Latin1) + "echo novo\r\n";
+
+        var d = LibPlan.DiffFor(new TemplatePlan { Template = "M", BatPath = bat, NewBat = novo });
+
+        Assert.Equal(1, d.Added);
+        Assert.Equal(0, d.Removed);
+        Assert.Contains(d.Lines, l => l.Text == ":: extensão");
+        Assert.Contains(d.Lines, l => l.Text == "echo geração");
+        File.Delete(bat);
+    }
 }
