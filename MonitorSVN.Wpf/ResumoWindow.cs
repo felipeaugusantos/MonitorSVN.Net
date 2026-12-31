@@ -731,6 +731,14 @@ public sealed class ResumoWindow : Window
         rowSel.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("SelectionBrush")));
         row.Triggers.Add(rowSel);
         grid.RowStyle = row;
+        // Com a tabela vazia e uma coluna "*", o WPF encolhe as colunas fixas ate 20 px e nao as devolve:
+        // depois de cada mudanca de tamanho, volta a largura pedida (o redimensionamento pelo usuario muda Width.Value e e respeitado).
+        grid.SizeChanged += (_, _) => grid.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            foreach (var c in grid.Columns)
+                if (c.Width.IsAbsolute && c.ActualWidth < c.Width.Value - 1)
+                    c.Width = new DataGridLength(c.Width.Value);
+        });
         return grid;
     }
 
