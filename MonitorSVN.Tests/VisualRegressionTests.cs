@@ -36,6 +36,16 @@ public class VisualRegressionTests
         var grid = (DataGrid)type.GetField("_grid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
         var narrow = grid.Columns.Where(c => c.Visibility == Visibility.Visible && c.Width.IsAbsolute && c.ActualWidth < c.Width.Value - 1)
             .Select(c => $"{c.Header}: {c.ActualWidth:0} de {c.Width.Value:0}").ToList();
+        if (w is ConsultaSvnWindow)
+        {
+            // chegando linhas, as larguras continuam
+            grid.ItemsSource = new[] { new Services.SvnCommitRow(1, DateTime.Now, "ana", "379.48", "msg") };
+            var again = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => again.Continue = false));
+            Dispatcher.PushFrame(again);
+            narrow.AddRange(grid.Columns.Where(c => c.Visibility == Visibility.Visible && c.Width.IsAbsolute && c.ActualWidth < c.Width.Value - 1)
+                .Select(c => $"com linhas, {c.Header}: {c.ActualWidth:0} de {c.Width.Value:0}"));
+        }
         w.Close();
         Assert.True(narrow.Count == 0, $"grade {grid.ActualWidth:0}px; " + string.Join(", ", narrow));
     });
