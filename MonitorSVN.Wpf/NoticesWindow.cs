@@ -171,7 +171,7 @@ public sealed class NoticesWindow : Window
         pill.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
         var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
         pillText.SetBinding(TextBlock.TextProperty, new Binding(nameof(NoticeItem.SeverityLabel)));
-        pillText.SetValue(TextBlock.FontSizeProperty, 13);
+        pillText.SetValue(TextBlock.FontSizeProperty, 13d);
         pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         pill.AppendChild(pillText);

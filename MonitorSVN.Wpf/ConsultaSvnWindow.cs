@@ -516,7 +516,7 @@ public sealed class ConsultaSvnWindow : Window
         border.SetResourceReference(Border.BackgroundProperty, "PrimarySoftBrush");
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(nameof(SvnCommitRow.Versions)));
-        text.SetValue(TextBlock.FontSizeProperty, 13);
+        text.SetValue(TextBlock.FontSizeProperty, 13d);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(SvnCommitRow.Versions)));
         text.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
@@ -539,7 +539,7 @@ public sealed class ConsultaSvnWindow : Window
         border.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         var text = new FrameworkElementFactory(typeof(TextBlock), "PillText");
         text.SetBinding(TextBlock.TextProperty, new Binding(nameof(SvnCommitRow.MonitorText)));
-        text.SetValue(TextBlock.FontSizeProperty, 13);
+        text.SetValue(TextBlock.FontSizeProperty, 13d);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(SvnCommitRow.MonitorText)));
         text.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");

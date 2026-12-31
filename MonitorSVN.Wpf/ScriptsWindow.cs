@@ -289,7 +289,7 @@ public sealed class ScriptsWindow : Window
         pillBorder.SetResourceReference(Border.BackgroundProperty, "NeutralSoftBrush");
         var pillText = new FrameworkElementFactory(typeof(TextBlock), "Label");
         pillText.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ScriptRow.Status)));
-        pillText.SetValue(TextBlock.FontSizeProperty, 13);
+        pillText.SetValue(TextBlock.FontSizeProperty, 13d);
         pillText.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         pillText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         pillBorder.AppendChild(pillText);
@@ -964,7 +964,7 @@ public sealed class ScriptsWindow : Window
         combo.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
             new System.Windows.Data.Binding(nameof(FolderItem.DatabaseChoice)) { Mode = System.Windows.Data.BindingMode.TwoWay });
         combo.SetValue(FrameworkElement.HeightProperty, 26.0);
-        combo.SetValue(Control.FontSizeProperty, 13);
+        combo.SetValue(Control.FontSizeProperty, 13d);
         combo.SetValue(FrameworkElement.MarginProperty, new Thickness(20, 2, 0, 0));
         combo.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(FolderItem.Tip)));
         var stack = new FrameworkElementFactory(typeof(StackPanel));

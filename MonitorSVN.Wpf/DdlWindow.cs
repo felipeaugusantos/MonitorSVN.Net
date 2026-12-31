@@ -969,7 +969,7 @@ public sealed class DdlWindow : Window
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(path));
         text.SetBinding(FrameworkElement.ToolTipProperty, new Binding(path));
-        text.SetValue(TextBlock.FontSizeProperty, 13);
+        text.SetValue(TextBlock.FontSizeProperty, 13d);
         text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         text.SetResourceReference(TextBlock.ForegroundProperty, fg);
         border.AppendChild(text);
