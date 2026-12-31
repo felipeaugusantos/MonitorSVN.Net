@@ -172,7 +172,21 @@ public class ScanScheduleTests
         box.EnqueueNotice("DDL", "texto", settings, At(10, 0), AlertOutbox.DdlThread);
         box.EnqueueNotice("Varredura parada", "texto", settings, At(10, 0));
         await box.FlushAsync(At(10, 0));
-        Assert.Equal(["msvn-ddl", "msvn-monitor"], sent.Select(i => i.ThreadKey));
+        Assert.Equal([$"msvn-ddl-{At(10, 0):yyyy-MM-dd}", $"msvn-monitor-{At(10, 0):yyyy-MM-dd}"], sent.Select(i => i.ThreadKey));
+    }
+
+    [Fact]
+    public async Task Each_day_opens_a_new_chat_thread_for_notices()
+    {
+        var sent = new List<OutboxItem>();
+        var box = new AlertOutbox((i, _) => { sent.Add(i); return Task.CompletedTask; }) { ChatGap = TimeSpan.Zero };
+        var settings = new AppSettings { ChatEnabled = true };
+        var first = new DateTime(2026, 12, 24, 10, 26, 0);
+        box.EnqueueNotice("DDL", "a", settings, first, AlertOutbox.DdlThread);
+        box.EnqueueNotice("DDL", "b", settings, first.AddHours(8), AlertOutbox.DdlThread);   // mesmo dia: mesma conversa
+        box.EnqueueNotice("DDL", "c", settings, first.AddDays(7), AlertOutbox.DdlThread);    // outro dia: conversa nova
+        await box.FlushAsync(first.AddDays(7));
+        Assert.Equal(["msvn-ddl-2026-12-24", "msvn-ddl-2026-12-24", "msvn-ddl-2026-12-31"], sent.Select(i => i.ThreadKey));
     }
 
     [Fact]
